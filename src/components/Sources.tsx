@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ExternalLink, Download, Upload, FileJson } from 'lucide-react'
 import { type Exercise, plural } from '../engine/model'
 import { base, download, parsePool } from '../engine/storage'
+import collection from '../data/collection-2026.json'
 import { rules } from '../rules'
 
 const demo = 'https://fipi.ru/ege/demoversii-specifikacii-kodifikatory'
@@ -32,7 +33,7 @@ export function SourceNote({ q }: { q: Exercise }) {
           q.fipiId
             ? bank
             : q.origin === 'method26'
-              ? links[3][0] + '#page=37'
+              ? links[3][0] + '#page=' + (q.reference.match(/с\. (\d+)/)?.[1] ?? 37)
               : q.origin === 'open26'
                 ? open
                 : q.origin === 'navigator'
@@ -104,6 +105,8 @@ export function Sources({
   extra: Exercise[]
   commit: (next: Exercise[]) => void
 }) {
+  const [collectionError, setCollectionError] = useState('')
+  const missing = collection.filter(row => !extra.some(q => q.fipiId === row.fipiId))
   const template = base.find((q) => q.id === 'CE8DFD')!
   const official = base.filter((q) => q.key === 'official').length
   const texts = base.filter((q) => q.key === 'text').length
@@ -149,6 +152,29 @@ export function Sources({
             </a>
           ))}
         </div>
+      </section>
+      <section className="sheet block">
+        <h2>Дополнительная подборка 2026</h2>
+        <p>В копии подборки открытого банка 30 заданий. №19 (976C68) и №20 (93FA1F)
+          совпадают с демоверсией 2027, включая позиции и ответы. Они уже есть в тренажёре.</p>
+        <p>Для остальных 28 заданий тексты, ID и ответы взяты из копии и требуют сверки
+          с ФИПИ. Можно добавить их в локальную коллекцию. Они учитываются в статистике,
+          но исключены из микса. Уже загруженные ID сохранятся.</p>
+        <div className="buttons">
+          {missing.length ? <button className="secondary" onClick={() => {
+            try {
+              setCollectionError('')
+              commit([...extra,
+            ...parsePool(JSON.stringify(missing)).map(q => ({...q, reference:'Подборка 2026 · копия'}))
+              ])
+            } catch (error) {
+              setCollectionError((error as Error).message)
+            }
+          }}>Добавить локально · {missing.length}</button> :
+          <button className="secondary" onClick={practice}>Решать загруженные</button>}
+          <a className="link" href="https://4ege.ru/russkiy/80873-zadanija-1621-ege-2026-v-otkrytom-banke-fipi.html" target="_blank" rel="noreferrer">Копия подборки <ExternalLink /></a>
+        </div>
+        {collectionError && <p role="alert">{collectionError}</p>}
       </section>
       <section className="sheet block">
         <h2>Импорт заданий ФИПИ</h2>

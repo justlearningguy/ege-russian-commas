@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Check, X, PencilLine } from 'lucide-react'
 import { TASKS, type Task, titles } from '../engine/model'
+import { details } from '../rules/details'
 import { rules } from '../rules'
 const guide = {
   16: 'В КИМ выберите все предложения, где требуется ровно одна запятая. Сначала посчитайте основы, затем проверьте союзы внутри каждой части.',
@@ -62,6 +63,13 @@ export function Theory({
                   {r.bad}
                 </div>
               </div>
+              {details[r.id]?.map(([title, note, example]) => (
+                <details className="nuance" key={title}>
+                  <summary>{title}</summary>
+                  <p>{note}</p>
+                  <div className="illustration">{example}</div>
+                </details>
+              ))}
               <div className="rule-foot">
                 <small>{r.source}</small>
                 <button className="link" onClick={() => start(task, r.id)}>
@@ -72,8 +80,7 @@ export function Theory({
             </article>
           ))}
         <small>
-          Примеры взяты из материалов ФИПИ. Ошибочные варианты показывают, что изменится при неверном выборе
-          знака или номера.
+          Основа разбора — <a className="link" href="https://doc.fipi.ru/navigator-podgotovki/navigator-ege/2026/ru-6-punktuacija.pdf#page=2" target="_blank" rel="noreferrer">Навигатор ФИПИ, с. 2–5</a> и материалы КИМ. В раскрывающихся блоках даны учебные иллюстрации правил, включая преобразованные примеры. Они не входят в банк заданий.
         </small>
       </div>
     </>

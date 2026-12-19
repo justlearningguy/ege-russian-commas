@@ -55,6 +55,11 @@ test('Ключи №16–21 демоверсий и методических р�
     '26-18': '12567',
     '26-19': '12',
     '26-20': '1345',
+    'mr26-16': '45',
+    'mr26-17': '1245',
+    'mr26-18': '1',
+    'mr26-20': '13',
+    'mr26-21': '137',
     'mr26-19': '1234',
   }
   for (const [id, key] of Object.entries(keys)) {
@@ -136,4 +141,21 @@ test('Импорт прогресса объединяет попытки и з�
   const p = { history: [record(1), record(2, false)], saved: [q.id] }
   assert.deepEqual(mergeProgress(p, JSON.parse(JSON.stringify(p))), p)
   assert.throws(() => mergeProgress(p, { history: [null], saved: [] }))
+})
+
+import collection from '../data/collection-2026.json' with { type: 'json' }
+test('Копия подборки не подменяет официальные ключи', () => {
+  const imported = parsePool(JSON.stringify(collection))
+  assert.equal(imported.length, 28)
+  assert.ok(imported.every(q => q.key === 'pending' && validExercise(q)))
+  assert.equal(makeDeck(imported, 'mix', '', progress).length, 0)
+  assert.match(solution(imported.find(q => q.fipiId === 'DB8374')), /, пичуга малая, —/)
+})
+
+import { details } from '../rules/details.ts'
+test('У каждой карточки есть пояснения с примерами', () => {
+  assert.deepEqual(Object.keys(details).sort(), rules.map(r => r.id).sort())
+  for (const items of Object.values(details)) {
+    assert.ok(items.length && items.every(row => row.length === 3 && row.every(s => s.trim())))
+  }
 })

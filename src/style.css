@@ -1459,3 +1459,8 @@ code {
     transition: none !important;
   }
 }
+.nuance { border-top: 1px solid var(--line); padding: 11px 0 }
+.nuance summary { color: var(--purple-strong); font-size: .96rem }
+.nuance p { margin: 10px 0 }
+.illustration { font: 1.1rem/1.65 var(--serif); border-left: 2px solid var(--stroke); padding-left: 14px; margin: 10px 0 }
+.nuance + .rule-foot { margin-top: 13px }

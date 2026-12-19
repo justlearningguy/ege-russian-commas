@@ -6,7 +6,7 @@ export function slotsFor(q: Exercise, exam = false): number[] {
   const words = q.sentence!.split(' ')
   return words.flatMap((word, i) => {
     const next = words[i + 1]
-    if (!next || /[,;:.!?…–—]$/.test(word) || /^[–—]/.test(next)) return []
+    if (!next || /[,;:.!?…–—]$/.test(word) || (/^[–—]/.test(next) && !q.positions?.includes(i + 1))) return []
     return [i + 1]
   })
 }
@@ -47,8 +47,8 @@ export function makeDeck(pool: Exercise[], mode: Mode, tag: string, progress: Pr
   const ordered = [...pool].sort((a, b) => recent(a) - recent(b))
   if (mode === 'mix') {
     return TASKS.map((t) => {
-      const candidates = ordered.filter((q) => q.taskNumber === t && (q.choices || q.positions))
-      return candidates.find((q) => q.key === 'official') ?? candidates[0]
+      const candidates = ordered.filter((q) => q.key === 'official' && q.taskNumber === t && (q.choices || q.positions))
+      return candidates[0]
     }).filter(Boolean)
   }
   if (mode === 'import') return ordered.filter((q) => q.origin === 'import')
