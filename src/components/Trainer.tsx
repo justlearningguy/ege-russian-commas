@@ -1,0 +1,446 @@
+import { useState, useEffect, useRef } from 'react'
+import {
+  Bookmark,
+  Shuffle,
+  History,
+  SlidersHorizontal,
+  ChevronDown,
+  Timer,
+  Lightbulb,
+  CornerDownLeft,
+  CheckCircle2,
+  CircleX,
+  RotateCcw,
+  BookOpen,
+  Pause,
+  Play,
+  ListChecks,
+} from 'lucide-react'
+import { SentenceEditor, KeyboardHelp } from './SentenceEditor'
+import { type Exercise, type Attempt, type Mode, TASKS, duration, plural, titles } from '../engine/model'
+import { compare, solution } from '../engine/training'
+import { rules, byTag, topic } from '../rules'
+import { SourceNote } from './Sources'
+
+export interface Session {
+  mode: Mode
+  tag: string
+  deck: Exercise[]
+  index: number
+  score: number
+  skipped: number
+  limit?: number
+  selected: number[]
+  result: Attempt | null
+  serial: number
+}
+interface Props {
+  state: Session
+  update: (p: Partial<Session>) => void
+  saved: string[]
+  save: (id: string) => void
+  start: (mode: Mode, tag?: string, limit?: number) => void
+  record: (a: Attempt) => void
+  showTheory: (tag: string) => void
+  openStats: () => void
+  visible: boolean
+}
+function TaskModes({ mode, tag, start }: { mode: Mode; tag: string; start: Props['start'] }) {
+  return (
+    <div className="toolbar">
+      <div className="numbers" role="group" aria-label="Номер задания">
+        {TASKS.map((t) => (
+          <button
+            className="chip"
+            key={t}
+            aria-label={'Задание №' + t}
+            aria-pressed={mode === t}
+            onClick={() => start(t)}
+          >
+            №{t}
+          </button>
+        ))}
+      </div>
+      <span className="bar" />
+      <div className="modes">
+        <button className="chip" aria-pressed={mode === 'mix'} onClick={() => start('mix')}>
+          <Shuffle />
+          Микс ЕГЭ
+        </button>
+        <button
+          aria-label="Работа над ошибками"
+          className="chip"
+          aria-pressed={mode === 'mistakes'}
+          onClick={() => start('mistakes')}
+        >
+          <History />
+          <span className="desktop">Мои ошибки</span>
+          <span className="mobile">Ошибки</span>
+        </button>
+      </div>
+      {typeof mode === 'number' && (
+        <label className={'filter' + (tag ? ' filtered' : '')}>
+          <SlidersHorizontal />
+          <span>{tag ? 'По правилу' : 'Все правила'}</span>
+          <ChevronDown />
+          <select
+            aria-label="Фильтр по правилу"
+            value={tag}
+            onChange={(e) => {
+              start(mode, e.target.value)
+              e.target.blur()
+            }}
+          >
+            <option value="">Все правила</option>
+            {rules
+              .filter((r) => r.task === mode)
+              .map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.title}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+    </div>
+  )
+}
+export function Trainer({
+  state: s,
+  update,
+  saved,
+  save,
+  start,
+  record,
+  showTheory,
+  openStats,
+  visible,
+}: Props) {
+  const { mode, tag, deck, index, result, selected } = s
+  const q = deck[index]
+  const [hint, setHint] = useState(false)
+  const feedback = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (
+      result &&
+      visible &&
+      feedback.current &&
+      feedback.current.getBoundingClientRect().top > window.innerHeight - 150
+    )
+      feedback.current.scrollIntoView({ block: 'center' })
+  }, [result, visible])
+  const [paused, setPaused] = useState(false)
+  const [inView, setInView] = useState(!document.hidden)
+  const launch = useRef(Date.now())
+  const [tick, setTick] = useState(0)
+  const running = !!q && !result && visible && inView && !paused
+  useEffect(() => {
+    const change = () => setInView(!document.hidden)
+    document.addEventListener('visibilitychange', change)
+    return () => document.removeEventListener('visibilitychange', change)
+  }, [])
+  useEffect(() => {
+    setHint(false)
+    setPaused(false)
+  }, [s.serial])
+  const banked = useRef(0)
+  useEffect(() => {
+    banked.current = 0
+    setTick(0)
+  }, [s.serial])
+  useEffect(() => {
+    if (!running) return
+    launch.current = Date.now()
+    const timer = window.setInterval(
+      () => setTick(Math.floor((banked.current + Date.now() - launch.current) / 1000)),
+      300,
+    )
+    return () => {
+      window.clearInterval(timer)
+      banked.current += Date.now() - launch.current
+    }
+  }, [running, s.serial])
+  const next = (skip = false) => {
+    update({
+      index: index + 1,
+      serial: s.serial + 1,
+      selected: [],
+      result: null,
+      skipped: s.skipped + Number(skip),
+    })
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
+  const submit = () => {
+    if (result) {
+      next()
+      return
+    }
+    if (!running) return
+    const { correct, mistakes } = compare(q, selected)
+    const attempt: Attempt = {
+      uid: crypto.randomUUID(),
+      date: Date.now(),
+      task: q.taskNumber,
+      id: q.id,
+      tags: q.ruleTags,
+      correct,
+      mistakes,
+      seconds: Math.floor((banked.current + Date.now() - launch.current) / 1000),
+    }
+    update({ result: attempt, score: s.score + Number(correct) })
+    setHint(false)
+    record(attempt)
+  }
+  const special = typeof mode !== 'number' || s.limit
+  const title =
+    mode === 'import'
+      ? 'Загруженные задания'
+      : mode === 'saved'
+        ? 'Сохранённые'
+        : mode === 'mistakes'
+          ? 'Работа над ошибками'
+          : mode === 'mix'
+            ? 'Микс ЕГЭ'
+            : s.limit
+              ? 'Умный маршрут'
+              : ''
+  const repeat = () => start(mode, tag, s.limit)
+  const primary = byTag.get(result?.mistakes[0]?.tag || tag || q?.ruleTags[0])
+  return (
+    <>
+      <TaskModes {...{ mode, tag, start }} />
+      {special && !!q && (
+        <div className="run">
+          <b>{title}</b>
+          <progress value={index + (result ? 1 : 0)} max={deck.length} aria-label="Прогресс" />
+          <span>
+            {index + 1} из {deck.length}
+          </span>
+        </div>
+      )}
+      {!q ? (
+        <section className="sheet empty">
+          {deck.length ? (
+            <>
+              <ListChecks />
+              <h2>Тренировка завершена</h2>
+              <p>
+                Верно {s.score} из {deck.length}
+                {s.skipped > 0 ? ' · Пропущено ' + s.skipped : ''}
+                {mode === 'mix' ? ' · ' + s.score + ' из 6 баллов' : ''}
+              </p>
+              <div className="buttons">
+                <button className="secondary" onClick={openStats}>
+                  Статистика
+                </button>
+                <button className="primary" onClick={mode === 'mistakes' ? () => start(17) : repeat}>
+                  {mode === 'mistakes' ? 'К тренировке' : 'Начать заново'}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {mode === 'saved' ? <Bookmark /> : <CheckCircle2 />}
+              <h2>{mode === 'saved' ? 'Нет сохранённых заданий' : 'Нет заданий с ошибками'}</h2>
+              <p>
+                {mode === 'saved'
+                  ? 'Нажмите на закладку в задании, чтобы вернуться к нему позже.'
+                  : 'Здесь появятся задания, которые стоит решить ещё раз.'}
+              </p>
+              <button className="primary" onClick={() => start('mix')}>
+                Начать микс ЕГЭ
+              </button>
+            </>
+          )}
+        </section>
+      ) : (
+        <>
+          <article className="sheet exercise">
+            <div className="question">
+              <div className="q-head">
+                <div className="section-id">Задание №{q.taskNumber}</div>
+                <h2>{tag ? topic(tag) : titles[q.taskNumber]}</h2>
+                <div className="q-tools">
+                  <button
+                    className="timer"
+                    disabled={!!result}
+                    onClick={() => setPaused(!paused)}
+                    title={paused ? 'Продолжить' : 'Приостановить'}
+                    aria-label={paused ? 'Продолжить' : 'Приостановить таймер'}
+                  >
+                    {paused ? (
+                      <Play />
+                    ) : (
+                      <>
+                        <Timer className="timer-icon" />
+                        <Pause className="pause-icon" />
+                      </>
+                    )}
+                    {duration(result ? result.seconds : tick)}
+                  </button>
+                  <span className="bar" />
+                  <button
+                    className="icon"
+                    aria-label={saved.includes(q.id) ? 'Убрать из сохранённых' : 'Сохранить задание'}
+                    aria-pressed={saved.includes(q.id)}
+                    onClick={() => save(q.id)}
+                  >
+                    <Bookmark />
+                  </button>
+                </div>
+              </div>
+              {paused ? (
+                <div className="pause">
+                  <button className="secondary" onClick={() => setPaused(false)}>
+                    <Play />
+                    Продолжить тренировку
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <p className="instruction">
+                    {q.choices
+                      ? q.taskNumber === 16
+                        ? 'Выберите предложения, в которых нужно поставить одну запятую.'
+                        : 'Выберите предложения, в которых ' +
+                          (q.sign === 'запятая' ? 'запятые ставятся' : q.sign + ' ставится') +
+                          ' по одному и тому же правилу.'
+                      : mode === 'mix'
+                        ? 'Укажите позиции, на месте которых должны стоять запятые.'
+                        : 'Расставьте запятые, нажимая на промежутки между словами.'}
+                  </p>
+                  <SentenceEditor
+                    key={s.serial}
+                    item={q}
+                    exam={mode === 'mix'}
+                    selected={selected}
+                    checked={!!result}
+                    enabled={visible}
+                    change={(selected) => update({ selected })}
+                    submit={submit}
+                  />
+                </>
+              )}
+            </div>
+            {!paused && (
+              <>
+                {hint && !result && (
+                  <div className="hint" role="status">
+                    <strong>{primary?.title}</strong>
+                    <p>{primary?.summary}</p>
+                    <button className="link" onClick={() => showTheory(primary!.id)}>
+                      <BookOpen />
+                      Открыть теорию
+                    </button>
+                  </div>
+                )}
+                {result && (
+                  <div
+                    ref={feedback}
+                    className={'feedback ' + (result.correct ? 'yes' : 'no')}
+                    aria-live="polite"
+                  >
+                    <h3>
+                      {result.correct ? <CheckCircle2 /> : <CircleX />}
+                      {result.correct ? 'Верно!' : 'Есть ошибки'}
+                      {mode === 'mix' && <small>{Number(result.correct)} из 1 балла</small>}
+                    </h3>
+                    {!result.correct && (
+                      <div className="legend">
+                        {result.mistakes.some((m) => m.kind === 'missing') && <span>Пропущено</span>}
+                        {result.mistakes.some((m) => m.kind === 'extra') && (
+                          <span className="redundant">Лишнее</span>
+                        )}
+                      </div>
+                    )}
+                    <p className="answer">
+                      <b>{q.choices ? 'Верные номера' : 'Эталон'}</b> {solution(q)}
+                    </p>
+                    {q.positions && (
+                      <p>
+                        {q.key === 'official' ? 'Ответ в КИМ' : 'Номера позиций'} —{' '}
+                        {q.answers
+                          .map((n) => q.positions!.indexOf(n) + 1)
+                          .sort()
+                          .join('')}
+                      </p>
+                    )}
+                    <p>{q.explanation}</p>
+                    <p>{primary?.summary}</p>
+                    <div className="links">
+                      {[...new Set(result.correct ? q.ruleTags : result.mistakes.map((m) => m.tag))].map(
+                        (t) => (
+                          <button className="link" key={t} onClick={() => showTheory(t)}>
+                            <BookOpen />
+                            {topic(t)}
+                          </button>
+                        ),
+                      )}
+                    </div>
+                    <SourceNote q={q} />
+                  </div>
+                )}
+                <div className="actions">
+                  {result ? (
+                    mode === 'mix' ? (
+                      <span />
+                    ) : (
+                      <button
+                        className="plain"
+                        onClick={() =>
+                          update({
+                            result: null,
+                            score: s.score - Number(result.correct),
+                            serial: s.serial + 1,
+                            selected: [],
+                          })
+                        }
+                      >
+                        <RotateCcw />
+                        Повторить
+                      </button>
+                    )
+                  ) : (
+                    <button
+                      aria-label={hint ? 'Скрыть подсказку' : 'Подсказка'}
+                      className={'plain hint-btn' + (hint ? ' on' : '')}
+                      onClick={() => setHint(!hint)}
+                      aria-expanded={hint}
+                    >
+                      <Lightbulb />
+                      {hint ? 'Скрыть подсказку' : 'Подсказка'}
+                    </button>
+                  )}
+                  <div className="buttons">
+                    {!result && (
+                      <button
+                        className="plain skip"
+                        onClick={(e) => {
+                          e.currentTarget.blur()
+                          next(true)
+                        }}
+                      >
+                        Пропустить
+                      </button>
+                    )}
+                    <button
+                      className="primary check"
+                      onClick={(e) => {
+                        e.currentTarget.blur()
+                        submit()
+                      }}
+                    >
+                      {result ? (index + 1 === deck.length ? 'Завершить' : 'Далее') : 'Проверить'}
+                      <CornerDownLeft />
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </article>
+          {!result && !paused && <KeyboardHelp choices={!!q.choices} />}
+        </>
+      )}
+    </>
+  )
+}

@@ -1,0 +1,28 @@
+{
+  "name": "zapyataya",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --test src/tests/*.test.mjs",
+    "pages": "pnpm test && pnpm build && node scripts/pages.mjs"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "lucide-react": "^0.562.0",
+    "@fontsource-variable/inter": "^5.2.0",
+    "@fontsource-variable/lora": "^5.2.0",
+    "papaparse": "^5.5.3"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/papaparse": "^5.3.16",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0"
+  }
+}

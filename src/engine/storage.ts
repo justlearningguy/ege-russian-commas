@@ -1,0 +1,175 @@
+import Papa from 'papaparse'
+import { TASKS, type Progress, type Exercise, type Attempt } from './model.ts'
+import { byTag } from '../rules/index.ts'
+import { slotsFor } from './training.ts'
+import seed from '../data/fipi-seed.json' with { type: 'json' }
+
+export const base = seed as Exercise[]
+export const keys = { progress: 'zap.progress.v1', pool: 'zap.import.v1', theme: 'zap.theme' }
+export function read<T>(key: string, fallback: T): T {
+  try {
+    return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback
+  } catch {
+    return fallback
+  }
+}
+export function write(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+    return true
+  } catch {
+    return false
+  }
+}
+export function download(data: unknown, name: string) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
+  a.download = name + '.json'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+const str = (v: unknown, limit = 5000): v is string =>
+  typeof v === 'string' && !!v.trim() && v.length <= limit
+const strings = (arr: unknown): arr is string[] => Array.isArray(arr) && arr.every((x) => str(x, 100))
+const validTags = (q: Exercise) =>
+  strings(q.ruleTags) &&
+  q.ruleTags.length > 0 &&
+  q.ruleTags.every((t) => byTag.get(t)?.task === q.taskNumber)
+const validList = (v: unknown, allowed: number[]): v is number[] =>
+  Array.isArray(v) && new Set(v).size === v.length && v.every((i) => allowed.includes(i))
+export function validExercise(q: Exercise) {
+  if (
+    !q ||
+    q.source !== 'fipi' ||
+    q.examYear !== '2026-2027' ||
+    !TASKS.includes(q.taskNumber) ||
+    !validTags(q) ||
+    !str(q.explanation) ||
+    !str(q.id, 80)
+  )
+    return false
+  if (q.choices !== undefined) {
+    if (
+      q.sentence ||
+      ![16, 21].includes(q.taskNumber) ||
+      !Array.isArray(q.choices) ||
+      q.choices.length < 2 ||
+      q.choices.length > 30 ||
+      !q.choices.every((x) => str(x)) ||
+      !q.answers?.length
+    )
+      return false
+    if (q.taskNumber === 21 && !['тире', 'двоеточие', 'запятая'].includes(q.sign!)) return false
+    if (q.taskNumber === 16 && q.choices.length !== 5) return false
+  } else if (q.taskNumber === 21 || !str(q.sentence) || !slotsFor(q).length) return false
+  const allowed = slotsFor(q)
+  if (
+    q.positions &&
+    (!validList(q.positions, allowed) ||
+      !q.positions.length ||
+      q.choices ||
+      q.positions.some((v, i) => i > 0 && v <= q.positions![i - 1]))
+  )
+    return false
+  if (
+    q.focus &&
+    Object.entries(q.focus).some(([k, v]) => !allowed.includes(Number(k)) || !q.ruleTags.includes(v))
+  )
+    return false
+  return validList(q.answers, q.positions || allowed)
+}
+export function parsePool(text: string, csv = false) {
+  let rows
+  if (csv) {
+    const parsed = Papa.parse<Record<string, string>>(text, {
+      header: true,
+      skipEmptyLines: 'greedy',
+      transformHeader: (k) => k.trim(),
+    })
+    if (parsed.errors.length) throw Error('Проверьте заголовки, кавычки и разделители CSV.')
+    rows = parsed.data.map((r) =>
+      Object.fromEntries(
+        Object.entries(r)
+          .filter(([, v]) => v?.trim())
+          .map(([k, v]) => [
+            k,
+            ['answers', 'positions', 'ruleTags', 'choices', 'focus', 'taskNumber'].includes(k)
+              ? JSON.parse(v)
+              : v.trim(),
+          ]),
+      ),
+    )
+  } else {
+    rows = JSON.parse(text)
+    if (!Array.isArray(rows)) rows = rows?.exercises
+  }
+  if (!Array.isArray(rows) || !rows.length || rows.length > 3000)
+    throw Error('Нужен непустой массив до 3000 заданий.')
+  const seen = new Set()
+  return rows.map((row, i): Exercise => {
+    const code = String(row?.fipiId || '')
+      .trim()
+      .toUpperCase()
+    const q: Exercise = {
+      id: 'bank-' + code,
+      source: row?.source,
+      examYear: row?.examYear,
+      taskNumber: row?.taskNumber,
+      fipiId: code,
+      ruleTags: row?.ruleTags,
+      explanation: row?.explanation,
+      sentence: typeof row?.sentence === 'string' ? row.sentence.trim().replace(/\s+/g, ' ') : undefined,
+      choices: row?.choices,
+      sign: row?.sign,
+      answers: row?.answers,
+      positions: row?.positions ?? undefined,
+      focus: row?.focus ?? undefined,
+      key: 'pending',
+      origin: 'import',
+      reference: 'Локальная выгрузка',
+    }
+    if (
+      !/^[0-9A-F]{6}$/.test(code) ||
+      !validExercise(q) ||
+      (q.taskNumber >= 17 && q.taskNumber <= 20 && !q.answers.length)
+    )
+      throw Error(
+        'Запись ' + (i + 1) + ' не соответствует формату. Проверьте ID ФИПИ, год, номер, теги и позиции.',
+      )
+    if (seen.has(code)) throw Error('Повторяется ID ' + code + '. Для каждого ID оставьте одну запись.')
+    seen.add(code)
+    return q
+  })
+}
+export function mergeProgress(current: Progress, data: unknown): Progress {
+  const p = data as Progress
+  if (
+    !p ||
+    !strings(p.saved) ||
+    !Array.isArray(p.history) ||
+    !p.history.every(
+      (a: Attempt) =>
+        a &&
+        str(a.uid, 100) &&
+        str(a.id, 80) &&
+        TASKS.includes(a.task) &&
+        typeof a.correct === 'boolean' &&
+        Number.isSafeInteger(a.seconds) &&
+        a.seconds >= 0 &&
+        Number.isSafeInteger(a.date) &&
+        a.date > 0 &&
+        a.date < Date.now() + 86400000 &&
+        strings(a.tags) &&
+        a.tags.length &&
+        a.tags.every((t) => byTag.get(t)?.task === a.task) &&
+        Array.isArray(a.mistakes) &&
+        a.correct === !a.mistakes.length &&
+        a.mistakes.every((m) => m && a.tags.includes(m.tag) && ['missing', 'extra'].includes(m.kind)),
+    )
+  )
+    throw Error('Файл не содержит корректной истории «Запятой».')
+  const history = [...new Map([...p.history, ...current.history].map((a) => [a.uid, a])).values()].sort(
+    (a, b) => a.date - b.date,
+  )
+  return { history, saved: [...new Set([...current.saved, ...p.saved])] }
+}

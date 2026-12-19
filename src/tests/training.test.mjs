@@ -1,0 +1,139 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import Papa from 'papaparse'
+import { base, parsePool, mergeProgress, validExercise } from '../engine/storage.ts'
+import { TASKS } from '../engine/model.ts'
+import { rules } from '../rules/index.ts'
+import { recommend, streak } from '../engine/recommendation.ts'
+import { makeDeck, compare, slotsFor, solution } from '../engine/training.ts'
+const progress = { history: [], saved: [] }
+const byId = (id) => base.find((q) => q.id === id)
+const q = byId('27-17')
+const record = (i, correct = true) => ({
+  id: q.id,
+  task: 17,
+  uid: 'test-' + i,
+  date: Date.now() - 100000 + i,
+  seconds: 10,
+  tags: q.ruleTags,
+  correct,
+  mistakes: correct ? [] : [{ tag: 'gerund', kind: 'extra' }],
+})
+test('Уникальные задания, валидные позиции и ссылки на правила', () => {
+  assert.equal(new Set(base.map((x) => x.id)).size, base.length)
+  for (const x of base) {
+    assert.ok(validExercise(x), x.id)
+    assert.ok(compare(x, [...x.answers].reverse()).correct)
+    assert.equal(!!x.fipiId, x.origin === 'bank')
+    if (x.fipiId) assert.match(x.fipiId, /^[A-F\d]{6}$/)
+    if (x.sentence) assert.ok(solution(x).includes(',') || x.answers.length === 0)
+    for (const i of slotsFor(x)) {
+      const changed = x.answers.includes(i) ? x.answers.filter((a) => a !== i) : [...x.answers, i]
+      assert.equal(compare(x, changed).correct, false, x.id + ' #' + i)
+    }
+  }
+})
+test('Все темы ведут к непустой выборке заданий', () => {
+  for (const r of rules) {
+    const deck = makeDeck(base, r.task, r.id, progress, 5)
+    assert.ok(deck.length > 0 && deck.length <= 5, r.id)
+    assert.ok(deck.every((x) => x.ruleTags.includes(r.id)))
+  }
+})
+test('Ключи №16–21 демоверсий и методических рекомендаций сохраняются при преобразовании', () => {
+  const keys = {
+    '27-16': '13',
+    '27-17': '1234',
+    '27-18': '1245',
+    '27-19': '12345',
+    '27-20': '124',
+    '27-21p': '259',
+    '27-21c': '235',
+    '27-21d': '13',
+    '26-16': '1235',
+    '26-17': '2',
+    '26-18': '12567',
+    '26-19': '12',
+    '26-20': '1345',
+    'mr26-19': '1234',
+  }
+  for (const [id, key] of Object.entries(keys)) {
+    const x = byId(id)
+    assert.equal(x.key, 'official')
+    assert.equal(x.answers.map((n) => slotsFor(x, true).indexOf(n) + 1).join(''), key, id)
+  }
+  assert.deepEqual(
+    base
+      .filter((x) => x.key === 'official')
+      .map((x) => x.id)
+      .sort(),
+    Object.keys(keys).sort(),
+  )
+})
+test('Микс состоит только из шести заданий со сверенными ключами', () => {
+  for (const p of [progress, { history: [record(0)] }]) {
+    const mix = makeDeck(base, 'mix', '', p)
+    assert.deepEqual(
+      mix.map((x) => x.taskNumber),
+      TASKS,
+    )
+    assert.ok(mix.every((x) => x.key === 'official'))
+    assert.equal(mix[0].choices.length, 5)
+  }
+})
+test('Отмечаются и лишние, и пропущенные знаки, точность разделяется по темам', () => {
+  const diff = compare(q, [1, 2, 4, 7])
+  assert.deepEqual(diff.missing, [15])
+  assert.deepEqual(diff.extra, [2])
+  assert.equal(diff.mistakes[0].tag, 'participial')
+  assert.equal(diff.mistakes[1].tag, 'gerund')
+  const wrong = record(0, false)
+  assert.deepEqual(makeDeck(base, 'mistakes', '', { history: [wrong] }), [q])
+  assert.deepEqual(makeDeck(base, 'mistakes', '', { history: [wrong, record(1)] }), [])
+  assert.deepEqual(makeDeck(base, 'saved', '', { saved: [q.id], history: [] }), [q])
+})
+test('Приоритет ошибок, давность, серия, порог в 85% и размер выборки', () => {
+  const h = Array.from({ length: 20 }, (_, n) => record(n, n < 17))
+  const now = Date.now()
+  const plan = recommend(h, base, now)
+  const topic = plan.find((x) => x.rule.id === 'gerund')
+  assert.equal(topic.ready, true)
+  assert.equal(topic.misses, 3)
+  assert.equal(topic.rate, 0.85)
+  assert.equal(streak(h), 0)
+  assert.equal(streak(h.slice(0, 17)), 17)
+  assert.equal(recommend(h.slice(0, 9), base).find((x) => x.rule.id === 'gerund').ready, false)
+  assert.equal(recommend(h.slice(-3), base)[0].rule.id, 'gerund')
+  assert.equal(
+    recommend(h, base, now + 14 * 86400000).find((x) => x.rule.id === 'gerund').score - topic.score,
+    25,
+  )
+})
+test('Импорт JSON и CSV не повышает статус проверки, неверные данные отклоняются', () => {
+  const item = { ...byId('CE8DFD'), key: 'official' }
+  const csv = Papa.unparse([
+    Object.fromEntries(
+      Object.entries(item).map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : v]),
+    ),
+  ])
+  const loaded = parsePool(JSON.stringify([item]))
+  assert.deepEqual(parsePool(csv, true), loaded)
+  assert.equal(loaded[0].key, 'pending')
+  assert.throws(() => parsePool(JSON.stringify([item, item])))
+  for (const change of [
+    { fipiId: null },
+    { source: 'copy' },
+    { answers: [0] },
+    { answers: [1, 1] },
+    { positions: [-1] },
+    { ruleTags: ['relative'] },
+    { examYear: '2024' },
+  ]) {
+    assert.throws(() => parsePool(JSON.stringify([{ ...item, ...change }])))
+  }
+})
+test('Импорт прогресса объединяет попытки и закладки без повторов', () => {
+  const p = { history: [record(1), record(2, false)], saved: [q.id] }
+  assert.deepEqual(mergeProgress(p, JSON.parse(JSON.stringify(p))), p)
+  assert.throws(() => mergeProgress(p, { history: [null], saved: [] }))
+})
