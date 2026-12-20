@@ -126,3 +126,19 @@ export function telegramLogin(
   }
   return { start, stop }
 }
+
+// The expected user ID is checked again inside each RPC against auth.uid().
+export function progressRemote(userId:string): import('../sync/replica').Remote {
+  async function rpc(name:string, args:Record<string,unknown>) {
+    const {data:{session},error} = await client.auth.getSession()
+    if (error || session?.user.id !== userId) throw Error('Session changed')
+    const result = await client.rpc(name, {p_user:userId,...args})
+    if (result.error) throw result.error
+    return result.data
+  }
+  return {
+    pull: since => rpc('rusege_pull',{p_since:since}),
+    push: p => rpc('rusege_push',{p_expected:p.expected,p_total:p.total,p_saved:p.saved,
+      p_skips:p.skips,p_start:p.start,p_blocks:p.blocks}),
+  }
+}

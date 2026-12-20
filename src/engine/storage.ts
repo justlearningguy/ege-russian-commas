@@ -183,7 +183,7 @@ export function parsePool(text: string, csv = false) {
     return q
   })
 }
-export function mergeProgress(current: Progress, data: unknown): Progress {
+export function validateProgress(data: unknown): Progress {
   const p = data as Progress
   if (
     !p ||
@@ -210,6 +210,10 @@ export function mergeProgress(current: Progress, data: unknown): Progress {
     )
   )
     throw Error('Файл не содержит корректной истории «Запятой».')
+  return p
+}
+export function mergeProgress(current: Progress, data: unknown): Progress {
+  const p = validateProgress(data)
   const history = [...new Map([...p.history, ...current.history].map((a) => [a.uid, a])).values()].sort(
     (a, b) => a.date - b.date,
   )

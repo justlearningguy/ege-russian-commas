@@ -3,7 +3,6 @@ import { Feed, instruction } from './Feed'
 import { SuccessEdge } from './SuccessEdge'
 import { WordAnswer } from './Paronyms'
 import { StressEditor } from './Stress'
-import { keys, write } from '../engine/storage'
 import { Confetti } from './Confetti'
 import { moveCard, sessionSummary, type FeedState } from '../engine/feed'
 import { recommend } from '../engine/recommendation'
@@ -42,7 +41,8 @@ interface Props {
   saved: string[]
   save: (id: string) => void
   start: (mode: Mode, tag?: string, limit?: number, review?: boolean) => void
-  record: (a: Attempt) => void
+  record: (a: Attempt, skips?:string[]) => void
+  remember: (ids:string[]) => void
   showTheory: (tag: string) => void
   openStats: () => void
   visible: boolean
@@ -54,7 +54,7 @@ export function Trainer({
   saved,
   save,
   start,
-  record,
+  record, remember,
   showTheory,
   openStats,
   visible,
@@ -108,7 +108,7 @@ export function Trainer({
     const change = moveCard(s,direction,activeTime(),queue)
     if (!change) return
     if (direction === 1 && mode === 'auto' && !result) {
-      write(keys.autoSkips, skips.map(item => item.id))
+      remember(skips.map(item => item.id))
       update({...change, skips})
     } else update(change)
   }
@@ -131,10 +131,9 @@ export function Trainer({
       seconds: Math.floor(activeTime() / 1000),
     }
     setJustChecked(attempt.uid)
-    if (mode === 'auto') write(keys.autoSkips, [])
     update({ result: attempt, skips: [] })
     setHint(false)
-    record(attempt)
+    record(attempt, mode === 'auto' ? [] : undefined)
   }
   const special = typeof mode !== 'number' && mode !== 'auto'
   const title =

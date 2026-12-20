@@ -13,6 +13,8 @@ const keyTitle = {
 }
 
 interface Props {
+  sync?: () => Promise<void>
+  status: string
   night: boolean
   toggle: () => void
   progress: Progress
@@ -22,7 +24,7 @@ interface Props {
   sources: () => void
 }
 
-export function Settings({night, toggle, progress, commit, current, size, sources}: Props) {
+export function Settings({sync,status,night, toggle, progress, commit, current, size, sources}: Props) {
   return (
     <div className="stack">
       <section className="sheet block preferences">
@@ -39,6 +41,12 @@ export function Settings({night, toggle, progress, commit, current, size, source
           <ChevronRight />
         </button>
       </section>
+      {sync && <section className="sheet block">
+        <h2>Синхронизация</h2>
+        <p role="status">{status}</p>
+        <div className="buttons"><button className="secondary" disabled={status === 'Синхронизация…'}
+          onClick={() => void sync()}>Синхронизировать сейчас</button></div>
+      </section>}
       {current && (
         <section className="sheet block current-source">
           <small>Текущее задание №{current.taskNumber}</small>
@@ -49,11 +57,11 @@ export function Settings({night, toggle, progress, commit, current, size, source
       <section className="sheet block">
         <h2>Перенос прогресса</h2>
         <p>
-          История и закладки хранятся в этом браузере. При импорте новые попытки добавляются к существующим
+          {sync ? 'История, закладки и пропуски синхронизируются с аккаунтом. Загруженные задания остаются в браузере.' : 'История и закладки хранятся в этом браузере.'} При импорте новые попытки добавляются к существующим
           без повторов.
         </p>
         <div className="buttons">
-          <button className="secondary" onClick={() => download(progress, 'zapyataya-progress')}>
+          <button className="secondary" onClick={() => download({history:progress.history,saved:progress.saved}, 'zapyataya-progress')}>
             <Download />
             Экспорт JSON
           </button>

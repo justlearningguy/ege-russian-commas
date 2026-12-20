@@ -3,13 +3,13 @@ import type { Session } from '@supabase/supabase-js'
 import { ArrowUpRight, Feather, LogOut, Send, UserRound } from 'lucide-react'
 import { identity, signOut, subscribe, telegramLogin, type Phase } from './telegramAuth'
 
-function Exit() {
+function Exit({flush}: {flush?:()=>Promise<void>}) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   return <>
     <button className="secondary" disabled={busy} onClick={async () => {
       setBusy(true)
-      try { await signOut() }
+      try { await flush?.(); await signOut() }
       catch { setMessage('Не удалось выйти. Проверьте подключение и попробуйте ещё раз.') }
       finally { setBusy(false) }
     }}><LogOut aria-hidden />Выйти</button>
@@ -17,11 +17,14 @@ function Exit() {
   </>
 }
 
-export function Account({email}: {email:string}) {
+export function Account({email,flush}: {email:string; flush:()=>Promise<void>}) {
+  if (import.meta.env.DEV && email === 'developer@localhost') {
+    return <section className="sheet account"><UserRound aria-hidden />Локальная разработка</section>
+  }
   return <section className="sheet account" aria-label="Аккаунт Telegram">
     <UserRound aria-hidden />
     <div><strong>Telegram</strong><p>{email}</p></div>
-    <Exit />
+    <Exit flush={flush} />
   </section>
 }
 
@@ -53,7 +56,15 @@ function Login() {
   </>
 }
 
-export function AuthGate({children}: {children:(email:string) => ReactNode}) {
+type GateProps = { children: (email: string, userId?:string) => ReactNode }
+
+// Only the local Vite dev server can render the app without a Supabase session.
+export const AuthGate = import.meta.env.DEV && __DEV_SERVER__ &&
+  ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+  ? ({ children }: GateProps) => children('developer@localhost')
+  : TelegramGate
+
+function TelegramGate({children}: GateProps) {
   const [session, setSession] = useState<Session | null>()
   const [checked, setChecked] = useState<{id:string; email:string; until:number} | null>(null)
   const [error, setError] = useState('')
@@ -95,7 +106,7 @@ export function AuthGate({children}: {children:(email:string) => ReactNode}) {
   }, [token, retry])
   // Keep the current exercise mounted during a routine token refresh for the same user.
   if (session && checked && checked.id === session.user.id && checked.until > Date.now())
-    return children(checked.email)
+    return children(checked.email,checked.id)
   return <main className="auth-screen">
     <div className="auth-backdrop" aria-hidden="true"><div /><div /><div /></div>
     <section className="sheet login" aria-labelledby="login-title">
@@ -106,7 +117,7 @@ export function AuthGate({children}: {children:(email:string) => ReactNode}) {
         <button className="primary" onClick={() => setRetry(n => n+1)}>Повторить проверку</button>
         <Exit />
       </> : <p role="status">Проверяем вход…</p>}
-      <small>Прогресс хранится только в этом браузере.</small>
+      <small>После входа прогресс этого браузера синхронизируется с аккаунтом.</small>
     </section>
   </main>
 }

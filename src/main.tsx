@@ -10,9 +10,9 @@ try {
 } catch { /* Use the default theme if storage is disabled. */ }
 
 createRoot(document.getElementById('root')!).render(
-  <AuthGate>{email => (
+  <AuthGate>{(email,userId) => (
     <Suspense fallback={<p className="auth-loading" role="status">Загружаем тренажёр…</p>}>
-      <App key={email} email={email} />
+      <App key={userId ?? email} email={email} userId={userId} />
     </Suspense>
   )}</AuthGate>
 )

@@ -1,10 +1,11 @@
-import { useEffect, useState, useMemo } from 'react'
+import { useProgress } from './sync/useProgress'
+import { useEffect, useState, useMemo, useRef } from 'react'
 import { Account } from './auth/AuthGate'
 import { BookOpen, PencilLine, Bookmark, UserRound, Settings as Gear, ArrowLeft } from 'lucide-react'
 import { Settings } from './components/Settings'
 import { Saved } from './components/Saved'
 import { type Page, type Progress, type Mode, type Task, type Exercise } from './engine/model'
-import { keys, read, write, builtIn, uniqueImports, migrateProgress } from './engine/storage'
+import { keys, read, write, builtIn, uniqueImports } from './engine/storage'
 import { makeDeck, coverage } from './engine/training'
 import { byTag } from './rules'
 import { Trainer, type Session } from './components/Trainer'
@@ -33,9 +34,9 @@ function currentPage(): Page {
   const id = location.hash.slice(1)
   return Object.hasOwn(pageText, id) ? (id as Page) : 'trainer'
 }
-function session(pool: Exercise[], p: Progress, mode: Mode, tag = '', limit?: number, review = false): Session {
+function session(pool: Exercise[], p: Progress & {skips?:string[]}, mode: Mode, tag = '', limit?: number, review = false): Session {
   const deck = makeDeck(pool, mode, tag, p, limit, review)
-  const ids = mode === 'auto' ? read<string[]>(keys.autoSkips, []) : []
+  const ids = mode === 'auto' ? p.skips ?? [] : []
   const skips = Array.isArray(ids) ? ids.slice(-12).flatMap(id => pool.find(q => q.id === id) ?? []) : []
   return {
     skips,
@@ -51,10 +52,15 @@ function session(pool: Exercise[], p: Progress, mode: Mode, tag = '', limit?: nu
     frames: {},
   }
 }
-export default function App({ email }: { email: string }) {
+export default function App({ email,userId }: { email:string; userId?:string }) {
+  const cloud = useProgress(userId)
+  if (!cloud.ready) return <p className="auth-loading" role="status">Восстанавливаем прогресс…</p>
+  return <Workspace email={email} cloud={cloud} onlineAccount={!!userId} />
+}
+function Workspace({ email,cloud,onlineAccount }: { email:string; cloud:ReturnType<typeof useProgress>; onlineAccount:boolean }) {
+  const {data:progress,warning} = cloud
   const [page, setPage] = useState(currentPage)
   const [night, setNight] = useState(() => read(keys.theme, false))
-  const [progress, setProgress] = useState<Progress>(() => migrateProgress(read(keys.progress, { history: [], saved: [] })))
   const [today, setToday] = useState(() => dayNumber(new Date()))
   useEffect(() => {
     const refresh = () => setToday(dayNumber(new Date()))
@@ -66,9 +72,23 @@ export default function App({ email }: { email: string }) {
   const [extra, setExtra] = useState<Exercise[]>(() => uniqueImports(read(keys.pool, [])))
   const pool = useMemo(() => [...builtIn, ...extra], [extra])
   const [s, setSession] = useState(() => session(pool, progress, 17))
+  const lastUpdate = useRef(cloud.remoteUpdate)
+  useEffect(() => {
+    if (lastUpdate.current === cloud.remoteUpdate) return
+    lastUpdate.current = cloud.remoteUpdate
+    // A slow restore should not replace a draft or remove previous cards.
+    setSession(prev => {
+      const fresh = session(pool,progress,prev.mode,prev.tag,prev.limit,prev.review)
+      if (!prev.index && !prev.draft && !prev.selected.length && !prev.result && !Object.keys(prev.frames).length)
+        return {...fresh,serial:prev.serial+1}
+      const seen = new Set(progress.history.map(a=>a.id))
+      const deck = prev.deck.filter((q,i)=>i<=prev.index || prev.frames[q.id] || prev.review ||
+        prev.mode==='saved' || prev.mode==='mistakes' || !seen.has(q.id) || q.stress)
+      return {...prev,deck,skips:fresh.skips}
+    })
+  },[cloud.remoteUpdate,pool,progress])
   const [theory, setTheory] = useState<Task>(17)
   const [focus, setFocus] = useState('')
-  const [warning, warn] = useState('')
   useEffect(() => {
     document.documentElement.dataset.theme = night ? 'night' : 'day'
     write(keys.theme, night)
@@ -92,10 +112,9 @@ export default function App({ email }: { email: string }) {
     if (typeof mode === 'number') setTheory(mode)
     go('trainer')
   }
-  const commit = (next: Progress) => {
-    if (!write(keys.progress, next)) warn('Браузер не смог сохранить прогресс. Скачайте JSON в настройках.')
+  const commit = (next:Progress, skips?:string[]) => {
+    cloud.commit(next,skips)
     setToday(dayNumber(new Date()))
-    setProgress(next)
   }
   const save = (id: string) =>
     commit({
@@ -131,7 +150,8 @@ export default function App({ email }: { email: string }) {
             saved={progress.saved}
             save={save}
             start={start}
-            record={(a) => commit({ ...progress, history: [...progress.history, a] })}
+            remember={ids => commit(progress,ids)}
+            record={(a,ids) => commit({ ...progress, history: [...progress.history, a] },ids)}
             openStats={() => go('stats')}
             showTheory={(tag) => {
               setTheory(byTag.get(tag)!.task)
@@ -152,7 +172,7 @@ export default function App({ email }: { email: string }) {
           />
         )}
         {page === 'stats' && <>
-          <Account email={email} />
+          <Account email={email} flush={cloud.flush} />
           <Stats daily={daily} progress={progress} start={start} />
           <section className="sheet block all-progress">
             <h2>Прогресс за всё время</h2>
@@ -168,11 +188,11 @@ export default function App({ email }: { email: string }) {
           }} />
         )}
         {page === 'settings' && (
-          <Settings night={night} toggle={() => setNight(!night)} progress={progress}
+          <Settings sync={onlineAccount ? cloud.sync : undefined} status={cloud.status} night={night} toggle={() => setNight(!night)} progress={progress}
             size={pool.length} current={s.deck[s.index]} sources={() => go('sources')}
             commit={p => {
               commit(p)
-              setSession({...session(pool, p, s.mode, s.tag, s.limit), serial:s.serial + 1})
+              setSession({...session(pool, {...p,skips:progress.skips}, s.mode, s.tag, s.limit), serial:s.serial + 1})
             }}
           />
         )}
