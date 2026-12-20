@@ -1,3 +1,4 @@
+import { dueWords } from './repetition.ts'
 import type { Attempt, Exercise } from './model.ts'
 
 export const accuracy = (a: Attempt[]) => (a.length ? a.filter((x) => x.correct).length / a.length : 0)
@@ -43,8 +44,51 @@ function skills(history: Attempt[], now: number) {
   return states
 }
 
+// Compare active time only within one exam number. A single long interruption
+// is capped, and repeat attempts never replace the first result.
+const typicalSeconds = {4:6,5:50,16:65,17:30,18:25,19:30,20:40,21:80}
+function difficulty(history: Attempt[]) {
+  type Sample = { failed:boolean; first:boolean; seconds:number; task:Attempt['task'] }
+  const groups = new Map<string | number, Sample[]>()
+  const seen = new Set<string>()
+  function add(key:string | number, row:Sample) {
+    const group = groups.get(key) ?? []
+    group.push(row)
+    groups.set(key,group)
+  }
+  for (const a of history) {
+    const row = {failed:!a.correct, first:!seen.has(a.id), seconds:a.seconds, task:a.task}
+    seen.add(a.id)
+    add(a.task,row)
+    for (const tag of new Set(a.tags)) {
+      const failed = a.mistakes.some(m => m.tag === tag)
+      if (failed || !a.mistakes.some(m => m.tag === 'outside')) add(tag,{...row,failed})
+    }
+  }
+  const baseline = new Map<number,number>()
+  for (const [key,rows] of groups) {
+    if (typeof key !== 'number') continue
+    const times = rows.filter(r => r.first && r.seconds > 0).slice(-50).map(r => r.seconds).sort((a,b)=>a-b)
+    baseline.set(key, times.length >= 5 ? times[Math.floor(times.length/2)] : typicalSeconds[rows[0].task])
+  }
+  const weights = new Map<string | number,number>()
+  const rate = (rows:Sample[]) => (1 + rows.filter(r => r.failed).length)/(3 + rows.length)
+  for (const [key,rows] of groups) {
+    const first = rows.filter(r => r.first).slice(-50)
+    const times = first.filter(r => r.seconds > 0).slice(-12)
+    const slow = times.reduce((total,r) => total + Math.min(1,Math.max(0,r.seconds / baseline.get(r.task)! - 1)),0)
+    weights.set(key, 8*(rate(first)-1/3) + 5*(rate(rows.slice(-20))-1/3) + 4*slow/(times.length+1))
+  }
+  return weights
+}
+
 // Only move one item. The next choice uses the next actual answer, including skips.
-export function recommend(history: Attempt[], candidates: Exercise[], now = Date.now()) {
+export function recommend(history: Attempt[], candidates: Exercise[], now = Date.now(), skipped: Exercise[] = []) {
+  const due = dueWords(history,now)
+  const reviewWord = !history.slice(-6).some(a=>a.task===4 && now-a.date < 86400000)
+  const weights = difficulty(history)
+  const recentSkips = skipped.slice(-12).reverse()
+  const avoid = new Set(recentSkips.map(q => q.id))
   const states = skills(history,now)
   const last = history.at(-1)
   const reviewTurn = (history.length + 1) % 7 === 0
@@ -64,6 +108,17 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
       if (kind === 'review' || kind === 'practice') score += Math.min(12,state!.due)
       if (changeTopic && q.taskNumber === last?.task) score -= 38
       if (last?.task === q.taskNumber) score -= 2
+      score += (weights.get(tag) ?? 0) + .65 * (weights.get(q.taskNumber) ?? 0)
+      const overdue = due.get(q.id)
+      if (q.stress && overdue !== undefined) {
+        score = (reviewWord ? 115 : -45) + Math.min(12,overdue)
+      }
+      // Rotate numbers and rules after skips, even on a scheduled review turn.
+      const distance = recentSkips.findIndex(item => item.taskNumber === q.taskNumber)
+      if (distance >= 0) score -= [125,90,65,45,30,15][distance] ?? 0
+      const tagDistance = recentSkips.findIndex(item => item.ruleTags.includes(tag))
+      if (tagDistance >= 0) score -= 36 / (tagDistance + 1)
+      if (avoid.has(q.id)) score -= 300
       if (q.key === 'pending') score -= 200
       // Prefer examples concentrated on the target, without excluding mixed sentences.
       score += (q.focus ? Object.values(q.focus).filter(t => t === tag).length / Math.max(1,Object.keys(q.focus).length) : 0)

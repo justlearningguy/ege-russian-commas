@@ -1,6 +1,10 @@
-import { TASKS, type Attempt, type Exercise, type Mode, type Progress } from './model.ts'
+import { dueWords } from './repetition.ts'
+import { checkParonym } from './paronyms.ts'
+import { vowelPositions } from './stress.ts'
+import { ALL_TASKS, TASKS, type Attempt, type Exercise, type Mode, type Progress } from './model.ts'
 
 export function slotsFor(q: Exercise, exam = false): number[] {
+  if (q.stress) return vowelPositions(q.sentence!)
   if (q.choices) return q.choices.map((_, i) => i + 1)
   if (exam && q.positions) return q.positions
   const words = q.sentence!.split(' ')
@@ -18,7 +22,12 @@ export function matchingVariant(q: Exercise, answer: number[]) {
   return distance(q.alternative) < distance(q.answers) ? { ...q, answers: q.alternative } : q
 }
 
-export function compare(item: Exercise, answer: number[]) {
+export function compare(item: Exercise, answer: number[], draft = '') {
+  if (item.paronym) {
+    const correct = checkParonym(item,draft)
+    return {correct, missing:correct ? [] : item.answers, extra:[],
+      mistakes:correct ? [] : [{tag:item.ruleTags[0],kind:'missing' as const}]}
+  }
   const q = matchingVariant(item, answer)
   const missing = q.answers.filter((n) => !answer.includes(n))
   const extra = answer.filter((n) => !q.answers.includes(n))
@@ -29,10 +38,13 @@ export function compare(item: Exercise, answer: number[]) {
       if (!mistakes.some((m) => m.tag === tag && m.kind === kind)) mistakes.push({ tag, kind })
     }
   }
+  if (q.stress && mistakes.length > 1) mistakes.splice(1)
   return { missing, extra, correct: !mistakes.length, mistakes }
 }
 
 export function solution(q: Exercise) {
+  if (q.paronym) return q.paronym.keys.join(' или ')
+  if (q.stress) return q.stress.marked
   return q.choices
     ? [...q.answers].sort((a, b) => a - b).join(', ')
     : q
@@ -50,7 +62,7 @@ export function outstanding(history: Attempt[]) {
 }
 export function coverage(pool: Exercise[], history: Attempt[]) {
   const last = new Map(history.map(a => [a.id, a.correct]))
-  return TASKS.map(task => {
+  return ALL_TASKS.filter(task => task >= 16 || pool.some(q => q.taskNumber === task)).map(task => {
     const items = pool.filter(q => q.taskNumber === task)
     const solved = items.filter(q => last.get(q.id)).length
     const fresh = items.filter(q => !last.has(q.id)).length
@@ -65,7 +77,11 @@ export function makeDeck(pool: Exercise[], mode: Mode, tag: string, progress: Pr
   if (mode === 'saved') return ordered.filter(q => progress.saved.includes(q.id))
   if (mode === 'mistakes') return ordered.filter(q => last.get(q.id)?.correct === false)
   const available = ordered.filter(q => review ? last.get(q.id)?.correct : !last.has(q.id))
-  if (mode === 'auto') return available
+  if (mode === 'auto') {
+    if (review) return available
+    const due = dueWords(progress.history)
+    return [...available,...ordered.filter(q => q.stress && due.has(q.id))]
+  }
   if (mode === 'mix') {
     return TASKS.flatMap(t => available.filter(q => (q.key === 'official' || q.key === 'school') &&
       q.taskNumber === t && (q.choices || q.positions)).slice(0,1))

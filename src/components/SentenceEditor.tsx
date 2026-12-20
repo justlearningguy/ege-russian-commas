@@ -28,8 +28,9 @@ export function SentenceEditor({ item, exam, checked, enabled, selected, change,
     root.current?.querySelector<HTMLButtonElement>('[data-slot="' + pos + '"]')?.focus()
   }
   useEffect(() => {
+    if (!enabled) return
     function onKey(e: KeyboardEvent) {
-      if (!enabled || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return
+      if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return
       const target = e.target as HTMLElement
       if (
         !(target instanceof HTMLElement) ||

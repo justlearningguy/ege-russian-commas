@@ -33,3 +33,10 @@ export function calendar(anchor:number, month:boolean) {
   const end = month ? dayNumber(new Date(year,m+1,1))-1 : start+6
   return {start,end,offset:(dayDate(start).getDay()+6)%7}
 }
+
+// Keep the original outcome even when a later retry falls inside the displayed period.
+export function firstAttempts(history: Attempt[], limit: number) {
+  const first = new Map<string,Attempt>()
+  for (const a of history) if (!first.has(a.id)) first.set(a.id,a)
+  return Array.from(first.values()).slice(-limit)
+}

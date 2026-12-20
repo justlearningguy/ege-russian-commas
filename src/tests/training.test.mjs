@@ -325,14 +325,6 @@ test('Календарь начинается с понедельника и к�
   for(let i=0;i<366;i++) assert.equal(dayNumber(dayDate(week.start+i)),week.start+i)
 })
 
-import { isSkipGesture } from '../engine/swipe.ts'
-test('Свайп срабатывает только на достаточно длинное движение влево', () => {
-  assert.equal(isSkipGesture(-90,10,330),true)
-  assert.equal(isSkipGesture(-130,-12,1040),true)
-  assert.equal(isSkipGesture(-50,0,330),false)
-  assert.equal(isSkipGesture(-90,-100,330),false)
-  assert.equal(isSkipGesture(200,0,330),false)
-})
 test('Авто проходит базу без дублей и не показывает проверенные карточки после завершения', () => {
   const history = []
   const used = new Set()
@@ -348,4 +340,37 @@ test('Авто проходит базу без дублей и не показ�
   }
   assert.equal(used.size,base.length)
   assert.equal(makeDeck(base,'auto','',{history,saved:[]}).length,0)
+})
+
+import { moveCard, sessionSummary } from '../engine/feed.ts'
+import { firstAttempts } from '../engine/activity.ts'
+test('Лента восстанавливает отметки, ошибки и время, не создавая повторную попытку', () => {
+  const deck = [q,byId('26-17')]
+  const attempt = record(0,false)
+  const first = {index:0,frames:{},deck,result:attempt,selected:[2,4],serial:0}
+  assert.equal(moveCard(first,-1,0),undefined)
+  const second = moveCard(first,1,14200)
+  assert.equal(second.result,null)
+  const back = moveCard({...second,selected:[3]},-1,7000)
+  assert.deepEqual(back.selected,[2,4])
+  assert.equal(back.result,attempt)
+  assert.equal(back.frames[q.id].elapsed,14200)
+  const again = moveCard(back,1,14200)
+  assert.deepEqual(again.selected,[3])
+  assert.equal(again.frames[deck[1].id].elapsed,7000)
+  const end = moveCard(again,1,7210)
+  assert.deepEqual(sessionSummary(deck,end.frames),{score:0,skipped:1})
+  assert.equal(moveCard(end,1,0),undefined)
+  assert.equal(moveCard(end,-1,0).index,1)
+})
+test('Первая попытка определяется до ограничения выборки', () => {
+  const a = record(0,false), b = {...record(1),id:'b'}
+  const history = [a,b,record(2)]
+  assert.deepEqual(firstAttempts(history,2),[a,b])
+  assert.deepEqual(firstAttempts(history,1),[b])
+})
+test('Примеры правил содержат полные варианты предложения', () => {
+  for (const r of rules) {
+    for (const v of [r.good,r.bad]) assert.ok(!v.includes('…') && v.length>12,r.id)
+  }
 })

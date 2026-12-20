@@ -1,6 +1,9 @@
 export const TASKS = [16, 17, 18, 19, 20, 21] as const
-export type Task = (typeof TASKS)[number]
+export const ALL_TASKS = [4, 5, ...TASKS] as const
+export type Task = (typeof ALL_TASKS)[number]
 export const titles: Record<Task, string> = {
+  4: 'Ударения',
+  5: 'Паронимы',
   16: 'Однородные члены и ССП',
   17: 'Обособленные члены предложения',
   18: 'Вводные конструкции и обращения',
@@ -10,16 +13,18 @@ export const titles: Record<Task, string> = {
 }
 export interface Exercise {
   id: string
-  source: 'fipi' | 'shkolkovo'
+  source: 'fipi' | 'shkolkovo' | 'reshu' | 'wordlist'
+  paronym?: {keys:string[];word:string}
+  stress?: {marked:string; context:string}
   alsoNavigator?: boolean
   schoolIds?: number[]
   catalog?: number
   answerCode?: string
   alternative?: number[]
-  examYear: '2026-2027'
+  examYear?: '2026-2027'
   taskNumber: Task
   fipiId: string | null
-  origin: 'shkolkovo' | 'demo27' | 'demo26' | 'bank' | 'navigator' | 'open26' | 'method26' | 'import'
+  origin: 'reshu' | 'wordlist' | 'shkolkovo' | 'demo27' | 'demo26' | 'bank' | 'navigator' | 'open26' | 'method26' | 'import'
   reference: string
   ruleTags: string[]
   sentence?: string
@@ -38,7 +43,7 @@ export interface Exercise {
   focus?: Record<number, string>
   explanation: string
   /** In numbered KIM problems the answer key and a free punctuation drill differ. */
-  key: 'school' | 'official' | 'text' | 'pending'
+  key: 'school' | 'official' | 'text' | 'pending' | 'reshu' | 'wordlist'
 }
 export interface Attempt {
   uid: string
@@ -55,7 +60,7 @@ export interface Progress {
   saved: string[]
 }
 export type Mode = Task | 'auto' | 'mix' | 'mistakes' | 'saved' | 'import'
-export type Page = 'trainer' | 'theory' | 'stats' | 'sources'
+export type Page = 'trainer' | 'theory' | 'stats' | 'saved' | 'settings' | 'sources'
 export function duration(seconds: number) {
   return [Math.floor(seconds / 60), seconds % 60].map((x) => String(x).padStart(2, '0')).join(':')
 }

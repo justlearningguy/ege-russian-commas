@@ -1,0 +1,72 @@
+import { Database, Download, Moon, Sun, ChevronRight } from 'lucide-react'
+import { type Exercise, type Progress, plural } from '../engine/model'
+import { download, mergeProgress } from '../engine/storage'
+import { UploadFile, SourceNote } from './Sources'
+
+const keyTitle = {
+  reshu: 'Ключ РЕШУ ЕГЭ',
+  wordlist: 'Орфоэпический словник',
+  school: 'Ключ Школково',
+  official: 'Ключ ФИПИ',
+  text: 'Упражнение по тексту ФИПИ',
+  pending: 'Ответ требует сверки',
+}
+
+interface Props {
+  night: boolean
+  toggle: () => void
+  progress: Progress
+  commit: (p: Progress) => void
+  current?: Exercise
+  size: number
+  sources: () => void
+}
+
+export function Settings({night, toggle, progress, commit, current, size, sources}: Props) {
+  return (
+    <div className="stack">
+      <section className="sheet block preferences">
+        <button className="setting" role="switch" aria-checked={night} onClick={toggle}>
+          {night ? <Moon /> : <Sun />}
+          <span>Тёмная тема</span>
+          <i aria-hidden="true" />
+        </button>
+        <button className="setting" onClick={sources}>
+          <Database />
+          <span>Источники и база · 2026–2027
+            <small>{plural(size, ['упражнение','упражнения','упражнений'])}</small>
+          </span>
+          <ChevronRight />
+        </button>
+      </section>
+      {current && (
+        <section className="sheet block current-source">
+          <small>Текущее задание №{current.taskNumber}</small>
+          <h2>{keyTitle[current.key]}</h2>
+          <SourceNote q={current} />
+        </section>
+      )}
+      <section className="sheet block">
+        <h2>Перенос прогресса</h2>
+        <p>
+          История и закладки хранятся в этом браузере. При импорте новые попытки добавляются к существующим
+          без повторов.
+        </p>
+        <div className="buttons">
+          <button className="secondary" onClick={() => download(progress, 'zapyataya-progress')}>
+            <Download />
+            Экспорт JSON
+          </button>
+          <UploadFile
+            label="Импорт JSON"
+            load={(s) => {
+              const p = mergeProgress(progress, JSON.parse(s))
+              commit(p)
+              return 'Добавлено попыток — ' + (p.history.length - progress.history.length)
+            }}
+          />
+        </div>
+      </section>
+    </div>
+  )
+}

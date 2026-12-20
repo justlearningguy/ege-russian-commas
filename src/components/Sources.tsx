@@ -3,6 +3,7 @@ import { ExternalLink, Download, Upload, FileJson } from 'lucide-react'
 import { type Exercise, plural } from '../engine/model'
 import { base, download, parsePool, uniqueImports } from '../engine/storage'
 import collection from '../data/collection-2026.json'
+import { stressPool } from '../engine/stress'
 import { rules } from '../rules'
 
 const demo = 'https://fipi.ru/ege/demoversii-specifikacii-kodifikatory'
@@ -24,6 +25,8 @@ const links = [
   [bank, 'Открытый банк заданий ЕГЭ'],
 ]
 export function SourceNote({ q }: { q: Exercise }) {
+  if (q.paronym) return <p>{q.reference}</p>
+  if (q.stress) return <p>Ударение проверяется по загруженному словнику. В одной карточке — одна словоформа.</p>
   return (
     <div className="source-note">
       <a
@@ -119,6 +122,8 @@ export function Sources({
     <div className="stack">
       <section className="sheet block">
         <h2>База упражнений</h2>
+        <p>№5 · 100 заданий и ключей из варианта №60034203 «РЕШУ ЕГЭ».</p>
+        <p>№4 · {stressPool.length} карточек из загруженного орфоэпического словника. В «Микс ЕГЭ» входят только задания по пунктуации.</p>
         <p>
           {plural(base.length)} по материалам ФИПИ и Школково. В подборке есть задания прошлых лет и адаптации из каталога Школково. Номера Школково и идентификаторы ФИПИ указаны отдельно.
         </p>

@@ -1,0 +1,39 @@
+import type { Attempt, Exercise } from './model.ts'
+
+export interface Frame {
+  draft?: string
+  selected: number[]
+  result: Attempt | null
+  elapsed: number
+}
+
+export interface FeedState {
+  frames: Record<string, Frame>
+  index: number
+  deck: Exercise[]
+  serial: number
+  draft?: string
+  selected: number[]
+  result: Attempt | null
+}
+
+export function moveCard(s: FeedState, direction: -1 | 1, elapsed: number, deck = s.deck) {
+  const index = s.index + direction
+  if (index < 0 || index > deck.length) return
+  const from = s.deck[s.index]
+  const frames = from
+    ? {...s.frames, [from.id]: {draft:s.draft, selected:s.selected, result:s.result, elapsed}}
+    : s.frames
+  const frame = frames[deck[index]?.id]
+  return {
+    deck, index, frames, serial:s.serial+1,
+    draft:frame?.draft ?? '',
+    selected:frame?.selected ?? [],
+    result:frame?.result ?? null,
+  }
+}
+
+export function sessionSummary(deck: Exercise[], frames: Record<string, Frame>) {
+  const results = deck.map(q => frames[q.id]?.result).filter(Boolean)
+  return {score:results.filter(r=>r?.correct).length, skipped:deck.length-results.length}
+}

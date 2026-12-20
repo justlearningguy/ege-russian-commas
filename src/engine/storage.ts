@@ -1,5 +1,7 @@
 import Papa from 'papaparse'
-import { TASKS, type Progress, type Exercise, type Attempt } from './model.ts'
+import { paronymPool } from './paronyms.ts'
+import { stressPool } from './stress.ts'
+import { TASKS, ALL_TASKS, type Progress, type Exercise, type Attempt } from './model.ts'
 import { byTag } from '../rules/index.ts'
 import { slotsFor } from './training.ts'
 import seed from '../data/fipi-seed.json' with { type: 'json' }
@@ -21,7 +23,7 @@ const fingerprint = (q: Exercise) => [
 ].join('|')
 export function uniqueImports(extra: Exercise[]) {
   const texts = new Set(base.map(fingerprint))
-  const ids = new Set(base.map(q => q.id))
+  const ids = new Set([...base, ...stressPool, ...paronymPool].map(q => q.id))
   return extra.filter(q => {
     const text = fingerprint(q)
     if (texts.has(text) || ids.has(q.id)) return false
@@ -30,7 +32,7 @@ export function uniqueImports(extra: Exercise[]) {
     return true
   })
 }
-export const keys = { progress: 'zap.progress.v1', pool: 'zap.import.v1', theme: 'zap.theme' }
+export const keys = { autoSkips: 'zap.auto.skips', progress: 'zap.progress.v1', pool: 'zap.import.v1', theme: 'zap.theme' }
 export function read<T>(key: string, fallback: T): T {
   try {
     return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback
@@ -63,6 +65,11 @@ const validTags = (q: Exercise) =>
 const validList = (v: unknown, allowed: number[]): v is number[] =>
   Array.isArray(v) && new Set(v).size === v.length && v.every((i) => allowed.includes(i))
 export function validExercise(q: Exercise) {
+  if (q?.taskNumber === 5) return paronymPool.some(x => x.id === q.id && q.key === 'reshu' &&
+    x.paronym?.word === q.paronym?.word && x.paronym?.keys.join('|') === q.paronym?.keys?.join('|') &&
+    x.answers[0] === q.answers?.[0] && q.answers?.length === 1 && validTags(q) &&
+    JSON.stringify(x.choices) === JSON.stringify(q.choices))
+  if (q?.taskNumber === 4) return stressPool.some(x => x.id === q.id && x.stress?.marked === q.stress?.marked && x.answers[0] === q.answers?.[0] && q.answers?.length === 1 && x.sentence === q.sentence && q.key === 'wordlist' && validTags(q))
   if (
     !q ||
     (q.source !== 'fipi' && !(q.source === 'shkolkovo' && q.origin === 'shkolkovo')) ||
@@ -177,7 +184,7 @@ export function mergeProgress(current: Progress, data: unknown): Progress {
         a &&
         str(a.uid, 100) &&
         str(a.id, 80) &&
-        TASKS.includes(a.task) &&
+        ALL_TASKS.includes(a.task) &&
         typeof a.correct === 'boolean' &&
         Number.isSafeInteger(a.seconds) &&
         a.seconds >= 0 &&

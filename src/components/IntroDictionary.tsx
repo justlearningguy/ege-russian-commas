@@ -9,7 +9,7 @@ export function IntroDictionary() {
   return <section className="sheet block dictionary">
     <h3>Вводные слова и сочетания</h3>
     <p><strong>Вводные слова обособляются запятыми.</strong> В середине предложения — с двух сторон, в начале или конце — с одной. Проверяйте смысл слова в контексте.</p>
-    <div className="illustration">Некоторым студентам, видимо, не пришло в голову…</div>
+    <div className="illustration">Некоторым студентам, <b>видимо</b>, не пришло в голову обсудить совместные доклады, поэтому их выступления, к сожалению, не пользовались успехом.</div>
     <input type="search" value={query} onChange={e => setQuery(e.target.value)}
       placeholder="Найти слово или сочетание" aria-label="Поиск вводных слов и сочетаний" />
     <small role="status">{searching ? words.length ? 'Найдено — ' + words.length : 'В списке нет совпадений. Проверьте написание и роль слова в предложении.' : 'Откройте группу или введите часть слова'}</small>
