@@ -1,9 +1,11 @@
 import { dueWords } from './repetition.ts'
+import { acceptsLexical, lexicalSolution } from './lexicon.ts'
 import { checkParonym } from './paronyms.ts'
 import { vowelPositions } from './stress.ts'
-import { ALL_TASKS, TASKS, type Attempt, type Exercise, type Mode, type Progress } from './model.ts'
+import { ALL_TASKS, type Attempt, type Exercise, type Mode, type Progress } from './model.ts'
 
 export function slotsFor(q: Exercise, exam = false): number[] {
+  if (q.lexical) return []
   if (q.stress) return vowelPositions(q.sentence!)
   if (q.choices) return q.choices.map((_, i) => i + 1)
   if (exam && q.positions) return q.positions
@@ -23,8 +25,8 @@ export function matchingVariant(q: Exercise, answer: number[]) {
 }
 
 export function compare(item: Exercise, answer: number[], draft = '') {
-  if (item.paronym) {
-    const correct = checkParonym(item,draft)
+  if (item.paronym || item.lexical) {
+    const correct = item.lexical ? acceptsLexical(item.lexical.keys,draft) : checkParonym(item,draft)
     return {correct, missing:correct ? [] : item.answers, extra:[],
       mistakes:correct ? [] : [{tag:item.ruleTags[0],kind:'missing' as const}]}
   }
@@ -43,6 +45,7 @@ export function compare(item: Exercise, answer: number[], draft = '') {
 }
 
 export function solution(q: Exercise) {
+  if (q.lexical) return lexicalSolution(q.lexical.keys)
   if (q.paronym) return q.paronym.keys.join(' или ')
   if (q.stress) return q.stress.marked
   return q.choices
@@ -81,10 +84,6 @@ export function makeDeck(pool: Exercise[], mode: Mode, tag: string, progress: Pr
     if (review) return available
     const due = dueWords(progress.history)
     return [...available,...ordered.filter(q => q.stress && due.has(q.id))]
-  }
-  if (mode === 'mix') {
-    return TASKS.flatMap(t => available.filter(q => (q.key === 'official' || q.key === 'school') &&
-      q.taskNumber === t && (q.choices || q.positions)).slice(0,1))
   }
   if (mode === 'import') return available.filter(q => q.origin === 'import')
   const items = available.filter(q => q.taskNumber === mode && (!tag || q.ruleTags.includes(tag)))

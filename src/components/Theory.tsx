@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import { Check, X, PencilLine } from 'lucide-react'
 import { type Task, titles } from '../engine/model'
 import { details } from '../rules/details'
-import { rules } from '../rules'
+import { theoryRules as rules } from '../rules'
 // Emphasise the words around the changed punctuation in both versions.
 function Example({text, other}: {text:string; other:string}) {
   const words = text.split(' '), reference = other.split(' ')
@@ -19,6 +19,7 @@ function Example({text, other}: {text:string; other:string}) {
     {end < words.length && ' '+words.slice(end).join(' ')}</>
 }
 const guide = {
+  6: 'Сначала прочитайте условие. Если нужно исключить лишнее, выпишите удаляемое слово или сочетание в исходной форме. Если требуется замена, запишите новое слово в нужной форме. Прочитайте исправленное предложение целиком и проверьте смысл.',
   5: 'Паронимы — близкие по звучанию слова с разными значениями. Найдите слово, которое не сочетается с соседними, и замените его. Сохраните нужную грамматическую форму.',
   4: 'Заглавная гласная показывает основное ударение. Сравнивайте формы одного слова и обращайте внимание на значение.',
   16: 'В КИМ выберите все предложения, где требуется ровно одна запятая. Сначала посчитайте основы, затем проверьте союзы внутри каждой части.',
@@ -97,7 +98,8 @@ export function Theory({
               </div>
             </article>
           ))}
-        {task !== 4 && <small>
+        {task === 6 && <small>Теория по <a className="link" href="https://doc.fipi.ru/ege/analiticheskie-i-metodicheskie-materialy/2026/ru_mr_2026.pdf" target="_blank" rel="noreferrer">методическим рекомендациям ФИПИ</a>. В тренажёре представлены оба типа задания из подборки «РЕШУ ЕГЭ».</small>}
+        {task >= 16 && <small>
           Основа разбора — <a className="link" href="https://doc.fipi.ru/navigator-podgotovki/navigator-ege/2026/ru-6-punktuacija.pdf#page=2" target="_blank" rel="noreferrer">Навигатор ФИПИ, с. 2–5</a> и материалы КИМ. В раскрывающихся блоках даны учебные иллюстрации правил, включая преобразованные примеры. Они не входят в банк заданий.
         </small>}
       </div>

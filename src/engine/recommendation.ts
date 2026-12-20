@@ -46,7 +46,7 @@ function skills(history: Attempt[], now: number) {
 
 // Compare active time only within one exam number. A single long interruption
 // is capped, and repeat attempts never replace the first result.
-const typicalSeconds = {4:6,5:50,16:65,17:30,18:25,19:30,20:40,21:80}
+const typicalSeconds = {4:6,5:50,6:30,16:65,17:30,18:25,19:30,20:40,21:80}
 function difficulty(history: Attempt[]) {
   type Sample = { failed:boolean; first:boolean; seconds:number; task:Attempt['task'] }
   const groups = new Map<string | number, Sample[]>()
@@ -77,7 +77,7 @@ function difficulty(history: Attempt[]) {
     const first = rows.filter(r => r.first).slice(-50)
     const times = first.filter(r => r.seconds > 0).slice(-12)
     const slow = times.reduce((total,r) => total + Math.min(1,Math.max(0,r.seconds / baseline.get(r.task)! - 1)),0)
-    weights.set(key, 8*(rate(first)-1/3) + 5*(rate(rows.slice(-20))-1/3) + 4*slow/(times.length+1))
+    weights.set(key, 8*(rate(first)-1/3) + 5*(rate(rows.slice(-20))-1/3) + slow/(times.length+1))
   }
   return weights
 }

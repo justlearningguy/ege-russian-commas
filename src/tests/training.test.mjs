@@ -75,17 +75,6 @@ test('Ключи №16–21 демоверсий и методических р�
     Object.keys(keys).sort(),
   )
 })
-test('Микс состоит только из шести заданий со сверенными ключами', () => {
-  for (const p of [progress, { history: [record(0)] }]) {
-    const mix = makeDeck(base, 'mix', '', p)
-    assert.deepEqual(
-      mix.map((x) => x.taskNumber),
-      TASKS,
-    )
-    assert.ok(mix.every((x) => x.key === 'official'))
-    assert.equal(mix[0].choices.length, 5)
-  }
-})
 test('Отмечаются и лишние, и пропущенные знаки, точность разделяется по темам', () => {
   const diff = compare(q, [1, 2, 4, 7])
   assert.deepEqual(diff.missing, [15])
@@ -165,7 +154,6 @@ test('Копия подборки не подменяет официальные
   const imported = parsePool(JSON.stringify(collection))
   assert.equal(imported.length, 8)
   assert.ok(imported.every(q => q.key === 'pending' && validExercise(q)))
-  assert.equal(makeDeck(imported, 'mix', '', progress).length, 0)
   assert.match(solution(base.find(q => q.fipiId === 'DB8374')), /, пичуга малая, [—–]/)
 })
 
@@ -277,13 +265,11 @@ test('Пропуск остаётся, ошибка уходит в отдель
   assert.deepEqual(makeDeck(pool,'mistakes','',p),[q])
   assert.deepEqual(makeDeck(pool,17,'',p), [])
 })
-test('Полное прохождение базы и короткий микс без повторов', () => {
+test('Полное прохождение базы без повторов', () => {
   const history = base.map((item,i)=>({...record(i),id:item.id,task:item.taskNumber}))
   const p = {history,saved:[]}
-  for (const t of [...TASKS,'mix','mistakes']) assert.deepEqual(makeDeck(base,t,'',p),[])
-  assert.equal(makeDeck(base,'mix','',p,undefined,true).length,6)
+  for (const t of [...TASKS,'mistakes']) assert.deepEqual(makeDeck(base,t,'',p),[])
   assert.equal(coverage(base,history).reduce((n,x)=>n+x.solved,0),base.length)
-  assert.deepEqual(makeDeck(base,'mix','',{...p,history:history.filter(a=>a.id!==q.id)}),[q])
 })
 test('Словарь вводных слов ищет по фрагменту, регистру, дефису и группе', () => {
   const find = text => searchIntro(text).flatMap(g=>g.words)

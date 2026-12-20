@@ -1,7 +1,7 @@
 import { TaskFilters } from './TaskFilters'
 import { Feed, instruction } from './Feed'
 import { SuccessEdge } from './SuccessEdge'
-import { Paronyms } from './Paronyms'
+import { WordAnswer } from './Paronyms'
 import { StressEditor } from './Stress'
 import { keys, write } from '../engine/storage'
 import { Confetti } from './Confetti'
@@ -10,19 +10,16 @@ import { recommend } from '../engine/recommendation'
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react'
 import {
   Bookmark,
-  Timer,
   Lightbulb,
   CornerDownLeft,
   CheckCircle2,
   CircleX,
   RotateCcw,
   BookOpen,
-  Pause,
-  Play,
   ListChecks,
 } from 'lucide-react'
 import { SentenceEditor, KeyboardHelp } from './SentenceEditor'
-import { type Exercise, type Progress, type Attempt, type Mode, duration, titles } from '../engine/model'
+import { type Exercise, type Progress, type Attempt, type Mode, titles } from '../engine/model'
 import { coverage, makeDeck, compare, solution, matchingVariant } from '../engine/training'
 import { byTag, topic } from '../rules'
 import { breakdown } from '../engine/explanations'
@@ -77,38 +74,28 @@ export function Trainer({
     if (offset > viewport.clientHeight - (result.correct ? 205 : 400))
       viewport.scrollBy({top:Math.max(0, Math.min(offset-100, available)), behavior:'instant'})
   }, [result, fresh, visible])
-  const [paused, setPaused] = useState(false)
   const [inView, setInView] = useState(!document.hidden)
-  const launch = useRef(Date.now())
-  const [tick, setTick] = useState(0)
-  const running = !!q && !result && visible && inView && !paused
+  const launch = useRef(0)
+  const running = !!q && !result && visible && inView
   useEffect(() => {
     const change = () => setInView(!document.hidden)
     document.addEventListener('visibilitychange', change)
     return () => document.removeEventListener('visibilitychange', change)
   }, [])
-  useLayoutEffect(() => {
-    setHint(false)
-    setPaused(false)
-  }, [s.serial])
   const banked = useRef(0)
   useLayoutEffect(() => {
     banked.current = q ? s.frames[q.id]?.elapsed ?? 0 : 0
-    setTick(Math.floor(banked.current / 1000))
+    setHint(false)
     setJustChecked('')
   }, [s.serial])
   useLayoutEffect(() => {
     if (!running) return
-    launch.current = Date.now()
-    const timer = window.setInterval(
-      () => setTick(Math.floor((banked.current + Date.now() - launch.current) / 1000)),
-      300,
-    )
+    launch.current = performance.now()
     return () => {
-      window.clearInterval(timer)
-      banked.current += Date.now() - launch.current
+      banked.current += performance.now() - launch.current
     }
   }, [running, s.serial])
+  const activeTime = () => banked.current + (running ? performance.now() - launch.current : 0)
   const canReorder = index + 1 < deck.length && !s.frames[deck[index+1].id]
   const skips = useMemo(() => mode === 'auto' && q && !result
     ? [...s.skips.filter(item => item.id !== q.id), q].slice(-12) : s.skips, [mode,q,result,s.skips])
@@ -118,8 +105,7 @@ export function Trainer({
     return [...deck.slice(0,index+1), ...rest]
   }, [mode,deck,index,progress.history,canReorder,skips])
   const move = (direction: -1 | 1, queue = direction === 1 ? upcoming : deck) => {
-    const elapsed = banked.current + (running ? Date.now() - launch.current : 0)
-    const change = moveCard(s,direction,elapsed,queue)
+    const change = moveCard(s,direction,activeTime(),queue)
     if (!change) return
     if (direction === 1 && mode === 'auto' && !result) {
       write(keys.autoSkips, skips.map(item => item.id))
@@ -132,7 +118,7 @@ export function Trainer({
       move(1)
       return
     }
-    if (!running || (q.stress && !selected.length) || (q.paronym && !s.draft?.trim())) return
+    if (!running || (q.stress && !selected.length) || ((q.paronym || q.lexical) && !s.draft?.trim())) return
     const { correct, mistakes } = compare(q, selected, s.draft)
     const attempt: Attempt = {
       uid: crypto.randomUUID(),
@@ -142,7 +128,7 @@ export function Trainer({
       tags: q.ruleTags,
       correct,
       mistakes,
-      seconds: Math.floor((banked.current + Date.now() - launch.current) / 1000),
+      seconds: Math.floor(activeTime() / 1000),
     }
     setJustChecked(attempt.uid)
     if (mode === 'auto') write(keys.autoSkips, [])
@@ -158,9 +144,7 @@ export function Trainer({
         ? 'Сохранённые'
         : mode === 'mistakes'
           ? 'Работа над ошибками'
-          : mode === 'mix'
-            ? 'Микс ЕГЭ'
-            : ''
+          : ''
   const errors = counts.reduce((sum,t) => sum + t.errors, 0)
   const solved = counts.reduce((sum,t) => sum + t.solved, 0)
   const done = solved === pool.length
@@ -184,8 +168,7 @@ export function Trainer({
     const fresh = active && !!result && result.uid === justChecked
     const restored = !!result && !fresh
     const primary = byTag.get(result?.mistakes[0]?.tag || tag || q.ruleTags[0])
-    const cardPaused = active && paused
-    const seconds = active ? tick : Math.floor((frame?.elapsed ?? 0) / 1000)
+    const written = !!(q.paronym || q.lexical)
     const Editor = q.stress ? StressEditor : SentenceEditor
     return (
         <>
@@ -197,21 +180,7 @@ export function Trainer({
                 <div className="section-id">Задание №{q.taskNumber}</div>
                 <h2>{tag ? topic(tag) : titles[q.taskNumber]}</h2>
                 <div className="q-tools">
-                  <button
-                    className="timer"
-                    disabled={!!result}
-                    onClick={() => setPaused(!cardPaused)}
-                    title={cardPaused ? 'Продолжить' : 'Приостановить'}
-                    aria-label={cardPaused ? 'Продолжить' : 'Приостановить таймер'}
-                  >
-                    {cardPaused ? (
-                      <Play />
-                    ) : (
-                      result ? <Timer /> : <Pause />
-                    )}
-                    {duration(result ? result.seconds : seconds)}
-                  </button>
-                  {!result && <button className="icon hint-icon" disabled={cardPaused}
+                  {!result && <button className="icon hint-icon"
                     title={hint ? 'Скрыть подсказку' : 'Подсказка'}
                     aria-label={hint ? 'Скрыть подсказку' : 'Подсказка'} aria-expanded={hint}
                     onClick={() => setHint(!hint)}><Lightbulb /></button>}
@@ -225,7 +194,7 @@ export function Trainer({
                   </button>
                 </div>
               </div>
-                {active && hint && !cardPaused && !result && (
+                {active && hint && !result && (
                   <div className="hint" role="status">
                     <strong>{primary?.title}</strong>
                     <p>{q.stress ? q.explanation.split(',')[0] + '.' : primary?.summary}</p>
@@ -236,120 +205,103 @@ export function Trainer({
                   </div>
                 )}
               <div className="task-body">
-                <div className="task-text" inert={cardPaused} aria-hidden={cardPaused}>
-                  <p className="instruction">{instruction(q, mode === 'mix')}</p>
+                  <p className="instruction">{instruction(q)}</p>
                   {!result && q.key === 'pending' && <small>Ответ требует сверки с ФИПИ</small>}
-                  {q.paronym ? <Paronyms item={q} draft={draft} change={draft=>update({draft})}
+                  {written ? <WordAnswer item={q} draft={draft} change={draft=>update({draft})}
                     checked={!!result} submit={submit}/> : <Editor
                     key={q.id}
                     item={q}
-                    exam={mode === 'mix'}
                     selected={selected}
                     checked={!!result}
-                    enabled={active && visible && !cardPaused}
+                    enabled={active && visible}
                     change={(selected) => update({ selected })}
                     submit={submit}
                   />}
-                </div>
-                {cardPaused && (
-                  <div className="pause">
-                    <button className="secondary" onClick={() => setPaused(false)}>
-                      <Play /> Продолжить тренировку
-                    </button>
-                  </div>
-                )}
               </div>
             </div>
-            {!cardPaused && (
-              <>
-                {result && (
-                  <div
-                    ref={active ? feedback : undefined}
-                    className={'feedback ' + (result.correct ? 'yes' : 'no')}
-                    aria-live="polite"
-                  >
-                    <h3>
-                      {result.correct ? <CheckCircle2 /> : <CircleX />}
-                      {result.correct ? 'Верно!' : 'Есть ошибки'}
-                      {mode === 'mix' && <small>{Number(result.correct)} из 1 балла</small>}
-                    </h3>
-                    {!result.correct && !q.stress && !q.paronym && (
-                      <div className="legend">
-                        {result.mistakes.some((m) => m.kind === 'missing') && <span>Пропущено</span>}
-                        {result.mistakes.some((m) => m.kind === 'extra') && (
-                          <span className="redundant">Лишнее</span>
-                        )}
-                      </div>
+            {result && (
+              <div
+                ref={active ? feedback : undefined}
+                className={'feedback ' + (result.correct ? 'yes' : 'no')}
+                aria-live="polite"
+              >
+                <h3>
+                  {result.correct ? <CheckCircle2 /> : <CircleX />}
+                  {result.correct ? 'Верно!' : 'Есть ошибки'}
+                </h3>
+                {!result.correct && !q.stress && !written && (
+                  <div className="legend">
+                    {result.mistakes.some((m) => m.kind === 'missing') && <span>Пропущено</span>}
+                    {result.mistakes.some((m) => m.kind === 'extra') && (
+                      <span className="redundant">Лишнее</span>
                     )}
-                    {!result.correct && !q.stress && !q.paronym && (
-                      <Correction deck={upcoming} index={slot} selected={selected}
-                        showTheory={showTheory}
-                        practice={mode === 'mix' || !canReorder ? undefined : reordered => move(1, reordered)}
-                      />
-                    )}
-                    <p className="answer">
-                      <b>{q.paronym ? 'Предложение '+q.answers[0]+' · '+q.paronym.word.toLowerCase()+' →' : q.stress ? 'Ударение' : q.choices ? 'Верные номера' : 'Эталон'}</b> {solution(q)}
-                    </p>
-                    {q.positions && (
-                      <p>
-                        {q.key === 'official' ? 'Ответ в КИМ' : 'Номера позиций'} —{' '}
-                        {q.alternative ? '1 или 2' : q.answers
-                          .map((n) => q.positions!.indexOf(n) + 1)
-                          .sort()
-                          .join('')}
-                      </p>
-                    )}
-                    {!q.explanation.startsWith('Границы в тексте') &&
-                      (result.correct || (q.taskNumber !== 21 && !q.alternative)) && <p>{q.explanation}</p>}
-                    {(q.commaSlots || q.steps || q.reasons) && (
-                      <details className="breakdown" key={q.id} open={restored}>
-                        <summary>{q.choices ? 'Разбор каждого предложения' : 'Разбор по позициям'}</summary>
-                        {breakdown(q).map(row => (
-                          <section key={row.number}>
-                            <strong>{row.number}. {row.verdict}</strong>
-                            <div className="illustration">{row.quote}</div>
-                            <p>{row.reason}</p>
-                          </section>
-                        ))}
-                      </details>
-                    )}
-                    {(result.correct || q.stress || q.paronym) && <>
-                    {!q.stress && !q.paronym && q.ruleTags.length === 1 && q.taskNumber !== 21 && <p>{primary?.summary}</p>}
-                    <div className="links">
-                      {q.ruleTags.map(
-                        (t) => (
-                          <button className="link" key={t} onClick={() => showTheory(t)}>
-                            <BookOpen />
-                            {topic(t)}
-                          </button>
-                        ),
-                      )}
-                    </div>
-                    </>}
                   </div>
                 )}
-                <div className={'actions' + (!result ? ' checking' : '')}>
-                  {result && mode !== 'mix' && (
-                    <button className="plain" onClick={() => {
-                      const frames = {...s.frames}
-                      delete frames[q.id]
-                      update({frames, draft:'', result:null, selected:[], serial:s.serial+1})
-                    }}><RotateCcw />Повторить</button>
+                {!result.correct && !q.stress && !written && (
+                  <Correction deck={upcoming} index={slot} selected={selected}
+                    showTheory={showTheory}
+                    practice={!canReorder ? undefined : reordered => move(1, reordered)}
+                  />
+                )}
+                <p className="answer">
+                  <b>{q.lexical ? (q.lexical.replace ? 'Замена' : 'Убрать') : q.paronym ? 'Предложение '+q.answers[0]+' · '+q.paronym.word.toLowerCase()+' →' : q.stress ? 'Ударение' : q.choices ? 'Верные номера' : 'Эталон'}</b> {solution(q)}
+                </p>
+                {q.positions && (
+                  <p>
+                    {q.key === 'official' ? 'Ответ в КИМ' : 'Номера позиций'} —{' '}
+                    {q.alternative ? '1 или 2' : q.answers
+                      .map((n) => q.positions!.indexOf(n) + 1)
+                      .sort()
+                      .join('')}
+                  </p>
+                )}
+                {!q.explanation.startsWith('Границы в тексте') &&
+                  (result.correct || (q.taskNumber !== 21 && !q.alternative)) && <p>{q.explanation}</p>}
+                {(q.commaSlots || q.steps || q.reasons) && (
+                  <details className="breakdown" key={q.id} open={restored}>
+                    <summary>{q.choices ? 'Разбор каждого предложения' : 'Разбор по позициям'}</summary>
+                    {breakdown(q).map(row => (
+                      <section key={row.number}>
+                        <strong>{row.number}. {row.verdict}</strong>
+                        <div className="illustration">{row.quote}</div>
+                        <p>{row.reason}</p>
+                      </section>
+                    ))}
+                  </details>
+                )}
+                {(result.correct || q.stress || written) && <>
+                {!q.stress && !written && q.ruleTags.length === 1 && q.taskNumber !== 21 && <p>{primary?.summary}</p>}
+                <div className="links">
+                  {q.ruleTags.map(
+                    (t) => (
+                      <button className="link" key={t} onClick={() => showTheory(t)}>
+                        <BookOpen />
+                        {topic(t)}
+                      </button>
+                    ),
                   )}
-                  <button className="primary check" disabled={!result && (!!q.stress && !selected.length || !!q.paronym && !draft.trim())} onClick={e => {
-                    e.currentTarget.blur()
-                    submit()
-                  }}>
-                    {result ? (slot + 1 === deck.length ? 'Завершить' : 'Далее') : 'Проверить'}
-                    <CornerDownLeft />
-                  </button>
                 </div>
-              </>
+                </>}
+              </div>
             )}
+            <div className={'actions' + (!result ? ' checking' : '')}>
+              {result && (
+                <button className="plain" onClick={() => {
+                  const frames = {...s.frames}
+                  delete frames[q.id]
+                  update({frames, draft:'', result:null, selected:[], serial:s.serial+1})
+                }}><RotateCcw />Повторить</button>
+              )}
+              <button className="primary check" disabled={!result && (!!q.stress && !selected.length || written && !draft.trim())} onClick={e => {
+                e.currentTarget.blur()
+                submit()
+              }}>
+                {result ? (slot + 1 === deck.length ? 'Завершить' : 'Далее') : 'Проверить'}
+                <CornerDownLeft />
+              </button>
+            </div>
           </article>
-        {typeof mode === 'number' && !s.review && counts.some(t => t.task === mode && t.solved) &&
-          <button className="link repeat-number" onClick={() => start(mode, '', undefined, true)}>Повторить №{mode}</button>}
-          {!q.stress && !q.paronym && !result && !cardPaused && <KeyboardHelp choices={!!q.choices} />}
+          {!q.stress && !written && !result && <KeyboardHelp choices={!!q.choices} />}
         </>
     )
   }
@@ -361,7 +313,7 @@ export function Trainer({
       </div>
       {special && !!q && (
         <div className="run">
-          <b>{title}{mode === 'mix' && deck.length < 6 ? ' · короткая серия' : ''}</b>
+          <b>{title}</b>
           <progress value={index + (result ? 1 : 0)} max={deck.length} aria-label="Прогресс" />
           <span>
             {index + 1} из {deck.length}

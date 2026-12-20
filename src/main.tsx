@@ -11,6 +11,7 @@ import { makeDeck, coverage } from './engine/training'
 import { byTag } from './rules'
 import { Trainer, type Session } from './components/Trainer'
 import { Theory } from './components/Theory'
+import { lexicalPool } from './engine/lexicon'
 import { paronymPool } from './engine/paronyms'
 import { stressPool } from './engine/stress'
 import { recommend } from './engine/recommendation'
@@ -68,7 +69,7 @@ function App() {
   }, [])
   const daily = useMemo(() => activity(progress.history,today), [progress.history,today])
   const [extra, setExtra] = useState<Exercise[]>(() => uniqueImports(read(keys.pool, [])))
-  const pool = [...base, ...stressPool, ...paronymPool, ...extra]
+  const pool = [...base, ...stressPool, ...paronymPool, ...lexicalPool, ...extra]
   const [s, setSession] = useState(() => session(pool, progress, 17))
   const [theory, setTheory] = useState<Task>(17)
   const [focus, setFocus] = useState('')
@@ -110,7 +111,7 @@ function App() {
       saved: progress.saved.includes(id) ? progress.saved.filter((k) => k !== id) : [...progress.saved, id],
     })
   const saved = page === 'saved' ? makeDeck(pool, 'saved', '', progress) : []
-  const counts = useMemo(() => coverage([...base, ...stressPool, ...paronymPool, ...extra],progress.history), [progress.history,extra])
+  const counts = useMemo(() => coverage([...base, ...stressPool, ...paronymPool, ...lexicalPool, ...extra],progress.history), [progress.history,extra])
   const solved = counts.reduce((total, t) => total + t.solved, 0)
   const active = page === 'sources' ? 'settings' : page
   return (
@@ -187,7 +188,7 @@ function App() {
                 throw Error('Нет места для импорта. Попробуйте файл меньшего размера.')
               setExtra(next)
               setSession({
-                ...session([...base, ...stressPool, ...paronymPool, ...next], progress, s.mode, s.tag, s.limit),
+                ...session([...base, ...stressPool, ...paronymPool, ...lexicalPool, ...next], progress, s.mode, s.tag, s.limit),
                 serial: s.serial + 1,
               })
             }}

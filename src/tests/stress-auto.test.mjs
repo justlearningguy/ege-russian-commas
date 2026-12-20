@@ -70,3 +70,17 @@ test('Авто различает ошибку с первой попытки и
   assert.equal(rank(true),'a')
   assert.equal(rank(false),'b')
 })
+test('Медленный ответ влияет на выбор слабее, чем точное совпадение правила',()=>{
+  const history=[sample('1','slow',180),sample('2','fast',10)]
+  const targeted={...card('fast'),focus:{1:'fast'}}
+  assert.equal(recommend(history,[card('slow'),targeted],now).reason.tag,'fast')
+  assert.equal(recommend(history,[card('slow'),card('fast')],now).reason.tag,'slow')
+})
+test('Авто сравнивает скорость с личной медианой каждого номера',()=>{
+  const history=[]
+  for(let i=0;i<5;i++) {
+    history.push(sample('long'+i,'long',120,false,16),sample('short'+i,'short',10,false,17))
+  }
+  history.push(sample('a','a',60,false,16),sample('b','b',25,false,17),sample('c','c',12,false,18))
+  assert.equal(recommend(history,[card('a',16),card('b',17)],now).reason.tag,'b')
+})

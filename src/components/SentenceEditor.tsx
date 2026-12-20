@@ -5,17 +5,16 @@ import { slotsFor } from '../engine/training'
 
 interface Props {
   item: Exercise
-  exam: boolean
   selected: number[]
   checked: boolean
   enabled: boolean
   change: (s: number[]) => void
   submit: () => void
 }
-export function SentenceEditor({ item, exam, checked, enabled, selected, change, submit }: Props) {
+export function SentenceEditor({ item, checked, enabled, selected, change, submit }: Props) {
   const [active, setActive] = useState<number | null>(null)
   const root = useRef<HTMLDivElement>(null)
-  const slots = slotsFor(item, exam)
+  const slots = slotsFor(item)
   const words = item.sentence?.split(' ') ?? []
   const toggle = (n: number) => {
     if (checked) return
@@ -113,8 +112,7 @@ export function SentenceEditor({ item, exam, checked, enabled, selected, change,
           ))
         : words.map((word, i) => {
             const n = i + 1,
-              hasSlot = slots.includes(n),
-              numbered = exam && item.positions
+              hasSlot = slots.includes(n)
             const visible = selected.includes(n) || (checked && item.answers.includes(n))
             return (
               <Fragment key={n}>
@@ -128,11 +126,10 @@ export function SentenceEditor({ item, exam, checked, enabled, selected, change,
                           word +
                           '» и «' +
                           words[i + 1] +
-                          '»' +
-                          (numbered ? ', позиция ' + (slots.indexOf(n) + 1) : ''),
+                          '»',
                       )}
                     >
-                      <span aria-hidden="true">{visible ? ',' : numbered ? slots.indexOf(n) + 1 : ''}</span>
+                      <span aria-hidden="true">{visible ? ',' : ''}</span>
                     </button>
                   )}
                 </span>

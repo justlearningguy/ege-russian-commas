@@ -1,12 +1,16 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Exercise } from '../engine/model'
 
-export function instruction(q: Exercise, exam: boolean) {
+export function instruction(q: Exercise) {
+  if (q.lexical) {
+    if (q.lexical.replace) return 'Замените неверно употреблённое слово. Запишите новое слово в нужной форме, сохранив смысл предложения.'
+    return q.lexical.multipleWords
+      ? 'Исключите лишнее слово или сочетание слов. Выпишите то, что нужно убрать.'
+      : 'Исправьте лексическую ошибку. Выпишите лишнее слово в той форме, в которой оно стоит в предложении.'
+  }
   if (q.paronym) return 'В одном предложении выделенное слово употреблено неверно. Впишите подходящий пароним в нужной форме.'
   if (q.stress) return 'Нажмите на ударную гласную.'
-  if (!q.choices) return exam
-    ? 'Укажите позиции, на месте которых должны стоять запятые.'
-    : 'Расставьте запятые, нажимая на промежутки между словами.'
+  if (!q.choices) return 'Расставьте запятые, нажимая на промежутки между словами.'
   if (q.taskNumber === 16) return 'Выберите предложения, в которых нужно поставить одну запятую.'
   const sign = q.sign === 'запятая' ? 'запятая(-ые) ставится(-ятся)' : q.sign + ' ставится'
   return 'Выберите предложения, в которых ' + sign + ' по одному и тому же правилу.'

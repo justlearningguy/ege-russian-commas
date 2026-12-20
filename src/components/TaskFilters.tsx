@@ -3,7 +3,7 @@ import type { Mode, Task } from '../engine/model'
 import type { coverage } from '../engine/training'
 import { paronymGroups } from '../engine/paronyms'
 import { stressGroups } from '../engine/stress'
-import { rules } from '../rules'
+import { theoryRules as rules } from '../rules'
 
 export type Counts = ReturnType<typeof coverage>
 type Option = { value: string; label: string }
@@ -38,7 +38,7 @@ export function TaskFilters(props: Props) {
   if (!props.theory) {
     const errors = counts.reduce((n, task) => n + task.errors, 0)
     options.unshift({value:'auto', label:'Авто'})
-    options.push({value:'mix', label:'Микс ЕГЭ'}, {value:'mistakes', label:'Ошибки · ' + errors})
+    options.push({value:'mistakes', label:'Ошибки · ' + errors})
     if (mode === 'saved') options.push({value:'saved', label:'Закладки'})
     if (mode === 'import') options.push({value:'import', label:'Загруженные задания'})
   }
@@ -48,7 +48,7 @@ export function TaskFilters(props: Props) {
         options={options} change={value => {
           const task = counts.find(t => String(t.task) === value)?.task
           if (task) props.change(task, '')
-          else if (!props.theory && (value === 'auto' || value === 'mix' || value === 'mistakes'))
+          else if (!props.theory && (value === 'auto' || value === 'mistakes'))
             props.change(value, '')
         }} />
       {typeof mode === 'number' && (

@@ -12,7 +12,7 @@ export function Saved({items, remove, practice}: Props) {
     <section className="sheet empty">
       <Bookmark />
       <h2>Пока нет закладок</h2>
-      <p>Нажмите на закладку рядом с таймером, чтобы сохранить задание.</p>
+      <p>Нажмите на закладку в правом верхнем углу карточки, чтобы сохранить задание.</p>
     </section>
   )
   return (

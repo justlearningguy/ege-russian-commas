@@ -5,7 +5,6 @@ import {
   type Progress,
   type Mode,
   titles,
-  duration,
 } from '../engine/model'
 import { accuracy, streak } from '../engine/recommendation'
 import { ActivityPanel } from './ActivityPanel'
@@ -44,12 +43,6 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
           {[
             ['Выполнено', recent.length],
             ['Точность', recent.length ? pct(accuracy(recent)) : '—'],
-            [
-              'Среднее время',
-              recent.length
-                ? duration(Math.round(recent.reduce((s, a) => s + a.seconds, 0) / recent.length))
-                : '—',
-            ],
             ['Верно подряд', streak(history)],
           ].map(([name, v]) => (
             <div key={name}>
@@ -91,7 +84,7 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
               <button className="row" key={key} onClick={() => start(t, tag)}>
                 <span>
                   №{t} · {topic(tag)}
-                  <small>{t === 5 ? 'Выбор паронима' : t === 4 ? 'Неверное ударение' : kind === 'missing' ? 'Пропуск' : 'Лишняя отметка'}</small>
+                  <small>{t === 6 ? 'Лексическая ошибка' : t === 5 ? 'Выбор паронима' : t === 4 ? 'Неверное ударение' : kind === 'missing' ? 'Пропуск' : 'Лишняя отметка'}</small>
                 </span>
                 <b>{n}</b>
               </button>
