@@ -1,3 +1,4 @@
+import { keys, read, write } from '../engine/storage'
 import { useState } from 'react'
 import { firstAttempts } from '../engine/activity'
 import {
@@ -16,6 +17,7 @@ interface Actions {
 }
 const pct = (r: number) => Math.round(r * 100) + '%'
 export function Stats({ progress, start, daily }: Actions & { daily: Activity }) {
+  const [expanded, setExpanded] = useState(() => read<boolean>(keys.statsExpanded, true))
   const [period, setPeriod] = useState(20)
   const { history } = progress
   const recent = history.slice(-period)
@@ -51,7 +53,13 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
             </div>
           ))}
         </div>
-        <h3>По заданиям</h3>
+        <p>Точность учитывает все попытки в выборке, включая повторы.</p>
+        <details className="task-stats" open={expanded} onToggle={e => {
+          const next = e.currentTarget.open
+          setExpanded(next)
+          write(keys.statsExpanded, next)
+        }}>
+        <summary>По заданиям</summary>
         <p>Верно с первой попытки из числа впервые выполненных заданий. Учитываются до {period} последних разных заданий.</p>
         {ALL_TASKS.map((t) => {
           const a = first.filter((item) => item.task === t)
@@ -67,9 +75,11 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
             </button>
           )
         })}
+        </details>
       </section>
       <section className="sheet block">
         <h2>Частые ошибки</h2>
+        {!!top.length && <p>До пяти самых частых сочетаний правила и типа ошибки за последние {period} попыток. Исправленные ошибки тоже учитываются.</p>}
         {top.length ? (
           top.map(([key, n]) => {
             const [tag, kind] = key.split('/')
@@ -84,7 +94,7 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
               <button className="row" key={key} onClick={() => start(t, tag)}>
                 <span>
                   №{t} · {topic(tag)}
-                  <small>{t === 6 ? 'Лексическая ошибка' : t === 5 ? 'Выбор паронима' : t === 4 ? 'Неверное ударение' : kind === 'missing' ? 'Пропуск' : 'Лишняя отметка'}</small>
+                  <small>{t === 7 ? 'Грамматическая ошибка' : t === 6 ? 'Лексическая ошибка' : t === 5 ? 'Выбор паронима' : t === 4 ? 'Неверное ударение' : kind === 'missing' ? 'Пропуск' : 'Лишняя отметка'}</small>
                 </span>
                 <b>{n}</b>
               </button>

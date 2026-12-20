@@ -25,7 +25,7 @@ const links = [
   [bank, 'Открытый банк заданий ЕГЭ'],
 ]
 export function SourceNote({ q }: { q: Exercise }) {
-  if (q.paronym || q.lexical) return <p>{q.reference}</p>
+  if (q.paronym || q.lexical || q.grammar) return <p>{q.reference}</p>
   if (q.stress) return <p>Ударение проверяется по загруженному словнику. В одной карточке — одна словоформа.</p>
   return (
     <div className="source-note">
@@ -122,6 +122,7 @@ export function Sources({
     <div className="stack">
       <section className="sheet block">
         <h2>База упражнений</h2>
+        <p>№7 · 100 заданий с ключами из варианта №60037993 «РЕШУ ЕГЭ». Пояснения составлены для тренировки.</p>
         <p>№6 · 100 заданий с ключами из варианта №60037679 «РЕШУ ЕГЭ». Разборы составлены для тренировки.</p>
         <p>№5 · 100 заданий и ключей из варианта №60034203 «РЕШУ ЕГЭ».</p>
         <p>№4 · {stressPool.length} карточек из загруженного орфоэпического словника.</p>

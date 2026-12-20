@@ -1,3 +1,4 @@
+import { grammarRules } from './grammar.ts'
 import { lexicalRules } from './lexicon.ts'
 import { paronymGroups } from '../engine/paronyms.ts'
 import { stressGroups } from '../engine/stress.ts'
@@ -259,6 +260,6 @@ export const rules = [
     'Демоверсия 2027, №21, флаг Ростова-на-Дону',
   ),
 ]
-export const theoryRules = [...lexicalRules, ...rules]
+export const theoryRules = [...lexicalRules, ...grammarRules, ...rules]
 export const byTag = new Map([...paronymGroups, ...stressGroups, ...theoryRules].map((rule) => [rule.id, rule]))
 export const topic = (tag: string) => byTag.get(tag)?.title ?? tag

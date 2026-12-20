@@ -1,4 +1,5 @@
 import { dueWords } from './repetition.ts'
+import { acceptsGrammar, grammarSolution } from './grammar.ts'
 import { acceptsLexical, lexicalSolution } from './lexicon.ts'
 import { checkParonym } from './paronyms.ts'
 import { vowelPositions } from './stress.ts'
@@ -25,8 +26,9 @@ export function matchingVariant(q: Exercise, answer: number[]) {
 }
 
 export function compare(item: Exercise, answer: number[], draft = '') {
-  if (item.paronym || item.lexical) {
-    const correct = item.lexical ? acceptsLexical(item.lexical.keys,draft) : checkParonym(item,draft)
+  if (item.paronym || item.lexical || item.grammar) {
+    const correct = item.grammar ? acceptsGrammar(item.grammar.keys,draft)
+      : item.lexical ? acceptsLexical(item.lexical.keys,draft) : checkParonym(item,draft)
     return {correct, missing:correct ? [] : item.answers, extra:[],
       mistakes:correct ? [] : [{tag:item.ruleTags[0],kind:'missing' as const}]}
   }
@@ -45,6 +47,7 @@ export function compare(item: Exercise, answer: number[], draft = '') {
 }
 
 export function solution(q: Exercise) {
+  if (q.grammar) return grammarSolution(q.grammar.keys)
   if (q.lexical) return lexicalSolution(q.lexical.keys)
   if (q.paronym) return q.paronym.keys.join(' или ')
   if (q.stress) return q.stress.marked

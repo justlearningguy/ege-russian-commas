@@ -124,8 +124,8 @@ a {
 button:focus-visible,
 a:focus-visible,
 summary:focus-visible,
-label.secondary:focus-within {
-  outline: 3px solid var(--purple);
+label.secondary:has(:focus-visible) {
+  outline: 2px solid var(--muted);
   outline-offset: 4px;
 }
 svg {
@@ -134,8 +134,9 @@ svg {
   stroke-width: 1.8;
   flex: none;
 }
-a:hover,
-button:not(:disabled):hover,
+@media (hover:hover) and (pointer:fine) {
+  a:hover, button:not(:disabled):where(:not(.task-dropdown)):hover { color:var(--purple) }
+}
 .link {
   color: var(--purple);
 }
@@ -481,8 +482,10 @@ kbd svg {
   border-radius: 9px;
   background: var(--paper);
 }
-.choice.marked,
-.choice:enabled:hover {
+@media (hover:hover) and (pointer:fine) {
+  .choice:enabled:hover { background: var(--tint) }
+}
+.choice.marked {
   background: var(--tint);
 }
 .choice.marked .option-index {
@@ -1228,17 +1231,6 @@ main {
 }
 .task-dropdown + .task-dropdown { width: min(430px, 60%) }
 .task-dropdown svg { width: 18px; height: 18px; color: var(--muted) }
-.task-dropdown:hover, .task-dropdown:focus-within { border-color: var(--muted) }
-.task-dropdown:has(select:focus-visible) { box-shadow: inset 0 0 0 1px var(--muted) }
-.task-dropdown select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  -webkit-tap-highlight-color: transparent;
-  font-size: 16px;
-}
 @media(max-width: 600px) {
   .task-filters { gap: 8px; margin-bottom: 16px }
   .task-dropdown { width: 43%; padding: 10px; gap: 5px; font-size: .88rem }
@@ -1395,3 +1387,65 @@ main.training-page {
 .pair-sample { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); line-height:1.4 }
 .pair-sample b { color:var(--purple-strong) }
 .paronyms .lexical-text { margin:14px 0; font-size:clamp(1.12rem,1.6vw,1.36rem); line-height:1.45; color:var(--ink); overflow-wrap:anywhere }
+
+/* Keep interface taps quiet while allowing study material to be copied. */
+*, *::before, *::after { -webkit-tap-highlight-color: transparent }
+body, button, a, summary, svg, img, .pair b {
+  -webkit-user-select: none;
+  user-select: none;
+}
+img, svg, a { -webkit-user-drag: none; -webkit-touch-callout: none }
+input, textarea, .instruction, .editor, .token, .choice > span:nth-child(2),
+.paronyms li, .lexical-text, .saved-preview span, .stress-editor p, .stress-word, .stress-word button,
+.hint, .feedback p, .breakdown section, .illustration, .guide, .rule h3, .rule p, .pair > div,
+.dictionary p, .stress-list, .pair-sample, .matches {
+  -webkit-user-select: text;
+  user-select: text;
+}
+input:focus, textarea:focus { outline: none; border-color: var(--muted); caret-color:var(--ink) }
+input::selection, textarea::selection { background:var(--stroke); color:var(--ink) }
+summary { position:relative; list-style:none }
+details > summary, .breakdown > summary { padding-right: 28px; color: var(--regular) }
+summary::-webkit-details-marker { display:none }
+summary::after {
+  content:''; position:absolute; right:6px; top:50%; width:7px; height:7px;
+  border:solid var(--muted); border-width:0 1.7px 1.7px 0;
+  transform:translateY(-70%) rotate(45deg);
+}
+details[open] > summary::after { transform:translateY(-20%) rotate(225deg) }
+.task-stats { margin-top:20px; border-top:1px solid var(--line) }
+.task-stats summary { padding-block:16px 8px; font-size:1.13rem; font-weight:650 }
+.all-progress { margin-top:20px }
+.all-progress > div { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; margin-top:16px }
+.all-progress span {
+  display:flex; justify-content:space-between; align-items:center; gap:4px;
+  font-variant-numeric:tabular-nums; background:var(--bg); color:var(--regular);
+  padding:10px; border-radius:10px; font-size:.92rem
+}
+.all-progress .profile-total { margin:18px 0 0 }
+@media(max-width:760px) {
+  .all-progress > div { grid-template-columns:repeat(2,1fr); gap:6px }
+}
+.task-filters .task-dropdown { text-align:left; color:var(--regular) }
+.task-dropdown span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.task-dropdown[aria-expanded=true] { border-color:var(--muted) }
+.task-dropdown[aria-expanded=true] svg { transform:rotate(180deg) }
+.filter-menu {
+  position:fixed; z-index:1000; overflow:auto; overscroll-behavior:contain;
+  padding:5px; border:1px solid var(--stroke); border-radius:16px;
+  background:var(--paper); color:var(--regular); box-shadow:0 10px 32px #14132224;
+  font-size:.95rem; line-height:1.35; font-variant-numeric:tabular-nums;
+}
+.filter-menu [role=option] {
+  display:flex; justify-content:space-between; align-items:center; gap:10px;
+  padding:10px 12px; min-height:44px; cursor:pointer; border-radius:10px;
+  overflow-wrap:anywhere; touch-action:manipulation;
+}
+.filter-menu [aria-selected=true] { color:var(--ink); font-weight:650 }
+.filter-menu .current { background:var(--bg) }
+@media(hover:hover) and (pointer:fine) {
+  .filter-menu [role=option]:hover { background:var(--line) }
+}
+@media(max-width:1100px), (any-pointer:coarse), (hover:none) {
+  .actions .check svg, .key-help { display:none }
+}

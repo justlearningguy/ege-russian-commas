@@ -6,14 +6,11 @@ import { Saved } from './components/Saved'
 import '@fontsource-variable/onest'
 import './style.css'
 import { type Page, type Progress, type Mode, type Task, type Exercise } from './engine/model'
-import { keys, read, write, base, uniqueImports, migrateProgress } from './engine/storage'
+import { keys, read, write, builtIn, uniqueImports, migrateProgress } from './engine/storage'
 import { makeDeck, coverage } from './engine/training'
 import { byTag } from './rules'
 import { Trainer, type Session } from './components/Trainer'
 import { Theory } from './components/Theory'
-import { lexicalPool } from './engine/lexicon'
-import { paronymPool } from './engine/paronyms'
-import { stressPool } from './engine/stress'
 import { recommend } from './engine/recommendation'
 import { activity, dayNumber } from './engine/activity'
 import { Stats } from './components/Analytics'
@@ -69,7 +66,7 @@ function App() {
   }, [])
   const daily = useMemo(() => activity(progress.history,today), [progress.history,today])
   const [extra, setExtra] = useState<Exercise[]>(() => uniqueImports(read(keys.pool, [])))
-  const pool = [...base, ...stressPool, ...paronymPool, ...lexicalPool, ...extra]
+  const pool = useMemo(() => [...builtIn, ...extra], [extra])
   const [s, setSession] = useState(() => session(pool, progress, 17))
   const [theory, setTheory] = useState<Task>(17)
   const [focus, setFocus] = useState('')
@@ -86,9 +83,6 @@ function App() {
     window.addEventListener('popstate', pop)
     return () => window.removeEventListener('popstate', pop)
   }, [])
-  useEffect(() => {
-    document.title = pageText[page][0] + ' · Запятая'
-  }, [page])
   const go = (next: Page, f = '') => {
     if (page !== next) history.pushState({}, '', '#' + next)
     setPage(next)
@@ -111,7 +105,7 @@ function App() {
       saved: progress.saved.includes(id) ? progress.saved.filter((k) => k !== id) : [...progress.saved, id],
     })
   const saved = page === 'saved' ? makeDeck(pool, 'saved', '', progress) : []
-  const counts = useMemo(() => coverage([...base, ...stressPool, ...paronymPool, ...lexicalPool, ...extra],progress.history), [progress.history,extra])
+  const counts = useMemo(() => coverage(pool,progress.history), [progress.history,pool])
   const solved = counts.reduce((total, t) => total + t.solved, 0)
   const active = page === 'sources' ? 'settings' : page
   return (
@@ -161,7 +155,11 @@ function App() {
         )}
         {page === 'stats' && <>
           <Stats daily={daily} progress={progress} start={start} />
-          <p className="profile-total">Решено {solved} из {pool.length} заданий</p>
+          <section className="sheet block all-progress">
+            <h2>Прогресс за всё время</h2>
+            <div>{counts.map(t => <span key={t.task}><b>№{t.task}</b> {t.solved}/{t.total}</span>)}</div>
+            <p className="profile-total">Решено {solved} из {pool.length} заданий</p>
+          </section>
         </>}
         {page === 'saved' && (
           <Saved items={saved} remove={save} practice={(index) => {
@@ -188,7 +186,7 @@ function App() {
                 throw Error('Нет места для импорта. Попробуйте файл меньшего размера.')
               setExtra(next)
               setSession({
-                ...session([...base, ...stressPool, ...paronymPool, ...lexicalPool, ...next], progress, s.mode, s.tag, s.limit),
+                ...session([...builtIn, ...next], progress, s.mode, s.tag, s.limit),
                 serial: s.serial + 1,
               })
             }}

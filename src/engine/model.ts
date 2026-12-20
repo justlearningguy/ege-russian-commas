@@ -1,10 +1,11 @@
 export const TASKS = [16, 17, 18, 19, 20, 21] as const
-export const ALL_TASKS = [4, 5, 6, ...TASKS] as const
+export const ALL_TASKS = [4, 5, 6, 7, ...TASKS] as const
 export type Task = (typeof ALL_TASKS)[number]
 export const titles: Record<Task, string> = {
   4: 'Ударения',
   5: 'Паронимы',
   6: 'Лексические нормы',
+  7: 'Грамматические нормы',
   16: 'Однородные члены и ССП',
   17: 'Обособленные члены предложения',
   18: 'Вводные конструкции и обращения',
@@ -15,6 +16,7 @@ export const titles: Record<Task, string> = {
 export interface Exercise {
   id: string
   source: 'fipi' | 'shkolkovo' | 'reshu' | 'wordlist'
+  grammar?: {word:string; keys:string[]}
   lexical?: {replace:boolean; multipleWords?:boolean; keys:string[]}
   paronym?: {keys:string[];word:string}
   stress?: {marked:string; context:string}

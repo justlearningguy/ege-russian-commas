@@ -46,7 +46,7 @@ function skills(history: Attempt[], now: number) {
 
 // Compare active time only within one exam number. A single long interruption
 // is capped, and repeat attempts never replace the first result.
-const typicalSeconds = {4:6,5:50,6:30,16:65,17:30,18:25,19:30,20:40,21:80}
+const typicalSeconds = {4:6,5:50,6:30,7:30,16:65,17:30,18:25,19:30,20:40,21:80}
 function difficulty(history: Attempt[]) {
   type Sample = { failed:boolean; first:boolean; seconds:number; task:Attempt['task'] }
   const groups = new Map<string | number, Sample[]>()

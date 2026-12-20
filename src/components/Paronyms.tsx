@@ -1,3 +1,4 @@
+import { grammarHighlight } from '../engine/grammar'
 import { useState } from 'react'
 import { PencilLine } from 'lucide-react'
 import type { Exercise } from '../engine/model'
@@ -9,11 +10,11 @@ export function WordAnswer({item,draft,change,checked,submit}:{
   return <div className="paronyms">
     {item.lexical ? <p className="lexical-text">{item.sentence}</p> : <ol>{item.choices!.map((line,i)=>
       <li key={i} className={checked && i+1===item.answers[0] ? 'target-line' : ''}>
-        {line.split(/([А-ЯЁ]{4,})/g).map((part,j)=>j%2 ? <strong key={j}>{part}</strong> : part)}
+        {line.split(item.grammar ? grammarHighlight : /([А-ЯЁ]{4,})/g).map((part,j)=>j%2 ? <strong key={j}>{part}</strong> : part)}
       </li>)}</ol>}
     <label>{checked?'Ваш ответ':'Ответ'}
       <input value={draft} readOnly={checked} autoComplete="off" autoCorrect="off" spellCheck={false}
-        placeholder={item.lexical ? (item.lexical.replace ? 'Введите замену' : 'Что нужно убрать?') : 'Введите пароним'} maxLength={60} enterKeyHint="done"
+        placeholder={item.grammar ? 'Введите правильную форму' : item.lexical ? (item.lexical.replace ? 'Введите замену' : 'Что нужно убрать?') : 'Введите пароним'} maxLength={60} enterKeyHint="done"
         onChange={e=>change(e.currentTarget.value)}
         onKeyDown={e=>{
           if(e.key==='Enter' && !e.nativeEvent.isComposing && !e.repeat && draft.trim()){

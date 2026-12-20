@@ -118,7 +118,7 @@ export function Trainer({
       move(1)
       return
     }
-    if (!running || (q.stress && !selected.length) || ((q.paronym || q.lexical) && !s.draft?.trim())) return
+    if (!running || (q.stress && !selected.length) || ((q.paronym || q.lexical || q.grammar) && !s.draft?.trim())) return
     const { correct, mistakes } = compare(q, selected, s.draft)
     const attempt: Attempt = {
       uid: crypto.randomUUID(),
@@ -168,7 +168,11 @@ export function Trainer({
     const fresh = active && !!result && result.uid === justChecked
     const restored = !!result && !fresh
     const primary = byTag.get(result?.mistakes[0]?.tag || tag || q.ruleTags[0])
-    const written = !!(q.paronym || q.lexical)
+    const word = q.grammar ?? q.paronym
+    const answerLabel = word ? (q.grammar ? 'Строка ' : 'Предложение ') + q.answers[0]+' · '+word.word.toLowerCase()+' →'
+      : q.lexical ? (q.lexical.replace ? 'Замена' : 'Убрать')
+      : q.stress ? 'Ударение' : q.choices ? 'Верные номера' : 'Эталон'
+    const written = !!(q.paronym || q.lexical || q.grammar)
     const Editor = q.stress ? StressEditor : SentenceEditor
     return (
         <>
@@ -244,7 +248,7 @@ export function Trainer({
                   />
                 )}
                 <p className="answer">
-                  <b>{q.lexical ? (q.lexical.replace ? 'Замена' : 'Убрать') : q.paronym ? 'Предложение '+q.answers[0]+' · '+q.paronym.word.toLowerCase()+' →' : q.stress ? 'Ударение' : q.choices ? 'Верные номера' : 'Эталон'}</b> {solution(q)}
+                  <b>{answerLabel}</b> {solution(q)}
                 </p>
                 {q.positions && (
                   <p>

@@ -1,4 +1,5 @@
 import Papa from 'papaparse'
+import { grammarPool } from './grammar.ts'
 import { lexicalPool } from './lexicon.ts'
 import { paronymPool } from './paronyms.ts'
 import { stressPool } from './stress.ts'
@@ -19,12 +20,13 @@ export function migrateProgress(p: Progress): Progress {
 import school from '../data/shkolkovo.json' with { type: 'json' }
 
 export const base = [...seed, ...school] as Exercise[]
+export const builtIn = [...base, ...stressPool, ...paronymPool, ...lexicalPool, ...grammarPool]
 const fingerprint = (q: Exercise) => [
   q.taskNumber, q.sign, (q.sentence || q.choices?.join(' ') || '').toLowerCase().replaceAll('ё', 'е').replace(/[^а-я0-9]/g, '')
 ].join('|')
 export function uniqueImports(extra: Exercise[]) {
-  const texts = new Set(base.map(fingerprint))
-  const ids = new Set([...base, ...stressPool, ...paronymPool, ...lexicalPool].map(q => q.id))
+  const texts = new Set(builtIn.map(fingerprint))
+  const ids = new Set(builtIn.map(q => q.id))
   return extra.filter(q => {
     const text = fingerprint(q)
     if (texts.has(text) || ids.has(q.id)) return false
@@ -33,7 +35,7 @@ export function uniqueImports(extra: Exercise[]) {
     return true
   })
 }
-export const keys = { autoSkips: 'zap.auto.skips', progress: 'zap.progress.v1', pool: 'zap.import.v1', theme: 'zap.theme' }
+export const keys = { statsExpanded: 'zap.stats.expanded', autoSkips: 'zap.auto.skips', progress: 'zap.progress.v1', pool: 'zap.import.v1', theme: 'zap.theme' }
 export function read<T>(key: string, fallback: T): T {
   try {
     return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback
@@ -66,6 +68,10 @@ const validTags = (q: Exercise) =>
 const validList = (v: unknown, allowed: number[]): v is number[] =>
   Array.isArray(v) && new Set(v).size === v.length && v.every((i) => allowed.includes(i))
 export function validExercise(q: Exercise) {
+  if (q?.taskNumber === 7) return grammarPool.some(x => x.id === q.id && q.key === 'reshu' &&
+    x.grammar?.word === q.grammar?.word && x.grammar?.keys.join('|') === q.grammar?.keys?.join('|') &&
+    x.answers[0] === q.answers?.[0] && q.answers?.length === 1 && q.ruleTags?.length === 1 &&
+    x.ruleTags[0] === q.ruleTags[0] && JSON.stringify(x.choices) === JSON.stringify(q.choices))
   if (q?.taskNumber === 6) return lexicalPool.some(x => x.id === q.id && x.sentence === q.sentence &&
     x.lexical?.replace === q.lexical?.replace && x.lexical?.keys.join('|') === q.lexical?.keys?.join('|') &&
     q.key === 'reshu' && q.answers?.length === 0 && q.ruleTags?.length === 1 && q.ruleTags[0] === x.ruleTags[0])
