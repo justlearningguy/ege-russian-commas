@@ -237,3 +237,43 @@ test('Разбор покрывает каждый вариант и кажду�
     })
   }
 })
+
+import { coverage } from '../engine/training.ts'
+import { searchIntro } from '../rules/intro.ts'
+test('Пропуск остаётся, ошибка уходит в отдельную очередь, решённое доступно по запросу', () => {
+  const other = byId('26-17')
+  const pool = [q, other]
+  const p = {history:[record(1,false)], saved:[q.id]}
+  assert.deepEqual(makeDeck(pool,17,'',p), [other])
+  assert.deepEqual(makeDeck(pool,17,'gerund',p,5).filter(x=>x.id===q.id), [])
+  assert.deepEqual(makeDeck(pool,'mistakes','',p), [q])
+  assert.deepEqual(makeDeck(pool,'saved','',p), [q])
+  p.history.push(record(2))
+  assert.deepEqual(makeDeck(pool,'mistakes','',p), [])
+  assert.deepEqual(makeDeck(pool,17,'',p), [other])
+  assert.deepEqual(makeDeck(pool,17,'',p,undefined,true), [q])
+  assert.deepEqual(coverage(pool,p.history)[1],{task:17,solved:1,total:2,errors:0,fresh:1})
+  p.history.push({...record(3),id:other.id})
+  assert.deepEqual(makeDeck(pool,17,'',p), [])
+  assert.equal(coverage(pool,p.history)[1].solved,2)
+  p.history.push(record(4,false))
+  assert.deepEqual(makeDeck(pool,'mistakes','',p),[q])
+  assert.deepEqual(makeDeck(pool,17,'',p), [])
+})
+test('Полное прохождение базы и короткий микс без повторов', () => {
+  const history = base.map((item,i)=>({...record(i),id:item.id,task:item.taskNumber}))
+  const p = {history,saved:[]}
+  for (const t of [...TASKS,'mix','mistakes']) assert.deepEqual(makeDeck(base,t,'',p),[])
+  assert.equal(makeDeck(base,'mix','',p,undefined,true).length,6)
+  assert.equal(coverage(base,history).reduce((n,x)=>n+x.solved,0),base.length)
+  assert.deepEqual(makeDeck(base,'mix','',{...p,history:history.filter(a=>a.id!==q.id)}),[q])
+})
+test('Словарь вводных слов ищет по фрагменту, регистру, дефису и группе', () => {
+  const find = text => searchIntro(text).flatMap(g=>g.words)
+  assert.equal(searchIntro('').length,9)
+  assert.ok(find(' По МОЕМУ ').includes('по-моему'))
+  assert.ok(find('четверт').includes('в-четвёртых'))
+  assert.ok(find('по словам автора').includes('по словам…'))
+  assert.ok(find('эмоции').includes('к счастью'))
+  assert.deepEqual(find('вряд ли'),[])
+})

@@ -17,8 +17,8 @@ import {
   ListChecks,
 } from 'lucide-react'
 import { SentenceEditor, KeyboardHelp } from './SentenceEditor'
-import { type Exercise, type Attempt, type Mode, TASKS, duration, plural, titles } from '../engine/model'
-import { compare, solution, matchingVariant } from '../engine/training'
+import { type Exercise, type Progress, type Attempt, type Mode, duration, titles } from '../engine/model'
+import { coverage, makeDeck, compare, solution, matchingVariant } from '../engine/training'
 import { rules, byTag, topic } from '../rules'
 import { breakdown } from '../engine/explanations'
 import { Correction } from './Correction'
@@ -29,6 +29,7 @@ export interface Session {
   tag: string
   deck: Exercise[]
   index: number
+  review: boolean
   score: number
   skipped: number
   limit?: number
@@ -37,29 +38,32 @@ export interface Session {
   serial: number
 }
 interface Props {
+  pool: Exercise[]
+  progress: Progress
+  counts: ReturnType<typeof coverage>
   state: Session
   update: (p: Partial<Session>) => void
   saved: string[]
   save: (id: string) => void
-  start: (mode: Mode, tag?: string, limit?: number) => void
+  start: (mode: Mode, tag?: string, limit?: number, review?: boolean) => void
   record: (a: Attempt) => void
   showTheory: (tag: string) => void
   openStats: () => void
   visible: boolean
 }
-function TaskModes({ mode, tag, start }: { mode: Mode; tag: string; start: Props['start'] }) {
+function TaskModes({ mode, tag, start, counts }: { counts: Props['counts']; mode: Mode; tag: string; start: Props['start'] }) {
   return (
     <div className="toolbar">
       <div className="numbers" role="group" aria-label="Номер задания">
-        {TASKS.map((t) => (
+        {counts.map(({task:t,solved,total}) => (
           <button
             className="chip"
             key={t}
-            aria-label={'Задание №' + t}
+            aria-label={'Задание №' + t + '. Решено ' + solved + ' из ' + total}
             aria-pressed={mode === t}
             onClick={() => start(t)}
           >
-            №{t}
+            №{t}<small>{solved}/{total}</small>
           </button>
         ))}
       </div>
@@ -109,6 +113,7 @@ function TaskModes({ mode, tag, start }: { mode: Mode; tag: string; start: Props
 }
 export function Trainer({
   state: s,
+  counts, pool, progress,
   update,
   saved,
   save,
@@ -207,14 +212,30 @@ export function Trainer({
             : s.limit
               ? 'Умный маршрут'
               : ''
-  const repeat = () => start(mode, tag, s.limit)
+  const errors = counts.reduce((sum,t) => sum + t.errors, 0)
+  const solved = counts.reduce((sum,t) => sum + t.solved, 0)
+  const done = solved === pool.length
+  const normal = mode !== 'saved' && mode !== 'mistakes'
+  const more = !q && makeDeck(pool,mode,tag,progress,s.limit).length > 0
+  const canReview = !q && normal && makeDeck(pool,mode,tag,progress,s.limit,true).length > 0
+  const nextTask = counts.find(t => t.fresh)?.task
+  const heading = done ? 'Все задания решены' : mode === 'saved'
+    ? deck.length ? 'Тренировка завершена' : 'Нет сохранённых заданий'
+    : mode === 'mistakes' ? errors ? 'Тренировка завершена' : 'Нет заданий с ошибками'
+    : more ? 'Тренировка завершена' : 'В этой подборке нет новых заданий'
   const primary = byTag.get(result?.mistakes[0]?.tag || tag || q?.ruleTags[0])
   return (
     <>
-      <TaskModes {...{ mode, tag, start }} />
+      <TaskModes {...{ mode, tag, start, counts }} />
+      <div className="coverage">
+        <span>{s.review ? 'Повторение · ' : ''}Решено {solved} из {pool.length}</span>
+        {q && errors > 0 && mode !== 'mistakes' && <button className="link" onClick={() => start('mistakes')}>Ошибки · {errors}</button>}
+        {q && typeof mode === 'number' && !s.review && counts.some(t => t.task === mode && t.solved) &&
+          <button className="link" onClick={() => start(mode, '', undefined, true)}>Повторить №{mode}</button>}
+      </div>
       {special && !!q && (
         <div className="run">
-          <b>{title}</b>
+          <b>{title}{mode === 'mix' && deck.length < 6 ? ' · короткая серия' : ''}</b>
           <progress value={index + (result ? 1 : 0)} max={deck.length} aria-label="Прогресс" />
           <span>
             {index + 1} из {deck.length}
@@ -223,38 +244,22 @@ export function Trainer({
       )}
       {!q ? (
         <section className="sheet empty">
-          {deck.length ? (
-            <>
-              <ListChecks />
-              <h2>Тренировка завершена</h2>
-              <p>
-                Верно {s.score} из {deck.length}
-                {s.skipped > 0 ? ' · Пропущено ' + s.skipped : ''}
-                {mode === 'mix' ? ' · ' + s.score + ' из 6 баллов' : ''}
-              </p>
-              <div className="buttons">
-                <button className="secondary" onClick={openStats}>
-                  Статистика
-                </button>
-                <button className="primary" onClick={mode === 'mistakes' ? () => start(17) : repeat}>
-                  {mode === 'mistakes' ? 'К тренировке' : 'Начать заново'}
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              {mode === 'saved' ? <Bookmark /> : <CheckCircle2 />}
-              <h2>{mode === 'saved' ? 'Нет сохранённых заданий' : 'Нет заданий с ошибками'}</h2>
-              <p>
-                {mode === 'saved'
-                  ? 'Нажмите на закладку в задании, чтобы вернуться к нему позже.'
-                  : 'Здесь появятся задания, которые стоит решить ещё раз.'}
-              </p>
-              <button className="primary" onClick={() => start('mix')}>
-                Начать микс ЕГЭ
-              </button>
-            </>
-          )}
+          {mode === 'saved' ? <Bookmark /> : <ListChecks />}
+          <h2>{heading}</h2>
+          {deck.length > 0 && <p>За тренировку верно {s.score} из {deck.length}
+            {s.skipped > 0 && ' · Пропущено ' + s.skipped}</p>}
+          {done && <p>Всего попыток — {progress.history.length}. Точность за всё время — {Math.round(100 * progress.history.filter(a => a.correct).length / progress.history.length)}%.</p>}
+          {!done && mode === 'saved' && !deck.length && <p>Добавляйте задания в закладки, чтобы вернуться к ним позже.</p>}
+          {!done && errors > 0 && <p>Заданий с ошибками — {errors}.</p>}
+          <div className="buttons">
+            {more && mode !== 'saved' && <button className="primary" onClick={() => start(mode, tag, s.limit)}>
+              {mode === 'mistakes' ? 'Продолжить работу над ошибками' : s.review ? 'К новым заданиям' : 'Продолжить'}
+            </button>}
+            {errors > 0 && mode !== 'mistakes' && <button className="primary" onClick={() => start('mistakes')}>Работа над ошибками</button>}
+            {(!more || mode === 'saved') && nextTask && <button className="secondary" onClick={() => start(nextTask)}>Перейти к №{nextTask}</button>}
+            {canReview && <button className="secondary" onClick={() => start(mode, tag, s.limit, true)}>Повторить решённые</button>}
+            <button className="secondary" onClick={openStats}>Статистика</button>
+          </div>
         </section>
       ) : (
         <>

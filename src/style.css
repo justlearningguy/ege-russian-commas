@@ -1479,3 +1479,19 @@ code {
 .breakdown section { padding: 15px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere }
 .breakdown strong { font-size: .92rem; color: var(--purple-strong) }
 .breakdown section p { margin-bottom: 0 }
+.toolbar .numbers .chip:has(small) { flex-direction:column; padding:5px 6px; gap:3px; min-height:53px }
+.numbers .chip small { font-size:.69rem; font-weight:450; font-variant-numeric:tabular-nums }
+.coverage { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; font-size:.88rem; color:var(--muted); margin:-7px 0 18px }
+.coverage span { margin-right:auto }
+.coverage .link { font-size:inherit }
+.empty .buttons { justify-content:center; flex-wrap:wrap }
+.dictionary input { width:100%; padding:13px 16px; font:inherit; font-size:1rem; color:var(--ink); background:var(--bg); border:1px solid var(--stroke); border-radius:10px; margin-top:10px }
+.dictionary small { display:block; color:var(--muted); margin:10px 0 16px; line-height:1.5 }
+.dictionary .terms { font:1.1rem/1.85 var(--serif); color:var(--ink) }
+.dictionary .usage { font-size:.94rem; line-height:1.6 }
+.dictionary .matches { padding-top:14px; border-top:1px solid var(--line) }
+.dictionary .matches > b { color:var(--purple-strong) }
+@media(max-width:600px) {
+  .toolbar .numbers .chip:has(small) { padding-inline:0 }
+  .numbers .chip small { font-size:clamp(.56rem,2.6vw,.68rem) }
+}

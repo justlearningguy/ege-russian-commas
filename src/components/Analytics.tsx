@@ -11,12 +11,13 @@ import {
   duration,
 } from '../engine/model'
 import { accuracy, streak, recommend } from '../engine/recommendation'
+import { outstanding } from '../engine/training'
 import { download, mergeProgress } from '../engine/storage'
 import { topic, byTag } from '../rules'
 import { UploadFile } from './Sources'
 interface Actions {
   progress: Progress
-  start: (mode: Mode, tag?: string, limit?: number) => void
+  start: (mode: Mode, tag?: string, limit?: number, review?: boolean) => void
 }
 const pct = (r: number) => Math.round(r * 100) + '%'
 export function Stats({ progress, start, commit }: Actions & { commit: (p: Progress) => void }) {
@@ -158,7 +159,11 @@ export function Stats({ progress, start, commit }: Actions & { commit: (p: Progr
 
 export function Route({ progress, start, pool }: Actions & { pool: Exercise[] }) {
   const plan = recommend(progress.history, pool)
-  const next = plan[0]
+  const seen = new Set(progress.history.map(a => a.id))
+  const fresh = pool.filter(q => !seen.has(q.id))
+  const next = recommend(progress.history, fresh)[0]
+  const errors = outstanding(progress.history)
+  const hasErrors = pool.some(q => errors.has(q.id))
   const stats = (r: typeof next) =>
     r.count
       ? 'Точность ' +
@@ -172,7 +177,12 @@ export function Route({ progress, start, pool }: Actions & { pool: Exercise[] })
   const run = (t: Task, id: string) => start(t, id, 5)
   return (
     <div className="stack">
-      <section className="sheet block next">
+      {!next ? <section className="sheet block next">
+        <h2>{hasErrors ? 'Осталось исправить ошибки' : 'Все задания решены'}</h2>
+        <button className="primary" onClick={() => start(hasErrors ? 'mistakes' : 'mix', '', undefined, !hasErrors)}>
+          {hasErrors ? 'Работа над ошибками' : 'Повторить микс ЕГЭ'}
+        </button>
+      </section> : <section className="sheet block next">
         <strong className="link">
           <Trail />
           Следующий шаг
@@ -190,7 +200,7 @@ export function Route({ progress, start, pool }: Actions & { pool: Exercise[] })
         <button className="primary" onClick={() => run(next.rule.task, next.rule.id)}>
           Начать · {plural(next.size)}
         </button>
-      </section>
+      </section>}
       <section className="sheet block">
         <details>
           <summary>Как рассчитан приоритет</summary>

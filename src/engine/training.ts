@@ -48,24 +48,29 @@ export function outstanding(history: Attempt[]) {
   }
   return ids
 }
-export function makeDeck(pool: Exercise[], mode: Mode, tag: string, progress: Progress, limit?: number) {
-  const { history, saved } = progress
-  const last = new Map(history.map((a) => [a.id, a.date]))
-  const recent = (q: Exercise) => last.get(q.id) ?? 0
+export function coverage(pool: Exercise[], history: Attempt[]) {
+  const last = new Map(history.map(a => [a.id, a.correct]))
+  return TASKS.map(task => {
+    const items = pool.filter(q => q.taskNumber === task)
+    const solved = items.filter(q => last.get(q.id)).length
+    const fresh = items.filter(q => !last.has(q.id)).length
+    return { task, solved, fresh, total: items.length, errors: items.length - solved - fresh }
+  })
+}
+
+export function makeDeck(pool: Exercise[], mode: Mode, tag: string, progress: Progress, limit?: number, review = false) {
+  const last = new Map(progress.history.map(a => [a.id, a]))
+  const recent = (q: Exercise) => last.get(q.id)?.date ?? 0
   const ordered = [...pool].sort((a, b) => recent(a) - recent(b))
+  if (mode === 'saved') return ordered.filter(q => progress.saved.includes(q.id))
+  if (mode === 'mistakes') return ordered.filter(q => last.get(q.id)?.correct === false)
+  const available = ordered.filter(q => review ? last.get(q.id)?.correct : !last.has(q.id))
   if (mode === 'mix') {
-    return TASKS.map((t) => {
-      const candidates = ordered.filter((q) => (q.key === 'official' || q.key === 'school') && q.taskNumber === t && (q.choices || q.positions))
-      return candidates[0]
-    }).filter(Boolean)
+    return TASKS.flatMap(t => available.filter(q => (q.key === 'official' || q.key === 'school') &&
+      q.taskNumber === t && (q.choices || q.positions)).slice(0,1))
   }
-  if (mode === 'import') return ordered.filter((q) => q.origin === 'import')
-  if (mode === 'saved') return ordered.filter((q) => saved.includes(q.id))
-  if (mode === 'mistakes') {
-    const missed = outstanding(history)
-    return ordered.filter((q) => missed.has(q.id))
-  }
-  const items = ordered.filter((q) => q.taskNumber === mode && (!tag || q.ruleTags.includes(tag)))
+  if (mode === 'import') return available.filter(q => q.origin === 'import')
+  const items = available.filter(q => q.taskNumber === mode && (!tag || q.ruleTags.includes(tag)))
   if (mode === 16 && !tag)
     items.sort((a, b) => Number(!!a.choices) - Number(!!b.choices) || recent(a) - recent(b))
   return items.slice(0, limit)

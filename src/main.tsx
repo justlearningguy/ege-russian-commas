@@ -18,7 +18,7 @@ import '@fontsource-variable/lora'
 import './style.css'
 import { type Page, type Progress, type Mode, type Task, type Exercise } from './engine/model'
 import { keys, read, write, base, uniqueImports, migrateProgress } from './engine/storage'
-import { makeDeck } from './engine/training'
+import { makeDeck, coverage } from './engine/training'
 import { byTag } from './rules'
 import { Trainer, type Session } from './components/Trainer'
 import { Theory } from './components/Theory'
@@ -42,12 +42,13 @@ function currentPage(): Page {
   const id = location.hash.slice(1)
   return Object.hasOwn(pageText, id) ? (id as Page) : 'trainer'
 }
-function session(pool: Exercise[], p: Progress, mode: Mode, tag = '', limit?: number): Session {
+function session(pool: Exercise[], p: Progress, mode: Mode, tag = '', limit?: number, review = false): Session {
   return {
     mode,
     tag,
     limit,
-    deck: makeDeck(pool, mode, tag, p, limit),
+    review,
+    deck: makeDeck(pool, mode, tag, p, limit, review),
     index: 0,
     selected: [],
     result: null,
@@ -87,8 +88,8 @@ function App() {
     setFocus(f)
     if (!f) window.scrollTo({ top: 0, behavior: 'instant' })
   }
-  const start = (mode: Mode, tag = '', limit?: number) => {
-    setSession({ ...session(pool, progress, mode, tag, limit), serial: s.serial + 1 })
+  const start = (mode: Mode, tag = '', limit?: number, review = false) => {
+    setSession({ ...session(pool, progress, mode, tag, limit, review), serial: s.serial + 1 })
     if (typeof mode === 'number') setTheory(mode)
     go('trainer')
   }
@@ -172,6 +173,9 @@ function App() {
             state={s}
             visible={page === 'trainer'}
             update={(p) => setSession((prev) => ({ ...prev, ...p }))}
+            pool={pool}
+            progress={progress}
+            counts={coverage(pool, progress.history)}
             saved={progress.saved}
             save={save}
             start={start}
@@ -194,7 +198,10 @@ function App() {
             start={start}
           />
         )}
-        {page === 'stats' && <Stats progress={progress} start={start} commit={commit} />}
+        {page === 'stats' && <Stats progress={progress} start={start} commit={p => {
+          commit(p)
+          setSession({...session(pool, p, s.mode, s.tag, s.limit), serial:s.serial + 1})
+        }} />}
         {page === 'route' && <Route progress={progress} start={start} pool={pool} />}
         {page === 'sources' && (
           <Sources

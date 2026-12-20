@@ -1,3 +1,4 @@
+import { IntroDictionary } from './IntroDictionary'
 import { useEffect } from 'react'
 import { Check, X, PencilLine } from 'lucide-react'
 import { TASKS, type Task, titles } from '../engine/model'
@@ -41,6 +42,7 @@ export function Theory({
           <h2>{titles[task]}</h2>
           <p>{guide[task]}</p>
         </section>
+        {task === 18 && <IntroDictionary />}
         {rules
           .filter((r) => r.task === task)
           .map((r) => (
