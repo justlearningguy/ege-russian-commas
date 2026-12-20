@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ExternalLink, Download, Upload, FileJson } from 'lucide-react'
 import { type Exercise, plural } from '../engine/model'
-import { base, download, parsePool } from '../engine/storage'
+import { base, download, parsePool, uniqueImports } from '../engine/storage'
 import collection from '../data/collection-2026.json'
 import { rules } from '../rules'
 
@@ -30,7 +30,9 @@ export function SourceNote({ q }: { q: Exercise }) {
         target="_blank"
         rel="noreferrer"
         href={
-          q.fipiId
+          q.key === 'school'
+            ? 'https://3.shkolkovo.online/catalog/' + q.catalog
+            : q.fipiId
             ? bank
             : q.origin === 'method26'
               ? links[3][0] + '#page=' + (q.reference.match(/с\. (\d+)/)?.[1] ?? 37)
@@ -41,11 +43,12 @@ export function SourceNote({ q }: { q: Exercise }) {
                   : demo
         }
       >
-        {q.reference}
-        {q.fipiId ? ' · ' + q.fipiId : ''} <ExternalLink />
+        {q.key === 'school' ? 'Школково' : q.reference}
+        {q.schoolIds && ' №' + q.schoolIds.join(', №')}
+        {q.fipiId ? ' · ФИПИ ' + q.fipiId : ''} <ExternalLink />
       </a>
       <span>
-        {q.key === 'official'
+        {q.key === 'school' ? 'Сверено с ответом Школково' : q.key === 'official'
           ? 'Сверено с ответом ФИПИ'
           : q.key === 'text'
             ? 'Упражнение по исходному тексту'
@@ -109,14 +112,14 @@ export function Sources({
   const missing = collection.filter(row => !extra.some(q => q.fipiId === row.fipiId))
   const template = base.find((q) => q.id === 'CE8DFD')!
   const official = base.filter((q) => q.key === 'official').length
+  const school = base.filter(q => q.key === 'school').length
   const texts = base.filter((q) => q.key === 'text').length
   return (
     <div className="stack">
       <section className="sheet block">
-        <h2>Стартовый набор</h2>
+        <h2>База упражнений</h2>
         <p>
-          {plural(base.length)} по материалам ФИПИ. Полная выгрузка банка не подключена. Данные охватывают
-          2026/27 учебный год. В КИМ 2027 года по русскому языку изменений нет.
+          {plural(base.length)} по материалам ФИПИ и Школково. В подборке есть задания прошлых лет и адаптации из каталога Школково. Номера Школково и идентификаторы ФИПИ указаны отдельно.
         </p>
         <ul className="notes">
           <li>
@@ -128,19 +131,22 @@ export function Sources({
             Проверка по пунктуации исходного текста.
           </li>
           <li>
-            <b>{base.length - official - texts}</b> — открытый вариант и задания банка по идентификаторам из
+            <b>{school}</b> — ключи из раздела «Ответ и решение» Школково. Если к заданию есть официальный ключ ФИПИ, оно учтено в первой группе.
+          </li>
+          <li>
+            <b>{base.length - official - texts - school}</b> — открытый вариант и задания банка по идентификаторам из
             навигатора (с. 7–8). Формулировки получены через копии материалов. Эти ответы разобраны по
             правилам и требуют сверки с официальным ключом.
           </li>
         </ul>
         <p>
-          У каждого разбора указан источник. Номера банка приведены только для записей с известным ID.
-          Краткие объяснения и варианты с ошибками составлены для тренировки на примерах ФИПИ.
+          При совпадении материалов оставлена одна карточка. У каждого разбора указан источник. Номера банка приведены только для записей с известным ID.
+          Пояснения и учебные примеры составлены для тренировки. База охватывает часть открытого банка.
         </p>
         <h3>Как проверяется ответ</h3>
         <p>
           На экзамене за каждый номер 16–21 дают 1 балл за полное совпадение с эталоном, порядок цифр не
-          важен. «Микс ЕГЭ» использует ключи демоверсий и методических рекомендаций. В свободной тренировке
+          важен. «Микс ЕГЭ» использует сверенные ключи ФИПИ и Школково. В свободной тренировке
           учитываются все промежутки между словами, включая лишние запятые вне позиций КИМ. Если запятые не
           нужны, нажмите «Проверить» без отметок.
         </p>
@@ -155,9 +161,7 @@ export function Sources({
       </section>
       <section className="sheet block">
         <h2>Дополнительная подборка 2026</h2>
-        <p>В копии подборки открытого банка 30 заданий. №19 (976C68) и №20 (93FA1F)
-          совпадают с демоверсией 2027, включая позиции и ответы. Они уже есть в тренажёре.</p>
-        <p>Для остальных 28 заданий тексты, ID и ответы взяты из копии и требуют сверки
+        <p>Совпадения с основной базой исключены. Для оставшихся {collection.length} заданий тексты, ID и ответы взяты из копии и требуют сверки
           с ФИПИ. Можно добавить их в локальную коллекцию. Они учитываются в статистике,
           но исключены из микса. Уже загруженные ID сохранятся.</p>
         <div className="buttons">
@@ -197,7 +201,8 @@ export function Sources({
             label="Загрузить JSON или CSV"
             csv
             load={(s, csv) => {
-              const incoming = parsePool(s, csv)
+              const incoming = uniqueImports(parsePool(s, csv))
+              if (!incoming.length) return 'Все задания уже есть в основной базе.'
               const next = [...new Map([...extra, ...incoming].map((e) => [e.fipiId, e])).values()]
               commit(next)
               return 'Загружено или обновлено — ' + incoming.length

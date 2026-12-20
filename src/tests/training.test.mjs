@@ -24,7 +24,7 @@ test('Уникальные задания, валидные позиции и с
   for (const x of base) {
     assert.ok(validExercise(x), x.id)
     assert.ok(compare(x, [...x.answers].reverse()).correct)
-    assert.equal(!!x.fipiId, x.origin === 'bank')
+    if (x.origin === 'bank') assert.ok(x.fipiId)
     if (x.fipiId) assert.match(x.fipiId, /^[A-F\d]{6}$/)
     if (x.sentence) assert.ok(solution(x).includes(',') || x.answers.length === 0)
     for (const i of slotsFor(x)) {
@@ -146,10 +146,10 @@ test('Импорт прогресса объединяет попытки и з�
 import collection from '../data/collection-2026.json' with { type: 'json' }
 test('Копия подборки не подменяет официальные ключи', () => {
   const imported = parsePool(JSON.stringify(collection))
-  assert.equal(imported.length, 28)
+  assert.equal(imported.length, 8)
   assert.ok(imported.every(q => q.key === 'pending' && validExercise(q)))
   assert.equal(makeDeck(imported, 'mix', '', progress).length, 0)
-  assert.match(solution(imported.find(q => q.fipiId === 'DB8374')), /, пичуга малая, —/)
+  assert.match(solution(base.find(q => q.fipiId === 'DB8374')), /, пичуга малая, [—–]/)
 })
 
 import { details } from '../rules/details.ts'
@@ -158,4 +158,30 @@ test('У каждой карточки есть пояснения с приме
   for (const items of Object.values(details)) {
     assert.ok(items.length && items.every(row => row.length === 3 && row.every(s => s.trim())))
   }
+})
+
+import { uniqueImports, migrateProgress } from '../engine/storage.ts'
+test('Все 546 номеров из PDF сохранены один раз, ключи совпадают с позициями', () => {
+  const ids = base.flatMap(q => q.schoolIds ?? [])
+  assert.equal(ids.length, 546)
+  assert.equal(new Set(ids).size, ids.length)
+  assert.equal(base.length, 567)
+  assert.deepEqual(uniqueImports([...base,...collection]), collection)
+  const seen = new Set()
+  for (const q of base) {
+    const text = (q.sentence ?? q.choices.join(' ')).toLowerCase().replaceAll('ё','е').replace(/[^а-я0-9]/g,'')
+    const key = [q.taskNumber, q.sign, text].join('|')
+    assert.ok(!seen.has(key), q.id)
+    seen.add(key)
+    if (q.key !== 'school') continue
+    assert.equal(q.answers.map(a => slotsFor(q,true).indexOf(a)+1).join(''), q.answerCode, q.id)
+    assert.ok(q.catalog && q.schoolIds.length)
+  }
+  assert.deepEqual(migrateProgress({history:[],saved:['88DA4B-1','88DA4B-3']}).saved,['sh-200506'])
+})
+test('У обращения в №29059 верна одна из двух границ', () => {
+  const item = byId('sh-29059')
+  for (const pos of item.positions.slice(0,2)) assert.ok(compare(item,[pos]).correct)
+  assert.ok(!compare(item,item.positions.slice(0,2)).correct)
+  assert.ok(!compare(item,[]).correct)
 })

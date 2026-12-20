@@ -17,7 +17,7 @@ import '@fontsource-variable/inter'
 import '@fontsource-variable/lora'
 import './style.css'
 import { type Page, type Progress, type Mode, type Task, type Exercise } from './engine/model'
-import { keys, read, write, base } from './engine/storage'
+import { keys, read, write, base, uniqueImports, migrateProgress } from './engine/storage'
 import { makeDeck } from './engine/training'
 import { byTag } from './rules'
 import { Trainer, type Session } from './components/Trainer'
@@ -36,7 +36,7 @@ const pageText: Record<Page, [string, string]> = {
   theory: ['Теория', 'Правила и примеры для заданий №16–21'],
   stats: ['Статистика', 'Ваш прогресс в заданиях №16–21'],
   route: ['Умный маршрут', 'Индивидуальный план повторения'],
-  sources: ['Материалы ФИПИ', 'Источники, проверка ответов и импорт заданий'],
+  sources: ['Источники и база', 'Источники, проверка ответов и импорт заданий'],
 }
 function currentPage(): Page {
   const id = location.hash.slice(1)
@@ -59,8 +59,8 @@ function session(pool: Exercise[], p: Progress, mode: Mode, tag = '', limit?: nu
 function App() {
   const [page, setPage] = useState(currentPage)
   const [night, setNight] = useState(() => read(keys.theme, false))
-  const [progress, setProgress] = useState<Progress>(() => read(keys.progress, { history: [], saved: [] }))
-  const [extra, setExtra] = useState<Exercise[]>(() => read(keys.pool, []))
+  const [progress, setProgress] = useState<Progress>(() => migrateProgress(read(keys.progress, { history: [], saved: [] })))
+  const [extra, setExtra] = useState<Exercise[]>(() => uniqueImports(read(keys.pool, [])))
   const pool = [...base, ...extra]
   const [s, setSession] = useState(() => session(pool, progress, 17))
   const [theory, setTheory] = useState<Task>(17)
@@ -215,7 +215,7 @@ function App() {
       <footer>
         <button className="foot-source" onClick={() => go('sources')}>
           <Database />
-          Материалы ФИПИ · 2026–2027
+          Источники и база · 2026–2027
         </button>
         <button className="foot-state" onClick={() => go('sources')}>
           <Info />
@@ -223,7 +223,7 @@ function App() {
             ? 'Ответ требует сверки'
             : page === 'trainer' && q?.key === 'text'
               ? 'Упражнение по тексту ФИПИ'
-              : 'Стартовый набор · Частично проверен'}
+              : page === 'trainer' && q?.key === 'school' ? 'Ключ Школково' : page === 'trainer' && q?.key === 'official' ? 'Ключ ФИПИ' : base.length + ' упражнений'}
         </button>
       </footer>
     </>

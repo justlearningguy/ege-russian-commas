@@ -4,7 +4,32 @@ import { byTag } from '../rules/index.ts'
 import { slotsFor } from './training.ts'
 import seed from '../data/fipi-seed.json' with { type: 'json' }
 
-export const base = seed as Exercise[]
+import merged from '../data/merged-ids.json' with { type: 'json' }
+export function migrateProgress(p: Progress): Progress {
+  const canonical = (id: string) => Object.hasOwn(merged, id) ? merged[id as keyof typeof merged] : id
+  return {
+    saved: [...new Set(p.saved.map(canonical))],
+    history: p.history.map(a => ({...a, id: canonical(a.id)})),
+  }
+}
+
+import school from '../data/shkolkovo.json' with { type: 'json' }
+
+export const base = [...seed, ...school] as Exercise[]
+const fingerprint = (q: Exercise) => [
+  q.taskNumber, q.sign, (q.sentence || q.choices?.join(' ') || '').toLowerCase().replaceAll('ё', 'е').replace(/[^а-я0-9]/g, '')
+].join('|')
+export function uniqueImports(extra: Exercise[]) {
+  const texts = new Set(base.map(fingerprint))
+  const ids = new Set(base.map(q => q.id))
+  return extra.filter(q => {
+    const text = fingerprint(q)
+    if (texts.has(text) || ids.has(q.id)) return false
+    texts.add(text)
+    ids.add(q.id)
+    return true
+  })
+}
 export const keys = { progress: 'zap.progress.v1', pool: 'zap.import.v1', theme: 'zap.theme' }
 export function read<T>(key: string, fallback: T): T {
   try {
@@ -40,7 +65,7 @@ const validList = (v: unknown, allowed: number[]): v is number[] =>
 export function validExercise(q: Exercise) {
   if (
     !q ||
-    q.source !== 'fipi' ||
+    (q.source !== 'fipi' && !(q.source === 'shkolkovo' && q.origin === 'shkolkovo')) ||
     q.examYear !== '2026-2027' ||
     !TASKS.includes(q.taskNumber) ||
     !validTags(q) ||
@@ -171,5 +196,5 @@ export function mergeProgress(current: Progress, data: unknown): Progress {
   const history = [...new Map([...p.history, ...current.history].map((a) => [a.uid, a])).values()].sort(
     (a, b) => a.date - b.date,
   )
-  return { history, saved: [...new Set([...current.saved, ...p.saved])] }
+  return migrateProgress({ history, saved: [...current.saved, ...p.saved] })
 }

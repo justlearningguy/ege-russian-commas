@@ -11,7 +11,15 @@ export function slotsFor(q: Exercise, exam = false): number[] {
   })
 }
 
-export function compare(q: Exercise, answer: number[]) {
+export function matchingVariant(q: Exercise, answer: number[]) {
+  if (!q.alternative) return q
+  const distance = (key: number[]) => key.filter(i => !answer.includes(i)).length +
+    answer.filter(i => !key.includes(i)).length
+  return distance(q.alternative) < distance(q.answers) ? { ...q, answers: q.alternative } : q
+}
+
+export function compare(item: Exercise, answer: number[]) {
+  const q = matchingVariant(item, answer)
   const missing = q.answers.filter((n) => !answer.includes(n))
   const extra = answer.filter((n) => !q.answers.includes(n))
   const mistakes: Attempt['mistakes'] = []
@@ -47,7 +55,7 @@ export function makeDeck(pool: Exercise[], mode: Mode, tag: string, progress: Pr
   const ordered = [...pool].sort((a, b) => recent(a) - recent(b))
   if (mode === 'mix') {
     return TASKS.map((t) => {
-      const candidates = ordered.filter((q) => q.key === 'official' && q.taskNumber === t && (q.choices || q.positions))
+      const candidates = ordered.filter((q) => (q.key === 'official' || q.key === 'school') && q.taskNumber === t && (q.choices || q.positions))
       return candidates[0]
     }).filter(Boolean)
   }

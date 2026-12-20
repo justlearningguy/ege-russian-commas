@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import { SentenceEditor, KeyboardHelp } from './SentenceEditor'
 import { type Exercise, type Attempt, type Mode, TASKS, duration, plural, titles } from '../engine/model'
-import { compare, solution } from '../engine/training'
+import { compare, solution, matchingVariant } from '../engine/training'
 import { rules, byTag, topic } from '../rules'
 import { SourceNote } from './Sources'
 
@@ -117,7 +117,7 @@ export function Trainer({
   visible,
 }: Props) {
   const { mode, tag, deck, index, result, selected } = s
-  const q = deck[index]
+  const q = result && deck[index] ? matchingVariant(deck[index], selected) : deck[index]
   const [hint, setHint] = useState(false)
   const feedback = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -309,6 +309,7 @@ export function Trainer({
                         ? 'Укажите позиции, на месте которых должны стоять запятые.'
                         : 'Расставьте запятые, нажимая на промежутки между словами.'}
                   </p>
+                  {!result && q.key === 'school' && <small>Школково №{q.schoolIds?.join(', №')}</small>}
                   {!result && q.key === 'pending' && <small>Ответ требует сверки с ФИПИ</small>}
                   <SentenceEditor
                     key={s.serial}
@@ -360,7 +361,7 @@ export function Trainer({
                     {q.positions && (
                       <p>
                         {q.key === 'official' ? 'Ответ в КИМ' : 'Номера позиций'} —{' '}
-                        {q.answers
+                        {q.alternative ? '1 или 2' : q.answers
                           .map((n) => q.positions!.indexOf(n) + 1)
                           .sort()
                           .join('')}

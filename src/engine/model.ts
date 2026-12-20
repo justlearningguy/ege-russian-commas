@@ -10,11 +10,15 @@ export const titles: Record<Task, string> = {
 }
 export interface Exercise {
   id: string
-  source: 'fipi'
+  source: 'fipi' | 'shkolkovo'
+  schoolIds?: number[]
+  catalog?: number
+  answerCode?: string
+  alternative?: number[]
   examYear: '2026-2027'
   taskNumber: Task
   fipiId: string | null
-  origin: 'demo27' | 'demo26' | 'bank' | 'navigator' | 'open26' | 'method26' | 'import'
+  origin: 'shkolkovo' | 'demo27' | 'demo26' | 'bank' | 'navigator' | 'open26' | 'method26' | 'import'
   reference: string
   ruleTags: string[]
   sentence?: string
@@ -25,7 +29,7 @@ export interface Exercise {
   focus?: Record<number, string>
   explanation: string
   /** In numbered KIM problems the answer key and a free punctuation drill differ. */
-  key: 'official' | 'text' | 'pending'
+  key: 'school' | 'official' | 'text' | 'pending'
 }
 export interface Attempt {
   uid: string
