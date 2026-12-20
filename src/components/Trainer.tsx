@@ -1,3 +1,5 @@
+import { useSwipe } from './useSwipe'
+import { recommend, type Reason } from '../engine/recommendation'
 import { useState, useEffect, useRef } from 'react'
 import {
   Bookmark,
@@ -26,6 +28,7 @@ import { SourceNote } from './Sources'
 
 export interface Session {
   mode: Mode
+  reason?: Reason
   tag: string
   deck: Exercise[]
   index: number
@@ -53,8 +56,10 @@ interface Props {
 }
 function TaskModes({ mode, tag, start, counts }: { counts: Props['counts']; mode: Mode; tag: string; start: Props['start'] }) {
   return (
-    <div className="toolbar">
+    <div className="toolbar train-modes">
       <div className="numbers" role="group" aria-label="Номер задания">
+        <button className="chip auto-choice" aria-pressed={mode === 'auto'} onClick={() => start('auto')}
+          title="Рекомендовано решать дальше" aria-label="Авто · рекомендовано решать дальше">Авто</button>
         {counts.map(({task:t,solved,total}) => (
           <button
             className="chip"
@@ -168,8 +173,11 @@ export function Trainer({
     }
   }, [running, s.serial])
   const next = (skip = false, nextDeck = deck) => {
+    const auto = mode === 'auto' && nextDeck === deck
+      ? recommend(progress.history,deck.slice(index+1)) : undefined
     update({
-      deck: nextDeck,
+      deck: auto ? [...deck.slice(0,index+1), ...auto.deck] : nextDeck,
+      reason: auto?.reason,
       index: index + 1,
       serial: s.serial + 1,
       selected: [],
@@ -178,6 +186,7 @@ export function Trainer({
     })
     window.scrollTo({ top: 0, behavior: 'instant' })
   }
+  const swipe = useSwipe(running, () => next(true))
   const submit = () => {
     if (result) {
       next()
@@ -199,7 +208,7 @@ export function Trainer({
     setHint(false)
     record(attempt)
   }
-  const special = typeof mode !== 'number' || s.limit
+  const special = typeof mode !== 'number' && mode !== 'auto'
   const title =
     mode === 'import'
       ? 'Загруженные задания'
@@ -209,9 +218,7 @@ export function Trainer({
           ? 'Работа над ошибками'
           : mode === 'mix'
             ? 'Микс ЕГЭ'
-            : s.limit
-              ? 'Умный маршрут'
-              : ''
+            : ''
   const errors = counts.reduce((sum,t) => sum + t.errors, 0)
   const solved = counts.reduce((sum,t) => sum + t.solved, 0)
   const done = solved === pool.length
@@ -233,6 +240,18 @@ export function Trainer({
         {q && typeof mode === 'number' && !s.review && counts.some(t => t.task === mode && t.solved) &&
           <button className="link" onClick={() => start(mode, '', undefined, true)}>Повторить №{mode}</button>}
       </div>
+      {mode === 'auto' && q && (
+        <details className="auto-info" key={s.serial}>
+          <summary>Рекомендовано решать дальше · №{q.taskNumber}</summary>
+          <p>{!s.reason ? 'Вы выбрали похожее задание.' :
+            s.reason.kind === 'repair' ? 'Раньше здесь были ошибки. Успешных закреплений после последней ошибки — ' + s.reason.wins + ' из ' + s.reason.target + '.' :
+            s.reason.kind === 'new' ? 'В вашей истории ещё нет ответов по этому правилу.' :
+            s.reason.kind === 'review' ? 'Вы уже справлялись с этим правилом. Пора проверить его на другом примере.' :
+            'Закрепим знакомую тему на другом примере.'}</p>
+          {s.reason && <p>Правило · {topic(s.reason.tag)}</p>}
+          <small>После каждой проверки приоритет получают трудные правила, затем новые. Для закрепления нужны 3–5 успешных решений на разных примерах. Примерно раз в семь заданий возвращаемся к знакомой теме, если есть подходящий пример.</small>
+        </details>
+      )}
       {special && !!q && (
         <div className="run">
           <b>{title}{mode === 'mix' && deck.length < 6 ? ' · короткая серия' : ''}</b>
@@ -263,7 +282,7 @@ export function Trainer({
         </section>
       ) : (
         <>
-          <article className="sheet exercise">
+          <article {...swipe} className={'sheet exercise' + (running ? ' swipeable' : '')}>
             <div className="question">
               <div className="q-head">
                 <div className="section-id">Задание №{q.taskNumber}</div>
@@ -279,10 +298,7 @@ export function Trainer({
                     {paused ? (
                       <Play />
                     ) : (
-                      <>
-                        <Timer className="timer-icon" />
-                        <Pause className="pause-icon" />
-                      </>
+                      result ? <Timer /> : <Pause />
                     )}
                     {duration(result ? result.seconds : tick)}
                   </button>
@@ -297,15 +313,8 @@ export function Trainer({
                   </button>
                 </div>
               </div>
-              {paused ? (
-                <div className="pause">
-                  <button className="secondary" onClick={() => setPaused(false)}>
-                    <Play />
-                    Продолжить тренировку
-                  </button>
-                </div>
-              ) : (
-                <>
+              <div className="task-body">
+                <div className="task-text" inert={paused} aria-hidden={paused}>
                   <p className="instruction">
                     {q.choices
                       ? q.taskNumber === 16
@@ -325,12 +334,19 @@ export function Trainer({
                     exam={mode === 'mix'}
                     selected={selected}
                     checked={!!result}
-                    enabled={visible}
+                    enabled={visible && !paused}
                     change={(selected) => update({ selected })}
                     submit={submit}
                   />
-                </>
-              )}
+                </div>
+                {paused && (
+                  <div className="pause">
+                    <button className="secondary" onClick={() => setPaused(false)}>
+                      <Play /> Продолжить тренировку
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
             {!paused && (
               <>
@@ -469,6 +485,7 @@ export function Trainer({
               </>
             )}
           </article>
+          {running && <div className="swipe-help">Смахните задание влево, чтобы пропустить</div>}
           {!result && !paused && <KeyboardHelp choices={!!q.choices} />}
         </>
       )}

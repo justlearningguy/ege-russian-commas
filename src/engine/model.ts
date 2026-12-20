@@ -54,8 +54,8 @@ export interface Progress {
   history: Attempt[]
   saved: string[]
 }
-export type Mode = Task | 'mix' | 'mistakes' | 'saved' | 'import'
-export type Page = 'trainer' | 'theory' | 'stats' | 'route' | 'sources'
+export type Mode = Task | 'auto' | 'mix' | 'mistakes' | 'saved' | 'import'
+export type Page = 'trainer' | 'theory' | 'stats' | 'sources'
 export function duration(seconds: number) {
   return [Math.floor(seconds / 60), seconds % 60].map((x) => String(x).padStart(2, '0')).join(':')
 }

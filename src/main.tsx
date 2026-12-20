@@ -1,12 +1,12 @@
 import comma from './comma.svg'
 import quill from './quill.png'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   BookOpen,
   ChartNoAxesColumn,
   PencilLine,
-  Route as Trail,
+  Flame,
   Bookmark,
   Moon,
   Sun,
@@ -22,20 +22,20 @@ import { makeDeck, coverage } from './engine/training'
 import { byTag } from './rules'
 import { Trainer, type Session } from './components/Trainer'
 import { Theory } from './components/Theory'
-import { Stats, Route } from './components/Analytics'
+import { recommend } from './engine/recommendation'
+import { activity, dayNumber } from './engine/activity'
+import { Stats } from './components/Analytics'
 import { Sources } from './components/Sources'
 
 const nav = [
   ['theory', 'Теория', BookOpen],
   ['trainer', 'Тренажёр', PencilLine],
   ['stats', 'Статистика', ChartNoAxesColumn],
-  ['route', 'Умный маршрут', Trail],
 ] as const
 const pageText: Record<Page, [string, string]> = {
   trainer: ['Тренажёр', 'Пунктуация в заданиях ЕГЭ по русскому языку'],
   theory: ['Теория', 'Правила и примеры для заданий №16–21'],
   stats: ['Статистика', 'Ваш прогресс в заданиях №16–21'],
-  route: ['Умный маршрут', 'Индивидуальный план повторения'],
   sources: ['Источники и база', 'Источники, проверка ответов и импорт заданий'],
 }
 function currentPage(): Page {
@@ -43,12 +43,13 @@ function currentPage(): Page {
   return Object.hasOwn(pageText, id) ? (id as Page) : 'trainer'
 }
 function session(pool: Exercise[], p: Progress, mode: Mode, tag = '', limit?: number, review = false): Session {
+  const deck = makeDeck(pool, mode, tag, p, limit, review)
   return {
     mode,
     tag,
     limit,
     review,
-    deck: makeDeck(pool, mode, tag, p, limit, review),
+    ...(mode === 'auto' ? recommend(p.history, deck) : {deck}),
     index: 0,
     selected: [],
     result: null,
@@ -61,6 +62,14 @@ function App() {
   const [page, setPage] = useState(currentPage)
   const [night, setNight] = useState(() => read(keys.theme, false))
   const [progress, setProgress] = useState<Progress>(() => migrateProgress(read(keys.progress, { history: [], saved: [] })))
+  const [today, setToday] = useState(() => dayNumber(new Date()))
+  useEffect(() => {
+    const refresh = () => setToday(dayNumber(new Date()))
+    const timer = window.setInterval(refresh, 30000)
+    window.addEventListener('focus', refresh)
+    return () => { clearInterval(timer); window.removeEventListener('focus', refresh) }
+  }, [])
+  const daily = useMemo(() => activity(progress.history,today), [progress.history,today])
   const [extra, setExtra] = useState<Exercise[]>(() => uniqueImports(read(keys.pool, [])))
   const pool = [...base, ...extra]
   const [s, setSession] = useState(() => session(pool, progress, 17))
@@ -95,6 +104,7 @@ function App() {
   }
   const commit = (next: Progress) => {
     if (!write(keys.progress, next)) warn('Браузер не смог сохранить прогресс. Скачайте JSON в статистике.')
+    setToday(dayNumber(new Date()))
     setProgress(next)
   }
   const save = (id: string) =>
@@ -138,6 +148,11 @@ function App() {
             ))}
           </nav>
           <div className="utilities">
+            <button className="flame" onClick={() => go('stats')}
+              title="Активность по дням" aria-label={`Сегодня выполнено заданий — ${daily.count(today)}. Дней подряд — ${daily.current}. Открыть календарь`}>
+              <Flame key={daily.count(today)} className={daily.count(today) ? 'lit' : ''} />
+              <span>Сегодня</span> {daily.count(today)}
+            </button>
             <button
               className="icon"
               title="Сохранённые задания"
@@ -198,11 +213,10 @@ function App() {
             start={start}
           />
         )}
-        {page === 'stats' && <Stats progress={progress} start={start} commit={p => {
+        {page === 'stats' && <Stats daily={daily} progress={progress} start={start} commit={p => {
           commit(p)
           setSession({...session(pool, p, s.mode, s.tag, s.limit), serial:s.serial + 1})
         }} />}
-        {page === 'route' && <Route progress={progress} start={start} pool={pool} />}
         {page === 'sources' && (
           <Sources
             extra={extra}

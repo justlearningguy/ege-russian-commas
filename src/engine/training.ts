@@ -65,6 +65,7 @@ export function makeDeck(pool: Exercise[], mode: Mode, tag: string, progress: Pr
   if (mode === 'saved') return ordered.filter(q => progress.saved.includes(q.id))
   if (mode === 'mistakes') return ordered.filter(q => last.get(q.id)?.correct === false)
   const available = ordered.filter(q => review ? last.get(q.id)?.correct : !last.has(q.id))
+  if (mode === 'auto') return available
   if (mode === 'mix') {
     return TASKS.flatMap(t => available.filter(q => (q.key === 'official' || q.key === 'school') &&
       q.taskNumber === t && (q.choices || q.positions)).slice(0,1))

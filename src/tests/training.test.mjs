@@ -97,22 +97,39 @@ test('Отмечаются и лишние, и пропущенные знаки
   assert.deepEqual(makeDeck(base, 'mistakes', '', { history: [wrong, record(1)] }), [])
   assert.deepEqual(makeDeck(base, 'saved', '', { saved: [q.id], history: [] }), [q])
 })
-test('Приоритет ошибок, давность, серия, порог в 85% и размер выборки', () => {
-  const h = Array.from({ length: 20 }, (_, n) => record(n, n < 17))
-  const now = Date.now()
-  const plan = recommend(h, base, now)
-  const topic = plan.find((x) => x.rule.id === 'gerund')
-  assert.equal(topic.ready, true)
-  assert.equal(topic.misses, 3)
-  assert.equal(topic.rate, 0.85)
-  assert.equal(streak(h), 0)
-  assert.equal(streak(h.slice(0, 17)), 17)
-  assert.equal(recommend(h.slice(0, 9), base).find((x) => x.rule.id === 'gerund').ready, false)
-  assert.equal(recommend(h.slice(-3), base)[0].rule.id, 'gerund')
-  assert.equal(
-    recommend(h, base, now + 14 * 86400000).find((x) => x.rule.id === 'gerund').score - topic.score,
-    25,
-  )
+test('Авто выбирает точное правило ошибки, после трёх закреплений переходит к новому', () => {
+  const miss = {...record(0,false),tags:['gerund','participial']}
+  const next = {...q,id:'another',ruleTags:['gerund']}
+  const fresh = byId('27-18')
+  const pool = [fresh,next]
+  const h = [miss]
+  assert.equal(recommend(h,pool).reason.tag,'gerund')
+  assert.equal(recommend(h,pool).deck[0],next)
+  for (let i=1;i<=3;i++) {
+    assert.equal(recommend(h,pool).reason.kind,'repair')
+    h.push({...record(i),id:'win'+i})
+  }
+  assert.equal(recommend(h,pool).deck[0],fresh)
+  assert.equal(recommend(h,pool).reason.kind,'new')
+  assert.equal(streak(h),3)
+  assert.equal(pool[0],fresh)
+  assert.deepEqual(recommend(h,[]).deck,[])
+})
+test('Авто учитывает повторы, серию ошибок и интервалы', () => {
+  const next = {...q,id:'another',ruleTags:['gerund']}
+  const fresh = byId('27-18')
+  const h = [record(0,false),record(1,false),record(2,false)]
+  assert.equal(recommend(h,[next]).reason.target,5)
+  const same = Array.from({length:20},(_,i)=>record(i+3))
+  const retry = recommend([...h,...same],[next])
+  assert.equal(retry.reason.wins,1)
+  assert.equal(retry.reason.kind,'repair')
+  const six = Array.from({length:6},(_,i)=>({...record(i),id:'case'+i,tags:[i<2?'gerund':'intro']}))
+  assert.equal(recommend(six,[fresh,next]).reason.kind,'review')
+  assert.equal(recommend(six,[fresh,next]).deck[0],next)
+  const seen = makeDeck(base,'auto','',{history:h,saved:[]})
+  assert.ok(seen.length === base.length-1 && !seen.includes(q))
+  assert.equal(makeDeck(base,'auto','',{history:h,saved:[]},undefined,true).length,0)
 })
 test('Импорт JSON и CSV не повышает статус проверки, неверные данные отклоняются', () => {
   const item = { ...byId('CE8DFD'), key: 'official' }
@@ -276,4 +293,59 @@ test('Словарь вводных слов ищет по фрагменту, �
   assert.ok(find('по словам автора').includes('по словам…'))
   assert.ok(find('эмоции').includes('к счастью'))
   assert.deepEqual(find('вряд ли'),[])
+})
+
+import {activity,dayNumber,dayDate,calendar} from '../engine/activity.ts'
+test('Дневная статистика учитывает уникальные карточки, ошибки, полночь и перерыв', () => {
+  const today = dayNumber(new Date(2026,0,1))
+  const item = (day,id='a') => ({...record(day,false),id,date:dayDate(today+day).getTime()})
+  const h = [item(-6),item(-5),item(-4),item(-2),item(-1)]
+  const before = activity(h,today)
+  assert.equal(before.best,3)
+  assert.equal(before.current,2)
+  assert.equal(before.count(today),0)
+  assert.equal(activity(h,today+1).current,0)
+  h.push(item(0),item(0),item(0,'b'))
+  const after = activity(h,today)
+  assert.equal(after.current,3)
+  assert.equal(after.count(today),2)
+  assert.equal(after.count(today-1),1)
+  assert.equal(activity([],today).best,0)
+  assert.equal(activity([],today).current,0)
+})
+test('Календарь начинается с понедельника и корректно меняет месяцы и годы', () => {
+  const leap = calendar(dayNumber(new Date(2024,1,14)),true)
+  assert.equal(leap.end-leap.start+1,29)
+  assert.equal(leap.offset,3)
+  assert.equal(calendar(leap.end+1,true).start,leap.end+1)
+  const week = calendar(dayNumber(new Date(2026,0,1)),false)
+  assert.equal(dayDate(week.start).getDay(),1)
+  assert.equal(dayDate(week.start).getFullYear(),2025)
+  assert.equal(dayDate(week.end).getDay(),0)
+  for(let i=0;i<366;i++) assert.equal(dayNumber(dayDate(week.start+i)),week.start+i)
+})
+
+import { isSkipGesture } from '../engine/swipe.ts'
+test('Свайп срабатывает только на достаточно длинное движение влево', () => {
+  assert.equal(isSkipGesture(-90,10,330),true)
+  assert.equal(isSkipGesture(-130,-12,1040),true)
+  assert.equal(isSkipGesture(-50,0,330),false)
+  assert.equal(isSkipGesture(-90,-100,330),false)
+  assert.equal(isSkipGesture(200,0,330),false)
+})
+test('Авто проходит базу без дублей и не показывает проверенные карточки после завершения', () => {
+  const history = []
+  const used = new Set()
+  let queue = makeDeck(base,'auto','',progress)
+  while (queue.length) {
+    const {deck,reason} = recommend(history,queue)
+    const [card,...rest] = deck
+    assert.ok(card.ruleTags.includes(reason.tag))
+    assert.ok(!used.has(card.id))
+    used.add(card.id)
+    history.push({...record(history.length),id:card.id,task:card.taskNumber,tags:card.ruleTags})
+    queue = rest
+  }
+  assert.equal(used.size,base.length)
+  assert.equal(makeDeck(base,'auto','',{history,saved:[]}).length,0)
 })
