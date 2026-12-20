@@ -1449,3 +1449,41 @@ details[open] > summary::after { transform:translateY(-20%) rotate(225deg) }
 @media(max-width:1100px), (any-pointer:coarse), (hover:none) {
   .actions .check svg, .key-help { display:none }
 }
+
+/* Guest view uses decorative shapes only. No exercise is mounted behind it. */
+.auth-screen {
+  position:relative; isolation:isolate; width:100%; padding:24px 14px;
+  display:grid; place-items:center; overflow:hidden; min-height:100dvh;
+}
+.auth-backdrop {
+  position:absolute; inset:0; z-index:-1; pointer-events:none;
+  filter:blur(12px); opacity:.54; padding:5vh 4vw;
+}
+.auth-backdrop div {
+  margin:0 auto 28px; max-width:840px; height:48vh; border-radius:24px;
+  background:var(--paper); border:1px solid var(--stroke); padding:36px;
+}
+.auth-backdrop div:first-child { height:60px; padding:16px }
+.auth-backdrop div::before {
+  content:''; display:block; height:80%; width:88%;
+  background:repeating-linear-gradient(var(--stroke) 0 6px,transparent 6px 34px);
+}
+.login {
+  width:min(100%,410px); text-align:center; padding:clamp(20px,5vw,38px);
+  display:grid; justify-items:center; gap:16px; box-shadow:0 14px 52px #1915320c;
+}
+.login > svg { width:38px; height:38px; color:var(--purple) }
+.login h1 { font-size:2.35rem; margin-top:-8px }
+.login p { color:var(--regular); line-height:1.48 }
+.login small, .account p, .auth-loading { color:var(--muted); line-height:1.45 }
+.login .primary, .login .secondary {
+  display:flex; align-items:center; justify-content:center; gap:9px; margin:0;
+  width:100%; min-height:48px; white-space:normal; padding:12px; border-radius:13px;
+}
+.login .primary:hover { color:white }
+[data-theme='night'] .login .primary:hover { color:var(--bg) }
+.account { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:16px; padding:16px }
+.account div { flex:1; min-width:120px; overflow-wrap:anywhere }
+.account p { font-size:.9rem }
+.account [role=alert], .login [role=alert] { color:var(--red); flex-basis:100% }
+.auth-loading { margin:auto }
