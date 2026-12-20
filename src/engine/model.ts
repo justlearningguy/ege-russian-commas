@@ -11,6 +11,7 @@ export const titles: Record<Task, string> = {
 export interface Exercise {
   id: string
   source: 'fipi' | 'shkolkovo'
+  alsoNavigator?: boolean
   schoolIds?: number[]
   catalog?: number
   answerCode?: string
@@ -23,6 +24,14 @@ export interface Exercise {
   ruleTags: string[]
   sentence?: string
   choices?: string[]
+  /** Word boundaries, one array per sentence in task 16. */
+  commaSlots?: number[][]
+  /** One explanation code per required comma, in answer order. */
+  steps?: string
+  /** Task 21 target rule and rules present in each sentence. */
+  group?: string
+  reasons?: string[]
+  multiple?: number[]
   sign?: 'тире' | 'двоеточие' | 'запятая'
   answers: number[]
   positions?: number[]

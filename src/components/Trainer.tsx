@@ -20,6 +20,8 @@ import { SentenceEditor, KeyboardHelp } from './SentenceEditor'
 import { type Exercise, type Attempt, type Mode, TASKS, duration, plural, titles } from '../engine/model'
 import { compare, solution, matchingVariant } from '../engine/training'
 import { rules, byTag, topic } from '../rules'
+import { breakdown } from '../engine/explanations'
+import { Correction } from './Correction'
 import { SourceNote } from './Sources'
 
 export interface Session {
@@ -125,9 +127,9 @@ export function Trainer({
       result &&
       visible &&
       feedback.current &&
-      feedback.current.getBoundingClientRect().top > window.innerHeight - 150
+      feedback.current.getBoundingClientRect().top > window.innerHeight - (result.correct ? 150 : 390)
     )
-      feedback.current.scrollIntoView({ block: 'center' })
+      feedback.current.scrollIntoView({ block: 'start' })
   }, [result, visible])
   const [paused, setPaused] = useState(false)
   const [inView, setInView] = useState(!document.hidden)
@@ -160,8 +162,9 @@ export function Trainer({
       banked.current += Date.now() - launch.current
     }
   }, [running, s.serial])
-  const next = (skip = false) => {
+  const next = (skip = false, nextDeck = deck) => {
     update({
+      deck: nextDeck,
       index: index + 1,
       serial: s.serial + 1,
       selected: [],
@@ -355,6 +358,12 @@ export function Trainer({
                         )}
                       </div>
                     )}
+                    {!result.correct && (
+                      <Correction deck={deck} index={index} selected={selected}
+                        showTheory={showTheory}
+                        practice={mode === 'mix' ? undefined : reordered => next(false, reordered)}
+                      />
+                    )}
                     <p className="answer">
                       <b>{q.choices ? 'Верные номера' : 'Эталон'}</b> {solution(q)}
                     </p>
@@ -367,10 +376,24 @@ export function Trainer({
                           .join('')}
                       </p>
                     )}
-                    <p>{q.explanation}</p>
-                    <p>{primary?.summary}</p>
+                    {!q.explanation.startsWith('Границы в тексте') &&
+                      (result.correct || (q.taskNumber !== 21 && !q.alternative)) && <p>{q.explanation}</p>}
+                    {(q.commaSlots || q.steps || q.reasons) && (
+                      <details className="breakdown" key={s.serial}>
+                        <summary>{q.choices ? 'Разбор каждого предложения' : 'Разбор по позициям'}</summary>
+                        {breakdown(q).map(row => (
+                          <section key={row.number}>
+                            <strong>{row.number}. {row.verdict}</strong>
+                            <div className="illustration">{row.quote}</div>
+                            <p>{row.reason}</p>
+                          </section>
+                        ))}
+                      </details>
+                    )}
+                    {result.correct && <>
+                    {q.ruleTags.length === 1 && q.taskNumber !== 21 && <p>{primary?.summary}</p>}
                     <div className="links">
-                      {[...new Set(result.correct ? q.ruleTags : result.mistakes.map((m) => m.tag))].map(
+                      {q.ruleTags.map(
                         (t) => (
                           <button className="link" key={t} onClick={() => showTheory(t)}>
                             <BookOpen />
@@ -379,6 +402,7 @@ export function Trainer({
                         ),
                       )}
                     </div>
+                    </>}
                     <SourceNote q={q} />
                   </div>
                 )}

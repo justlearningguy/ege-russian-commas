@@ -47,6 +47,7 @@ export function SourceNote({ q }: { q: Exercise }) {
         {q.schoolIds && ' №' + q.schoolIds.join(', №')}
         {q.fipiId ? ' · ФИПИ ' + q.fipiId : ''} <ExternalLink />
       </a>
+      {q.alsoNavigator && <a href={nav + '#page=5'} target="_blank" rel="noreferrer">Разбор ФИПИ · с. 5 <ExternalLink /></a>}
       <span>
         {q.key === 'school' ? 'Сверено с ответом Школково' : q.key === 'official'
           ? 'Сверено с ответом ФИПИ'

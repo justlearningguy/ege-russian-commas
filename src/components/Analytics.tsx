@@ -105,6 +105,12 @@ export function Stats({ progress, start, commit }: Actions & { commit: (p: Progr
         {top.length ? (
           top.map(([key, n]) => {
             const [tag, kind] = key.split('/')
+            if (tag === 'outside') return (
+              <button key={key} className="row" onClick={() => start('mistakes')}>
+                <span>Запятая вне позиций задания<small>Лишняя отметка</small></span>
+                <b>{n}</b>
+              </button>
+            )
             const t = byTag.get(tag)!.task
             return (
               <button className="row" key={key} onClick={() => start(t, tag)}>

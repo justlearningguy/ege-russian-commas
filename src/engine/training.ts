@@ -25,7 +25,7 @@ export function compare(item: Exercise, answer: number[]) {
   const mistakes: Attempt['mistakes'] = []
   for (const kind of ['missing', 'extra'] as const) {
     for (const n of kind === 'missing' ? missing : extra) {
-      const tag = q.focus?.[n] || q.ruleTags[0]
+      const tag = q.focus?.[n] ?? (q.positions && !q.positions.includes(n) ? 'outside' : q.ruleTags[0])
       if (!mistakes.some((m) => m.tag === tag && m.kind === kind)) mistakes.push({ tag, kind })
     }
   }

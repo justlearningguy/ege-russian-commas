@@ -185,3 +185,55 @@ test('У обращения в №29059 верна одна из двух гра
   assert.ok(!compare(item,item.positions.slice(0,2)).correct)
   assert.ok(!compare(item,[]).correct)
 })
+
+import { feedbackNotes, followUp } from '../engine/feedback.ts'
+test('У каждой проверяемой позиции есть правило, разбор возникает только после ошибки', () => {
+  for (const x of base) {
+    assert.deepEqual(feedbackNotes(x, x.answers), [])
+    for (const n of x.choices || x.positions ? slotsFor(x, true) : x.answers) {
+      const tag = x.focus?.[n]
+      assert.ok(x.ruleTags.includes(tag), x.id + ' ' + n)
+      const attempt = x.answers.includes(n) ? x.answers.filter(i => i !== n) : [...x.answers, n]
+      const notes = feedbackNotes(x, attempt)
+      assert.equal(notes.length, 1, x.id)
+      assert.equal(notes[0].tag, tag)
+      assert.ok(notes[0].rule && notes[0].places.length)
+    }
+    if (x.multiple) assert.ok(!x.answers.some(i => x.multiple.includes(i)))
+  }
+})
+test('Две ошибки группируются по правилу и не подменяются первым тегом', () => {
+  assert.deepEqual(feedbackNotes(q, [1,4,7]).map(n => n.tag), ['participial'])
+  assert.deepEqual(feedbackNotes(q, []).map(n => n.tag), ['gerund','participial'])
+  assert.equal(feedbackNotes(byId('26-20'), [1,2,3,4,5].map(i => byId('26-20').positions[i-1]))[0].tag,'double')
+  assert.equal(feedbackNotes(byId('27-18'), byId('27-18').positions)[0].tag,'false')
+  assert.equal(feedbackNotes(byId('27-16'),[1,3,5])[0].tag,'repeat')
+  assert.match(feedbackNotes(byId('27-16'),[1,3,5])[0].places[0],/несколько/)
+  assert.deepEqual(feedbackNotes(byId('sh-29059'),[3]),[])
+  assert.equal(compare(q,[...q.answers,5]).mistakes[0].tag,'outside')
+  assert.match(feedbackNotes(q,[...q.answers,2])[0].rule, /Частицу/)
+})
+test('Похожее задание не дублируется и не меняет размер серии', () => {
+  const queue = [q, byId('nav-pronoun'), byId('26-17')]
+  assert.deepEqual(followUp(queue,0,'participial'), [q,queue[2],queue[1]])
+  assert.equal(followUp(queue,0,'gerund'), undefined)
+  assert.equal(queue[1].id,'nav-pronoun')
+})
+
+import { breakdown } from '../engine/explanations.ts'
+test('Разбор покрывает каждый вариант и каждую позицию и согласован с ключом', () => {
+  for (const x of base) {
+    const rows = breakdown(x)
+    assert.equal(rows.length, x.choices?.length ?? x.positions?.length ?? 1, x.id)
+    assert.ok(rows.every(r => r.reason && r.quote && !JSON.stringify(r).includes('undefined')), x.id)
+    if (x.positions) assert.equal(x.steps.length, x.answers.length, x.id)
+    if (!x.choices) continue
+    const selected = x.taskNumber === 16
+      ? x.commaSlots.map(slots => slots.length === 1)
+      : x.reasons.map(codes => codes.includes(x.group))
+    assert.deepEqual(selected.flatMap((v,i) => v ? [i+1] : []), [...x.answers].sort((a,b)=>a-b), x.id)
+    if (x.commaSlots) x.commaSlots.forEach((slots,i) => {
+      assert.equal(rows[i].quote.split(',').length - 1, slots.length, x.id)
+    })
+  }
+})
