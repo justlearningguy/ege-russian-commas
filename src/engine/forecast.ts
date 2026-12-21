@@ -7,25 +7,38 @@ const size = 10
 export const sampleSize = ALL_TASKS.length * size
 export type ScorePoint = { day:number; primary:number; secondary:number; filled:number }
 
+const maximum = (task:Task) => task===8 || task===22 ? 2 : 1
+function pointsFor(a:Attempt) {
+  if (maximum(a.task)===1) return Number(a.correct)
+  if (a.correct) return 2
+  // comparePaper records one mistake per mismatched position.
+  return a.mistakes.length===1 || a.mistakes.length===2 ? 1 : 0
+}
+function contribution(task:Task,scores:number[]) {
+  if (!scores.length) return 0
+  const max = maximum(task)
+  const earned = scores.reduce((sum,x)=>sum+x,0)
+  return earned * 100 >= 80 * max * scores.length ? max : 0
+}
+
 export function forecast(history:Attempt[]) {
-  const windows = new Map<Task,boolean[]>()
+  const windows = new Map<Task,number[]>()
   const seen = new Set<string>()
   const points:ScorePoint[] = []
-  // Integer tenths avoid rounding a half down after repeated window updates.
-  let units = 0, filled = 0
+  let primary = 0, filled = 0
   for (const a of [...history].sort((a,b)=>a.date-b.date)) {
     if (seen.has(a.id)) continue
     seen.add(a.id)
     const window = windows.get(a.task) ?? []
-    const weight = a.task===8 || a.task===22 ? 2 : 1
-    if (window.length===size) units -= Number(window.shift()) * weight
+    primary -= contribution(a.task,window)
+    if (window.length===size) window.shift()
     else filled++
-    window.push(a.correct)
+    window.push(pointsFor(a))
     windows.set(a.task,window)
-    units += Number(a.correct)*weight
+    primary += contribution(a.task,window)
     const day = dayNumber(new Date(a.date))
     if (points.at(-1)?.day===day) points.pop()
-    points.push({day,primary:units/size,secondary:scale[Math.round(units/size)],filled})
+    points.push({day,primary,secondary:scale[primary],filled})
   }
   return points
 }

@@ -27,15 +27,15 @@ test('№22 — пять ответов, одна карточка в день, 
 })
 
 test('Окна независимы, повтор ошибки не улучшает прогноз, сохраняются прошлые дни',()=>{
-  const history=Array.from({length:10},(_,i)=>row(8,i,i>0))
+  const history=Array.from({length:10},(_,i)=>row(8,i,i>2))
   history.push({...row(8,0),date:date+500},row(1,11))
   const before=forecast(history)
-  assert.equal(before[0].primary,1.9)
+  assert.equal(before[0].primary,1)
   const next=forecast([{...row(8,11),date:new Date(2026,2,30).getTime()},...history])
   assert.deepEqual(next[0],before[0])
-  assert.equal(next[1].primary,2.1)
+  assert.equal(next[1].primary,3)
   assert.equal(next[1].filled,11)
-  assert.equal(next[1].secondary,5)
+  assert.equal(next[1].secondary,8)
 })
 
 test('Шкала первой части, неполная выборка и максимум',()=>{
@@ -44,4 +44,30 @@ test('Шкала первой части, неполная выборка и м�
   assert.equal(forecast(all.slice(0,5))[0].secondary,3)
   assert.equal(forecast(all.filter(a=>a.task!==22))[0].secondary,52)
   assert.deepEqual(forecast(all)[0],{day:dayNumber(new Date(date)),primary:28,secondary:55,filled:260})
+})
+
+test('Порог 80% для каждого номера с учётом фактического числа карточек',()=>{
+  const answers=Array.from({length:10},(_,i)=>row(16,i,i!==0&&i<8))
+  assert.equal(forecast(answers.slice(0,5))[0].primary,1)
+  assert.equal(forecast(answers)[0].primary,0)
+  assert.equal(forecast([...answers,row(16,10)])[0].primary,1)
+  assert.equal(forecast([...answers,...answers.map(a=>({...a,task:17,id:'17'+a.id}))])[0].secondary,0)
+})
+
+for(const task of [8,22]) test('№'+task+' — частичный балл за одну или две ошибки в первом ответе',async()=>{
+  const q=paperPool.find(q=>q.taskNumber===task)
+  const key=q.paper.keys[0]
+  const history=[2,1,1,0,0,0].map((points,i)=>{
+    const draft=key.split('').map((d,j)=>j<i?String(Number(d)%9+1):d).join('')
+    const a={...row(task,i),tags:q.ruleTags,...comparePaper(q,draft)}
+    const others=[row(task,10),row(task,11),row(task,12),row(task,13,false)]
+    assert.equal(forecast([...others,a])[0].primary,points===2?2:0)
+    return a
+  })
+  history.push({...row(task,1),date:date+100})
+  assert.equal(forecast(history)[0].primary,0)
+  const full=[row(task,10),row(task,11),row(task,12)]
+  assert.equal(forecast([...full,history[1],history[2]])[0].primary,2)
+  assert.equal(forecast([...full,history[1],history[3]])[0].primary,0)
+  assert.deepEqual(forecast(await unpack(await pack(history))),forecast(history))
 })
