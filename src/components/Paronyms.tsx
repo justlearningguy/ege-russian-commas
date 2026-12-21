@@ -1,3 +1,4 @@
+import { pairMeaning } from '../engine/wordNotes'
 import { grammarHighlight } from '../engine/grammar'
 import { useState } from 'react'
 import { PencilLine } from 'lucide-react'
@@ -36,7 +37,7 @@ export function PairGuide({tag,start}:{tag:string;start:(n:5,tag:string)=>void})
       onChange={e=>setQuery(e.target.value)} />
     {paronymGroups.filter(g=>!tag || tag===g.id).map(g=>{
       const list=paronymPool.filter(q=>q.ruleTags.includes(g.id) &&
-        normalize(q.paronym!.word+' '+q.explanation).includes(normalize(query)))
+        normalize(q.paronym!.word+' '+q.explanation+' '+pairMeaning(q)).includes(normalize(query)))
       return <details className="nuance" key={g.id} open={!!query || !!tag}>
         <summary>{g.title} · {list.length}</summary>
         <p>{g.summary}</p>
@@ -44,7 +45,7 @@ export function PairGuide({tag,start}:{tag:string;start:(n:5,tag:string)=>void})
         {!list.length && <p>Совпадений нет</p>}
         {list.map(q=><div className="pair-sample" key={q.id}>
           <b>{q.paronym!.word.toLowerCase()} → {q.paronym!.keys[0]}</b>
-          <p>{q.explanation}</p>
+          <p>{pairMeaning(q)}</p><div className="illustration">{q.explanation}</div>
         </div>)}
       </details>
     })}

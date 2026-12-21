@@ -1,3 +1,5 @@
+import { pairMeaning, editExample, stressNote } from '../engine/wordNotes'
+import { Workshop } from './Workshop'
 import { paperGuide } from '../rules/reshu'
 import { PaperEditor, PaperReview } from './PaperEditor'
 import { incomplete } from '../engine/paper'
@@ -24,7 +26,7 @@ import { SentenceEditor, KeyboardHelp } from './SentenceEditor'
 import { type Exercise, type Progress, type Attempt, type Mode, titles } from '../engine/model'
 import { coverage, makeDeck, compare, solution, matchingVariant } from '../engine/training'
 import { byTag, topic } from '../rules'
-import { breakdown } from '../engine/explanations'
+import { breakdown, readingNotes } from '../engine/explanations'
 import { Correction } from './Correction'
 
 export interface Session extends FeedState {
@@ -277,10 +279,19 @@ export function Trainer({
                   </p>
                 )}
                 {q.paper && <PaperReview item={q} draft={draft} />}
-                {!q.paper && !q.explanation.startsWith('Границы в тексте') &&
-                  (result.correct || (q.taskNumber !== 21 && !q.alternative)) && <p>{q.explanation}</p>}
+                {q.stress && <p>{stressNote(q,selected)}</p>}
+                {q.paronym && <>
+                  <p><b>{q.paronym.word.toLowerCase()} → {q.paronym.keys[0]}</b>. {pairMeaning(q)}</p>
+                  <div className="illustration">{q.explanation}</div>
+                </>}
+                {(q.lexical || q.grammar) && <>
+                  <p>{q.explanation}</p>
+                  <div className="illustration"><b>После правки</b> · {editExample(q)}</div>
+                </>}
+                {!written && !q.stress && !q.explanation.startsWith('Границы в тексте') &&
+                  (result.correct || (q.taskNumber !== 21 && !q.alternative)) && <p>{readingNotes[q.id] ?? q.explanation}</p>}
                 {(q.commaSlots || q.steps || q.reasons) && (
-                  <details className="breakdown" key={q.id} open={restored}>
+                  <details className="breakdown" key={q.id} open={restored || !result.correct}>
                     <summary>{q.choices ? 'Разбор каждого предложения' : 'Разбор по позициям'}</summary>
                     {breakdown(q).map(row => (
                       <section key={row.number}>
@@ -291,6 +302,7 @@ export function Trainer({
                     ))}
                   </details>
                 )}
+                <Workshop task={q.taskNumber} compact />
                 {(result.correct || q.stress || written) && <>
                 {!q.stress && !written && q.ruleTags.length === 1 && q.taskNumber !== 21 && <p>{primary?.summary}</p>}
                 <div className="links">

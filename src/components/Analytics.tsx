@@ -1,3 +1,4 @@
+import { Forecast } from './Forecast'
 import { keys, read, write } from '../engine/storage'
 import { useState } from 'react'
 import { firstAttempts } from '../engine/activity'
@@ -18,6 +19,7 @@ interface Actions {
 const pct = (r: number) => Math.round(r * 100) + '%'
 export function Stats({ progress, start, daily }: Actions & { daily: Activity }) {
   const [expanded, setExpanded] = useState(() => read<boolean>(keys.statsExpanded, true))
+  const [errorsOpen,setErrorsOpen] = useState(()=>read<boolean>(keys.errorsExpanded,true))
   const [period, setPeriod] = useState(20)
   const { history } = progress
   const recent = history.slice(-period)
@@ -32,6 +34,7 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
   return (
     <div className="stack profile-body">
       <ActivityPanel daily={daily} />
+      <Forecast history={history} />
       <div className="range">
         <span>Последние попытки</span>
         {[20, 50, 100].map((n) => (
@@ -77,8 +80,11 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
         })}
         </details>
       </section>
-      <section className="sheet block">
-        <h2>Частые ошибки</h2>
+      <details className="sheet block frequent-errors" open={errorsOpen} onToggle={e=>{
+          setErrorsOpen(e.currentTarget.open)
+          write(keys.errorsExpanded,e.currentTarget.open)
+        }}>
+        <summary>Частые ошибки</summary>
         {!!top.length && <p>До пяти самых частых сочетаний правила и типа ошибки за последние {period} попыток. Исправленные ошибки тоже учитываются.</p>}
         {top.length ? (
           top.map(([key, n]) => {
@@ -108,7 +114,7 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
             Работа над ошибками
           </button>
         )}
-      </section>
+      </details>
     </div>
   )
 }

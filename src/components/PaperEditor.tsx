@@ -88,7 +88,11 @@ export function PaperReview({item,draft}:{item:Exercise;draft:string}){
         <section key={row.title}>
           <strong className={row.wrong?'paper-error':''}>{row.title}{row.wrong ? ' · '+(row.problem??'ошибка') : ''}</strong>
           <div className="illustration">{marked(row.quote)}</div>
-          {row.note&&<p>{row.note}</p>}
+          {row.note&&<p className="review-note">{row.note}</p>}
+          {row.notes && <details className="word-analysis" open={row.wrong}>
+            <summary>Почему такие буквы</summary>
+            {row.notes.map((note,i)=><p key={i}>{note}</p>)}
+          </details>}
         </section>)}
     </details>
   </>

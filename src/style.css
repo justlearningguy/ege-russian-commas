@@ -1535,3 +1535,29 @@ dialog.pair-dialog:not([open]) { display:none }
 .pair-dialog label { width:100%; text-align:left }
 .pair-dialog input { display:block; width:100%; padding:12px; font:inherit; background:var(--bg); color:var(--ink);
   border:1px solid var(--stroke); border-radius:10px; margin-top:6px; user-select:text; -webkit-user-select:text }
+
+.workshop .nuance summary { cursor:pointer; line-height:1.42; font-weight:550 }
+.workshop .nuance p, .workshop .illustration { font-size:1rem; line-height:1.54; overflow-wrap:anywhere }
+.workshop .illustration { border-color:var(--purple); padding-left:12px }
+.workshop small { display:block; margin-top:10px; line-height:1.5; color:var(--muted) }
+.workshop.in-review { margin:12px 0; border-top:1px solid var(--line) }
+.workshop.in-review > summary { padding-block:12px; font-weight:550 }
+.workshop.in-review > .nuance { margin-left:8px }
+.breakdown .review-note { white-space:pre-line }
+.breakdown .word-analysis summary { padding-block:10px 4px; font-size:.92rem; color:var(--purple-strong) }
+.breakdown .word-analysis p { margin:10px 0; line-height:1.5 }
+
+.frequent-errors > summary { font-size:1.13rem; font-weight:650; cursor:pointer }
+.forecast { min-width:0; font-variant-numeric:tabular-nums }
+.forecast details summary { cursor:pointer; font-weight:550 }
+.score-pair,.score-dates,.score-caption { display:flex; align-items:baseline; justify-content:space-between; gap:8px }
+.score-pair { margin:18px 0; justify-content:start; gap:12%; color:var(--muted); font-size:.88rem }
+.score-pair strong { display:block; color:var(--ink); font-size:1.9rem }
+.score-pair small { font-weight:450; font-size:.85rem; color:var(--muted) }
+.score-pair div:last-child strong,.score-caption b { color:var(--purple-strong) }
+.score-caption,.score-dates { color:var(--muted); font-size:.8rem }
+.score-plot { height:142px; position:relative; margin:16px 7px 16px 26px; touch-action:pan-y; cursor:crosshair }
+.score-plot svg { width:100%; height:100%; color:var(--purple); position:absolute; overflow:visible }
+.score-plot span { position:absolute; left:-26px; right:0; transform:translateY(-50%); display:flex; align-items:center; font-size:.75rem; color:var(--muted); gap:6px }
+.score-plot span::after { content:""; flex:1; border-top:1px dashed var(--line) }
+.score-plot i { position:absolute; width:12px; height:12px; border-radius:50%; background:var(--purple); border:2px solid var(--bg); transform:translate(-50%,-50%) }

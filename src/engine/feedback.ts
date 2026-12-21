@@ -37,6 +37,11 @@ export function feedbackNotes(item: Exercise, selected: number[]) {
       example: rule?.good,
     }
     const detail = rows[q.choices ? n - 1 : pos]
+    if (detail && note.places.length && (q.steps || q.commaSlots) && detail.reason !== note.rule) {
+      note.places.push(place + ' · ' + detail.reason)
+      notes.set(tag, note)
+      continue
+    }
     if (detail && !note.places.length && (q.steps || q.commaSlots)) {
       note.rule = detail.reason
       if (q.choices) note.example = detail.quote

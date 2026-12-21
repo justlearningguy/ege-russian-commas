@@ -1,4 +1,6 @@
-import { links, statementNote } from './paperNotes.ts'
+import { joinedReview } from './spelling.ts'
+import { fillReview } from './letters.ts'
+import { links, statementNote, textEvidence, lexicalNotes, connection } from './paperNotes.ts'
 import bank from '../data/reshu.json' with {type:'json'}
 import { paperRules } from '../rules/reshu.ts'
 import type { Attempt, Exercise, Task } from './model.ts'
@@ -27,7 +29,10 @@ function tags(task:Task,p:Paper){
 
 export const paperPool:Exercise[]=bank.rows.map(({task,text,id,...row})=>{
   const taskNumber=task as Task
-  const paper={...row,body:text===undefined?undefined:bank.texts[text]}
+  const source=text===undefined?undefined:bank.texts[text]
+  const paper={...row,body:task===15?source?.replace(/([а-яё]) +(\(\d\)[а-яё])/gi,'$1$2'):source}
+  // №59245: the diminutive of росток keeps о. This does not change the row key.
+  if(task===9 && String(id)==='59245')paper.fill=['ооа',...row.fill!.slice(1)]
   const ruleTags=tags(taskNumber,paper)
   return {id:'reshu-'+task+'-'+id,taskNumber,paper,ruleTags,source:'reshu',origin:'reshu',
     catalog:Number(id),key:'reshu',reference:'РЕШУ ЕГЭ · №'+id,fipiId:null,examYear:'2026-2027',
@@ -63,7 +68,7 @@ export function comparePaper(q:Exercise,draft:string){
   return {correct:!mistakes.length,mistakes,missing,extra}
 }
 
-const phrases = 'по причине|всё же|невзирая на|к примеру|в частности|потому что|потому как|в соответствии с|как раз|в течение|на протяжении|лишь только|всего лишь|с помощью|при помощи|только лишь|а следовательно|иначе говоря|таким образом|иными словами|другими словами|так как|в связи с|наряду с|в отличие от|несмотря на то что|невзирая на то что|для того чтобы|несмотря на|за счёт|в силу|спрашиваю отвечают|спрашиваю отвечает|сплошь и рядом|не в состоянии|мастер ученик|ученик мастер|раньше теперь|теперь раньше|справа слева|слева справа|на поле брани|поле брани|не в себе|правая рука|ещё раз|в конце концов|сделала усилие|подняла глаза|радость скорбь|скорбь радость|живую мёртвому|живой мёртвому|богатство нищете|нищете богатство|первых последних|старому новое|новое старому|красивы уродлив|красивых уродлив|может быть|оставили в покое|на своём месте|доля судьбу|доля судьба|время от времени|в самом деле|ведут себя|ведёшь себя|в сущности|повис на хвосте|без конца|умирает от голода|ненавидеть любим|любим ненавидеть|всегда редко|редко всегда|впереди сзади|широкой узкая|всё равно|во весь дух|ночью днём|днём ночью'.split('|')
+const phrases = 'в котором|тем не менее|новое старому|по причине|всё же|невзирая на|к примеру|в частности|потому что|потому как|в соответствии с|как раз|в течение|на протяжении|лишь только|всего лишь|с помощью|при помощи|только лишь|а следовательно|иначе говоря|таким образом|иными словами|другими словами|так как|в связи с|наряду с|в отличие от|несмотря на то что|невзирая на то что|для того чтобы|несмотря на|за счёт|в силу|спрашиваю отвечают|спрашиваю отвечает|сплошь и рядом|не в состоянии|мастер ученик|ученик мастер|раньше теперь|теперь раньше|справа слева|слева справа|на поле брани|поле брани|не в себе|правая рука|ещё раз|в конце концов|сделала усилие|подняла глаза|радость скорбь|скорбь радость|живую мёртвому|живой мёртвому|богатство нищете|нищете богатство|первых последних|старому новое|новое старому|красивы уродлив|красивых уродлив|может быть|оставили в покое|на своём месте|доля судьбу|доля судьба|время от времени|в самом деле|ведут себя|ведёшь себя|в сущности|повис на хвосте|без конца|умирает от голода|ненавидеть любим|любим ненавидеть|всегда редко|редко всегда|впереди сзади|широкой узкая|всё равно|во весь дух|ночью днём|днём ночью'.split('|')
 const pretty=(s:string)=>phrases.find(x=>normalize(x)===normalize(s))??s
 export function displayKey(q:Exercise){
   return [...new Set(q.paper!.keys.map(pretty))].join(' или ')
@@ -75,29 +80,45 @@ function sentences(body:string){
   return result
 }
 const letters='АБВГД'
-export function paperReview(q:Exercise,draft:string):{title:string;quote:string;note:string;wrong?:boolean;problem?:string}[]{
+export function paperReview(q:Exercise,draft:string):{title:string;quote:string;note:string;notes?:string[];wrong?:boolean;problem?:string}[]{
   const p=q.paper!, n=q.taskNumber, key=p.keys[0], body=p.body??''
   const {missing,extra}=comparePaper(q,draft)
   const rule=(i=0)=>rules.get(q.ruleTags[i])!
-  if(p.left) return p.left.map((s,i)=>({
+  if(p.left) return p.left.map((s,i)=>{
+    const wrong=missing.includes(i+1)
+    const chosen=p.opts![+draft[i]-1]
+    const other=n===22&&wrong&&chosen ? rules.get('p22-'+chosen.replaceAll(' ','-')) : undefined
+    const contrast=other ? ' Вы выбрали «'+chosen+'». '+other.summary : ''
+    return {
     title:letters[i]+' → '+key[i]+' · '+rule(i).title,
     quote:n===8?p.opts![+key[i]-1]:s,
-    note:rule(i).summary,wrong:missing.includes(i+1),problem:'выбрано '+draft[i]
-  }))
+    note:rule(i).summary+' Другой пример для сравнения — «'+rule(i).good+'».'+contrast,
+    wrong,problem:'выбрано '+draft[i]
+  }})
   const lines=sentences(body)
   const range=(a:number,b:number)=>Array.from(lines).filter(([k])=>k>=a && k<=b).map(([k,s])=>'('+k+') '+s).join(' ')
   if(n===1){
     const source=q.catalog===38805?p.ask:body
     const marker=source.match(/<[^>]{0,8}>|\[(?:…|\.{3})\]|_{2,}/)??source.match(/\.\.\.|…/)
+    const answer=pretty(p.keys.find(k=>normalize(k)===normalize(draft))??key)
     const pos=marker?.index??0
-    return [{title:'Проверка подстановкой',quote:source.slice(Math.max(0,pos-115),pos)+'§'+pretty(key)+'§'+source.slice(pos+(marker?.[0].length??0),pos+135),note:rule().summary}]
+    const before=source.slice(0,pos)
+    const initial=/(?:^|[.!?])\s*(?:\(\d+\))?\s*$/.test(before)
+    const inserted=initial?answer[0].toUpperCase()+answer.slice(1):answer
+    const insertedText=before+'§'+inserted+'§'+source.slice(pos+(marker?.[0].length??0))
+    const hint=connection(normalize(answer))
+    return [{title:'Проверка подстановкой',quote:context(insertedText,pos,inserted.length+2,true),note:[hint,rule().summary].filter(Boolean).join(' ')}]
   }
-  if(n===26) return [{title:'Сравните соседние предложения',quote:range(+key-1,+key),note:links[q.catalog!]??rule().summary}]
+  if(n===26) return [{title:'Связь предложений '+(+key-1)+' и '+key,quote:range(+key-1,+key),note:links[q.catalog!]??rule().summary}]
   if(n===25){
     const [a,b]=p.ask.match(/\d+/g)!.map(Number)
-    const terms=p.keys.flatMap(k=>pretty(k).split(' ')).filter(w=>w.length>=3)
-    const quote=Array.from(lines).filter(([k,s])=>k>=a&&k<=(b??a)&&terms.some(w=>normalize(s).includes(normalize(w)))).map(([k,s])=>'('+k+') '+s).join(' ')
-    return [{title:'В тексте',quote:quote||range(a,b??a),note:rule().summary}]
+    const term=pretty(p.keys.find(k=>normalize(k)===normalize(draft))??key)
+    const tokens=term.split(' ')
+    const pattern=(/антоним|синоним/.test(p.ask)?tokens.join('|'):tokens.join('\\s+')).replace(/[её]/gi,'[её]')
+    const re=new RegExp('(?<![а-яё])(?:'+pattern+')(?![а-яё])','giu')
+    const quote=Array.from(lines).filter(([k])=>k>=a&&k<=(b??a))
+      .map(([k,s])=>'('+k+') '+s.replace(re,'§$&§')).filter(s=>s.includes('§')).join(' ')
+    return [{title:'В тексте · '+term,quote:quote||range(a,b??a),note:lexicalNotes[q.catalog!]??rule().summary}]
   }
   const selected=(i:number)=>missing.includes(i)||(!extra.includes(i)&&draft.includes(String(i)))
   if(n===15) return Array.from(body.toLowerCase().matchAll(/[а-яё]*\((\d)\)[а-яё]*/gi),m=>{
@@ -108,26 +129,16 @@ export function paperReview(q:Exercise,draft:string):{title:string;quote:string;
   return p.opts!.map((s,j)=>{
     const i=j+1, yes=selected(i), wrong=missing.includes(i)||extra.includes(i)
     let quote=s,note=''
+    let notes:string[] | undefined
     if(p.fill){
-      const fill=p.fill[j]
-      let k=0
-      if(fill)quote=s.replace(/\.{2,}/g,()=>{const c=fill[k++];return c==='·'?'':'§'+c+'§'})
-      note=(fill?[...fill].map(c=>c==='·'?'без вставки':c).join(' · ').toUpperCase()+'. ':'')+(yes?'Во всех словах одна и та же буква.':'Буквы в ряду различаются.')
+      const review=fillReview(n,s,p.fill[j])
+      quote=review.quote
+      note=review.note
+      notes=review.notes
     }else if(n===13||n===14){
-      const join=p.ask.includes('ДЕФИС')?'-':p.ask.includes('СЛИТНО')?'':' '
-      if(yes||n===13){
-        const sep=yes?join:join?'':' '
-        quote=s.replace(/[А-ЯЁ]*(?:\([А-ЯЁ]+\))+[А-ЯЁ]*/g,w=>'§'+w.replaceAll(')(',')').replace(/^\(|\)$/g,'').replace(/[()]/g,sep).toLowerCase()+'§')
-        note=sep===' '?'Раздельное написание.':sep?'Через дефис.':'Слитное написание.'
-        if(n===13) {
-          if(/\(НИ\)\([А-ЯЁ]+\)/.test(s))note+=' Предлог разделяет ни и местоимение.'
-          else if(/\(НЕ\)СМОТРЯ на/i.test(s))note+=sep?' Сохраняется значение действия «не глядя».':' Предлог выражает уступку. Можно заменить на «вопреки».'
-          else if(sep && /(?:далеко|вовсе|отнюдь) \(НЕ\)/i.test(s))note+=' В этом контексте отрицание усилено.'
-          else if(sep && /\(НЕ\)[А-ЯЁ]+, а /.test(s))note+=' Есть прямое противопоставление с союзом «а».'
-          else if(!yes && wrong)note+=' '+rules.get('p13-'+(sep?'apart':'joined'))!.summary
-        }
-
-      }else note='Как минимум одно из написаний не соответствует условию.'
+      const review=joinedReview(q,j,yes)
+      quote=review.quote
+      note=review.note
     }else if(n===2){
       const word=s.replaceAll('́','').split(/[ .]/)[0]
       const irregular:Record<string,string>={ИДТИ:'идёт',ВЫЙТИ:'вышел',ВОЙТИ:'вошли',ПРОЙТИ:'прошёл'}
@@ -135,23 +146,36 @@ export function paperReview(q:Exercise,draft:string):{title:string;quote:string;
       const hit=forms.find(m=>normalize(m[1])===normalize(irregular[word]??'')) ??
         forms.filter(m=>normalize(m[1]).startsWith(normalize(word.slice(0,3))))
           .sort((a,b)=>prefixLength(b[1],word)-prefixLength(a[1],word))[0]
-      if(hit)quote='…'+body.slice(Math.max(0,hit.index-60),hit.index).replaceAll('§','')+
-        hit[0]+body.slice(hit.index+hit[0].length,hit.index+hit[0].length+65).replaceAll('§','')+'…'
-      note=(yes?'Толкование подходит. ':'Здесь слово употреблено в другом значении. ')+s
-    }else if(n===24){
-      const nums=s.match(/\d+/g)?.map(Number)??[]
-      if(nums.length)quote=range(Math.min(...nums),Math.max(...nums))||s
-      note=s+' '+statementNote(s)
-    }else if(n===23 || n===3){
-      const terms=new Set(normalizeTerms(s))
-      const parts=n===23?[...lines.values()]:body.split(/[.!?]\s+/)
-      const scored=parts.map(text=>({text,count:normalizeTerms(text).filter(w=>terms.has(w)).length})).sort((a,b)=>b.count-a.count)
-      if(n===3)note=statementNote(s)
-      if(scored[0]?.count>=2)note+=' ' + 'Для сопоставления — «'+scored[0].text+'»'
+      if(hit)quote=context(body,hit.index,hit[0].length)
+      note=(yes?'При подстановке смысл сохраняется. ':'При подстановке смысл меняется. ')+s
+    }else if(n===24 || n===23 || n===3){
+      const inverted=(n===23&&/не соответствуют/i.test(p.ask))||(n===24&&/ошибочн/i.test(p.ask))
+      const valid=yes!==inverted
+      const verdict=valid?'Утверждение верно. ':'Утверждение неверно. '
+      const evidence=textEvidence[q.catalog!]?.[i]
+      if(n===24){
+        const nums=s.match(/\d+/g)?.map(Number)??[]
+        if(nums.length)quote=range(Math.min(...nums),Math.max(...nums))||s
+        note=verdict+(quote===s?'':s+' ')+(evidence??statementNote(s))
+      }else{
+        const terms=new Set(normalizeTerms(s))
+        const parts=n===23?Array.from(lines,([k,t])=>'('+k+') '+t):body.split(/(?<=[.!?])\s+/)
+        const scored=parts.map(text=>({text,count:[...new Set(normalizeTerms(text))].filter(w=>terms.has(w)).length})).sort((a,b)=>b.count-a.count)
+        note=verdict+(evidence??(n===3?statementNote(s):'Проверьте по отдельности, кто действовал, что произошло и какую причину называет автор.'))
+        if(!evidence&&scored[0]?.count>=2)note+=' Для сопоставления — «'+scored[0].text+'»'
+      }
+      if(inverted)note+=' По условию выбираем только неверные утверждения.'
     }
-    if(n===23 && !note)note='Сопоставьте действующее лицо, его поступок и мотив с рассказом. '+(yes?'Содержание подтверждает утверждение.':'Утверждение не подтверждается текстом.')
-    return {title:i+' · '+(yes?'Выбираем':'Не выбираем'),quote,note,wrong,problem:yes?'пропущено':'лишняя отметка'}
+    return {title:i+' · '+(yes?'Выбираем':'Не выбираем'),quote,note,notes,wrong,problem:yes?'пропущено':'лишняя отметка'}
   })
+}
+// Keep the complete sentence and only the markup of the target word.
+function context(text:string,offset:number,size:number,previous=false){
+  const before=text.slice(0,offset).replaceAll('§','')
+  const after=text.slice(offset+size).replaceAll('§','')
+  const start=[...before.matchAll(/[.!?…]\s+(?=[А-ЯЁ«(])/g)].at(previous?-2:-1)
+  const end=after.search(/[.!?…](?=\s+[А-ЯЁ«(])/)
+  return before.slice(start?start.index+start[0].length:0)+text.slice(offset,offset+size)+after.slice(0,end<0?undefined:end+1)
 }
 function prefixLength(form:string,word:string){
   const a=normalize(form),b=normalize(word)
@@ -163,18 +187,41 @@ function normalizeTerms(s:string){
   return (s.toLowerCase().match(/[а-яё]{5,}/g)??[]).map(w=>w.slice(0,5))
 }
 
+const participleClues:Record<string,string>={
+  глаженные:'давно', читанной:'им', мощённое:'плиткой', писанные:'по-латыни',
+  тушенные:'с пряностями', кованный:'железом', крашенные:'недавно', золочёнными:'нежным солнечным светом'
+}
 function spellingN(word:string,double:boolean){
-  if(/^(стеклянн|оловянн|деревянн)/.test(word))return 'Исключение из правила о суффиксе -ян-.'
+  if(!double){
+    if(/^(ломано|бешено)$/.test(word))return 'Наречие сохраняет одну н исходного прилагательного «'+(word==='ломано'?'ломаный':'бешеный')+'».'
+    if(/^(истины|поистине)$/.test(word))return 'Сверьте со словом «истина». В основе одна н, ещё один суффикс -н- не добавляется.'
+    if(/^(гостиная|гостиной|гостиниц)/.test(word))return 'Сравните «гость — гостиный — гостиная, гостиница». В суффиксе -ин- одна н.'
+    if(/^(ранее|заранее)$/.test(word))return 'Запомните написание «ранее» и «заранее» с одной н. Сравните с прилагательным «ранний».'
+    if(/^тружен/.test(word))return 'Запомните ряд «труд — труженик — труженица». В существительном пишется одна н.'
+    if(/^(приданого|посажёному)/.test(word))return 'Устойчивое написание с одной н. Сравните «приданое невесты», «посажёный отец» и «посаженное дерево».'
+    if(/^(кожан|ржан|песчан)/.test(word))return 'Прилагательное образовано от существительного с помощью суффикса -ан-. В этом суффиксе одна н.'
+    if(/^(глинян|маслян|серебрян|ветрян|ледян|шерстян|водян|полотнян|берестян|костян|жестян)/.test(word))
+      return 'В суффиксе прилагательного -ян- одна н. Исключения с двумя н — «стеклянный», «оловянный», «деревянный».'
+    if(/^(комарин|лошадин|павлин)/.test(word))return 'Признак связан с названием животного. В суффиксе -ин- одна н.'
+    if(/^(воронь|свин|прян|бешен|смышлён)/.test(word))return 'Запомните исходную форму «'+(word.startsWith('ворон')?'вороний':word.startsWith('свин')?'свиной':word.startsWith('прян')?'пряный':word.startsWith('беш')?'бешеный':'смышлёный')+'» с одной н. При изменении окончания написание сохраняется.'
+    if(/^кован/.test(word))return 'В «кованый» сочетание -ов- входит в корень. Здесь назван признак предмета. Сравните с причастием «кованный мастером».'
+    if(/н[аоы]$/.test(word))return 'Краткое страдательное причастие обозначает результат действия. Восстановите действие вопросом «что сделали?». В краткой форме пишем одну н.'
+    return 'Здесь назван признак предмета. Отглагольное прилагательное образовано от глагола несовершенного вида без приставки, кроме возможного не-. Зависимых слов со значением действия нет.'
+  }
+  if(participleClues[word])return 'Зависимое слово или сочетание «'+participleClues[word]+'» уточняет действие. Это полное причастие, поэтому пишем нн.'
+  if(/^(стеклянн|оловянн|деревянн)/.test(word))return 'Исключение из правила о суффиксе -ян-. Запомните три материала — стекло, олово и дерево.'
   if(word==='именно')return 'Словарное написание частицы «именно» — с двумя н.'
   if(word==='генно')return 'Первая часть сложного слова образована от «генный». Две н сохраняются.'
-  if(/^ветрен/.test(word)&&!double)return 'В слове «ветреный» без приставки пишется одна н. Сравните с «безветренный».'
-  if(/^странн/.test(word))return 'В слове «странный» и производных от него сохраняются две н.'
-  if(/^(длинн|сонн|истинн|старинн|туманн|каменн|осенн|весенн|пустынн|лунн)/.test(word)&&double)
-    return 'Основа оканчивается на н. При добавлении суффикса -н- получается нн.'
-  if(/(?:ованн|ёванн|еванн|ированн)/.test(word)&&double)
-    return 'В полной форме на -ованный, -ёванный или -еванный пишется нн.'
-  if(/нно$/.test(word)&&double)return 'Для наречия на -о и краткого прилагательного проверьте полную форму. Две н сохраняются.'
-  if(/нн/.test(word)&&double)return 'Проверьте суффиксы -енн-, -онн- и признаки полного причастия. В этой форме сохраняются две н.'
-  if(/н[аоы]?$/.test(word))return 'Проверьте, можно ли заменить форму глаголом действия. В кратком причастии одна н, а в наречии — столько же, сколько в исходном слове.'
-  return 'Проверьте суффиксы -ин-, -ан-, -ян-. Если слово образовано от глагола, проверьте его вид, приставку и зависимые слова.'
+  if(/^колонн/.test(word))return 'В корне существительного «колонна» две н. При изменении падежа меняется только окончание.'
+  if(/^(бесприданниц|подоконник|племянник|родственник)/.test(word))return 'На стыке основы на н и суффикса -ник- или -ниц- пишутся две н. Сравните «окно — подоконник».'
+  if(/нност/.test(word))return 'Отделите суффикс -ость и восстановите исходную полную форму на -нный. Обе н переходят в существительное.'
+  if(/^(длинн|сонн|истинн|старинн|туманн|каменн|осенн|весенн|пустынн|лунн|барабанн|чугунн|ценн|глубинн|белокочанн|суконн|современн|диковинн|оконн|конн|коренн|иностранн|ранн)/.test(word))
+    return 'Основа оканчивается на н. При добавлении суффикса -н- получается нн. Сравните «длина — длинный».'
+  if(/^(невиданн|нежданн|отчаянн|смиренн|медленн|немедленн|подлинн)/.test(word))return 'Запомните эту форму с двумя н. В производных наречиях число н сохраняется.'
+  if(/нно$/.test(word))return 'Восстановите полную форму на -нный. В наречии на -о или кратком прилагательном среднего рода обе н сохраняются.'
+  if(/(?:ованн|ёванн|еванн|ированн)/.test(word))return 'В полной форме на -ованный, -ёванный или -еванный пишется нн. Сравните «организованный — организован».'
+  if(/онн/.test(word))return 'Найдите суффикс -онн- в полной форме прилагательного. Обе н сохраняются и в краткой форме женского рода.'
+  if(/ственн|^(письменн|утренн|обыкновенн|необыкновенн|внутренн|промышленн|вдохновенн|бесчисленн|пламенн|клюквенн|особенн|блаженн|почтенн|отменн|довоенн|посторонн)/.test(word))
+    return 'Это прилагательное с двумя н. Сравните полные формы «утренний», «письменный», «общественный». При склонении нн сохраняется.'
+  return 'Восстановите действие и найдите приставку глагола, от которого образовано слово. В полной форме пишутся две н. Сравните «написанный текст — текст написан».'
 }

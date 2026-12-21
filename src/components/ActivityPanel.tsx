@@ -61,6 +61,6 @@ export function ActivityPanel({daily}: {daily: Activity}) {
       </div>
       {end<today && <button className="link" onClick={()=>setCursor(undefined)}>К сегодняшнему дню</button>}
     </div>
-    <small id={infoId} hidden={!showInfo}>Учитываются задания с проверенным ответом, в том числе с ошибками. Повтор одного задания в тот же день считается один раз. Даты указаны по местному времени.</small>
+    <small id={infoId} hidden={!showInfo}>Учитываются задания с проверенным ответом, в том числе с ошибками. Повтор одного задания в тот же день считается один раз. В №8 и №22 пять соответствий вместе считаются одним заданием. Даты указаны по местному времени.</small>
   </section>
 }

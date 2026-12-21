@@ -66,10 +66,22 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   const [night, setNight] = useState(() => read(keys.theme, false))
   const [today, setToday] = useState(() => dayNumber(new Date()))
   useEffect(() => {
-    const refresh = () => setToday(dayNumber(new Date()))
-    const timer = window.setInterval(refresh, 30000)
+    let timer: number
+    const refresh = () => {
+      window.clearTimeout(timer)
+      const now = new Date()
+      setToday(dayNumber(now))
+      const midnight = new Date(now.getFullYear(),now.getMonth(),now.getDate()+1)
+      timer = window.setTimeout(refresh, midnight.getTime()-now.getTime())
+    }
+    refresh()
     window.addEventListener('focus', refresh)
-    return () => { clearInterval(timer); window.removeEventListener('focus', refresh) }
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
   }, [])
   const daily = useMemo(() => activity(progress.history,today), [progress.history,today])
   const [extra, setExtra] = useState<Exercise[]>(() => uniqueImports(read(keys.pool, [])))
