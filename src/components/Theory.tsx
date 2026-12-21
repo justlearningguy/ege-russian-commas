@@ -55,7 +55,7 @@ export function Theory({
         setTag(rule)
         pick(next)
       }} />
-      <div className="stack">
+      <div className="stack theory-body">
         <section className="guide">
           <h2>{titles[task]}</h2>
           <p>{guide[task]}</p>

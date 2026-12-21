@@ -1,3 +1,5 @@
+import './desktop.css'
+import { TaskRail } from './components/TaskRail'
 import { useProgress } from './sync/useProgress'
 import { useEffect, useState, useMemo, useRef } from 'react'
 import { Account } from './auth/AuthGate'
@@ -56,9 +58,9 @@ function session(pool: Exercise[], p: Progress & {skips?:string[]}, mode: Mode, 
 export default function App({ email,userId }: { email:string; userId?:string }) {
   const cloud = useProgress(userId)
   if (!cloud.ready) return <p className="auth-loading" role="status">Восстанавливаем прогресс…</p>
-  return <Workspace email={email} cloud={cloud} onlineAccount={!!userId} />
+  return <Workspace email={email} cloud={cloud} userId={userId} />
 }
-function Workspace({ email,cloud,onlineAccount }: { email:string; cloud:ReturnType<typeof useProgress>; onlineAccount:boolean }) {
+function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<typeof useProgress>; userId?:string }) {
   const {data:progress,warning} = cloud
   const [page, setPage] = useState(currentPage)
   const [night, setNight] = useState(() => read(keys.theme, false))
@@ -72,7 +74,14 @@ function Workspace({ email,cloud,onlineAccount }: { email:string; cloud:ReturnTy
   const daily = useMemo(() => activity(progress.history,today), [progress.history,today])
   const [extra, setExtra] = useState<Exercise[]>(() => uniqueImports(read(keys.pool, [])))
   const pool = useMemo(() => [...builtIn, ...extra], [extra])
-  const [s, setSession] = useState(() => session(pool, progress, 17))
+  const modeKey = 'zap.trainer.mode.' + (userId ?? 'local')
+  const [s, setSession] = useState(() => {
+    const saved = read<unknown>(modeKey, 'auto')
+    const mode = saved === 'saved' || saved === 'mistakes' || (saved === 'import' && extra.length)
+      ? saved : pool.find(q => q.taskNumber === saved)?.taskNumber ?? 'auto'
+    return session(pool, progress, mode)
+  })
+  useEffect(() => { write(modeKey, s.mode) }, [modeKey, s.mode])
   const lastUpdate = useRef(cloud.remoteUpdate)
   useEffect(() => {
     if (lastUpdate.current === cloud.remoteUpdate) return
@@ -86,7 +95,7 @@ function Workspace({ email,cloud,onlineAccount }: { email:string; cloud:ReturnTy
       return {...prev,deck,skips:fresh.skips}
     })
   },[cloud.remoteUpdate,pool,progress])
-  const [theory, setTheory] = useState<Task>(17)
+  const [theory, setTheory] = useState<Task>(typeof s.mode === 'number' ? s.mode : 17)
   const [focus, setFocus] = useState('')
   useEffect(() => {
     document.documentElement.dataset.theme = night ? 'night' : 'day'
@@ -126,7 +135,7 @@ function Workspace({ email,cloud,onlineAccount }: { email:string; cloud:ReturnTy
   const active = page === 'sources' ? 'settings' : page
   return (
     <>
-      <main className={page === 'trainer' ? 'training-page' : undefined}>
+      <main data-page={page} className={page === 'trainer' ? 'training-page' : undefined}>
         {page === 'sources' && (
           <button className="link back-settings" onClick={() => go('settings')}><ArrowLeft /> Настройки</button>
         )}
@@ -159,7 +168,7 @@ function Workspace({ email,cloud,onlineAccount }: { email:string; cloud:ReturnTy
           />
         </div>
         {page === 'theory' && (
-          <Theory
+          <Theory key={theory}
             task={theory}
             counts={counts}
             pick={(n) => {
@@ -187,7 +196,7 @@ function Workspace({ email,cloud,onlineAccount }: { email:string; cloud:ReturnTy
           }} />
         )}
         {page === 'settings' && (
-          <Settings sync={onlineAccount ? cloud.sync : undefined} status={cloud.status} night={night} toggle={() => setNight(!night)} progress={progress}
+          <Settings sync={userId ? cloud.sync : undefined} status={cloud.status} night={night} toggle={() => setNight(!night)} progress={progress}
             size={pool.length} current={s.deck[s.index]} sources={() => go('sources')}
             commit={p => {
               commit(p)
@@ -211,6 +220,7 @@ function Workspace({ email,cloud,onlineAccount }: { email:string; cloud:ReturnTy
           />
         )}
       </main>
+      <div className="workspace-rail">
       <nav className="dock" aria-label="Основное меню">
         {nav.map(([key,label,Icon]) => (
           <a href={'#'+key} key={key} title={label} aria-label={label}
@@ -221,10 +231,23 @@ function Workspace({ email,cloud,onlineAccount }: { email:string; cloud:ReturnTy
               e.preventDefault()
               go(key)
             }}>
-            <Icon aria-hidden="true" />
+            <Icon aria-hidden="true" /><span className="desktop-only">{label}</span>
           </a>
         ))}
       </nav>
+      {(page==='trainer'||page==='theory') && <TaskRail counts={counts} theory={page==='theory'}
+        mode={page==='theory'?theory:s.mode} choose={mode=>{
+          if(page==='theory' && typeof mode==='number'){
+            setFocus('')
+            setTheory(mode)
+            window.scrollTo({top:0,behavior:'instant'})
+          } else start(mode)
+        }} />}
+      <button className="rail-progress" onClick={()=>go('stats')}>
+        <span>Решено <b>{solved} из {pool.length}</b></span>
+        <progress value={solved} max={pool.length} />
+      </button>
+      </div>
     </>
   )
 }

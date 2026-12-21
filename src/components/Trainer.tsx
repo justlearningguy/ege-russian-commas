@@ -18,7 +18,7 @@ import {
   CircleX,
   RotateCcw,
   BookOpen,
-  ListChecks,
+  ChevronUp, ChevronDown, ListChecks,
 } from 'lucide-react'
 import { SentenceEditor, KeyboardHelp } from './SentenceEditor'
 import { type Exercise, type Progress, type Attempt, type Mode, titles } from '../engine/model'
@@ -114,6 +114,19 @@ export function Trainer({
       update({...change, skips})
     } else update(change)
   }
+  useEffect(()=>{
+    if(!visible)return
+    const navigate=(e:KeyboardEvent)=>{
+      if(!window.matchMedia('(min-width: 1080px) and (hover: hover) and (pointer: fine)').matches ||
+        !e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.repeat || e.isComposing ||
+        (e.key!=='ArrowUp' && e.key!=='ArrowDown') ||
+        (e.target instanceof HTMLElement && e.target.closest('input,textarea,select,[contenteditable],[role=combobox],[role=option]')))return
+      e.preventDefault()
+      move(e.key==='ArrowUp'?-1:1)
+    }
+    window.addEventListener('keydown',navigate)
+    return ()=>window.removeEventListener('keydown',navigate)
+  })
   const {score,skipped} = useMemo(() => sessionSummary(deck,s.frames), [deck,s.frames])
   const submit = () => {
     if (result) {
@@ -179,7 +192,8 @@ export function Trainer({
     return (
         <>
           {fresh && result.correct && <Confetti />}
-          <article className="sheet exercise">
+          <article className="sheet exercise" data-reviewed={!!result}
+            data-split={!!(q.paper?.left || (q.paper?.body && q.taskNumber!==15))}>
             <div className={'question' + (result?.correct ? ' success' : '') + (fresh ? ' reveal' : '')}>
               {result?.correct && <SuccessEdge />}
               <div className="q-head">
@@ -315,7 +329,15 @@ export function Trainer({
   }
   return (
     <>
-      {visible && <TaskFilters today={today} openStats={openStats} mode={mode} tag={tag} counts={counts} change={start} />}
+      {visible && <div className="practice-toolbar">
+        <TaskFilters today={today} openStats={openStats} mode={mode} tag={tag} counts={counts} change={start} />
+        <div className="desktop-only card-movement" role="group" aria-label="Переход между заданиями">
+          <button className="icon" disabled={index===0} aria-label="Предыдущее задание"
+            title="Предыдущее задание (Shift + ↑)" aria-keyshortcuts="Shift+ArrowUp" onClick={()=>move(-1)}><ChevronUp /></button>
+          <button className="icon" disabled={!q} aria-label="Следующее задание"
+            title="Следующее задание (Shift + ↓)" aria-keyshortcuts="Shift+ArrowDown" onClick={()=>move(1)}><ChevronDown /></button>
+        </div>
+      </div>}
       <div className="coverage">
         {s.review && <span>Повторение</span>}
       </div>

@@ -25,10 +25,13 @@ export function PaperEditor({item,draft,change,checked,submit}:{
   }}>
     {p.body && n!==15 && <details key={item.id} open className="passage">
       <summary>Исходный текст</summary>
-      <div>{marked(p.body)}</div>
+      <div tabIndex={0} role="region" aria-label="Текст задания">{marked(p.body)}</div>
     </details>}
+    {p.left && <ol tabIndex={0} aria-label="Варианты соответствий" className="paper-list">
+      {p.opts!.map((line,i)=><li key={i}>{line}</li>)}
+    </ol>}
+    <div className="paper-answers">
     {p.left ? <>
-      <ol className="paper-list">{p.opts!.map((line,i)=><li key={i}>{line}</li>)}</ol>
       {p.left.map((line,j)=><section key={j} className="paper-match">
         <p><b>{labels[j]}) </b>{marked(line)}</p>
         <div role="group" aria-label={'Соответствие '+labels[j]}>
@@ -67,6 +70,7 @@ export function PaperEditor({item,draft,change,checked,submit}:{
             submit()
           }}}/>
       </label></div>}
+    </div>
   </div>
 }
 

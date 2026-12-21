@@ -30,7 +30,7 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
     }
   const top = [...errors.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
   return (
-    <div className="stack">
+    <div className="stack profile-body">
       <ActivityPanel daily={daily} />
       <div className="range">
         <span>Последние попытки</span>
@@ -40,7 +40,7 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
           </button>
         ))}
       </div>
-      <section className="sheet block">
+      <section className="sheet block accuracy-block">
         <div className="metrics">
           {[
             ['Выполнено', recent.length],

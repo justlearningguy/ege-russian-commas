@@ -14,6 +14,7 @@ type Props = { counts: Counts; tag: string } & (
 
 export function TaskFilters(props: Props) {
   const { counts, mode, tag } = props
+  const current = counts.find(t=>t.task===mode)
   const options = counts.map(({task, solved, total}) => ({
     value: String(task), label: '№' + task + (props.theory ? '' : ' · ' + solved + '/' + total),
   }))
@@ -33,6 +34,10 @@ export function TaskFilters(props: Props) {
           else if (!props.theory && (value === 'auto' || value === 'mistakes' || value === 'saved'))
             props.change(value, '')
         }} />
+      <div className="desktop-only filter-current">
+        {current ? <>№{current.task}{!props.theory && <span>{current.solved}/{current.total}</span>}</>
+          : options.find(o=>o.value===mode)?.label}
+      </div>
       {typeof mode === 'number' && (
         <Dropdown label={mode===4||mode===5?'Часть речи':'Фильтр по правилу'} value={tag}
           options={[{value:'',label:mode === 4 || mode === 5 ? 'Все части речи' : 'Все правила'}, ...(mode === 4 ? stressGroups : mode === 5 ? paronymGroups : rules).filter(r => r.task === mode)
@@ -41,7 +46,7 @@ export function TaskFilters(props: Props) {
       )}
       {!props.theory && <button className="daily-count" onClick={props.openStats}
         aria-label={'Выполнено сегодня — ' + props.today + '. Открыть профиль'} title="Выполнено сегодня">
-        <Flame key={props.today} className={props.today ? 'lit' : ''} />{props.today}
+        <Flame key={props.today} className={props.today ? 'lit' : ''} />{props.today}<span className="desktop-only">сегодня</span>
       </button>}
     </div>
   )
