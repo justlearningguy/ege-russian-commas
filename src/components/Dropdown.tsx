@@ -62,6 +62,7 @@ export function Dropdown({ label, value, options, change }: {
       aria-activedescendant={open ? id + cursor : undefined}
       onClick={() => setCursor(open ? null : selected)}
       onKeyDown={e => {
+        if (e.key==='Enter' && e.repeat) { e.preventDefault(); e.stopPropagation(); return }
         e.stopPropagation()
         if (e.key === 'Tab') { setCursor(null); return }
         if (e.key === 'Escape') setCursor(null)

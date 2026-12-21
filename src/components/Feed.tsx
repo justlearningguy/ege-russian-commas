@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Exercise } from '../engine/model'
 
 export function instruction(q: Exercise) {
+  if (q.paper) return q.paper.ask
   if (q.grammar) return 'В одном из выделенных слов допущена грамматическая ошибка. Исправьте её и запишите слово правильно.'
   if (q.lexical) {
     if (q.lexical.replace) return 'Замените неверно употреблённое слово. Запишите новое слово в нужной форме, сохранив смысл предложения.'

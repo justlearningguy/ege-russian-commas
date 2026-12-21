@@ -37,7 +37,7 @@ export function SentenceEditor({ item, checked, enabled, selected, change, submi
       )
         return
       const onControl = target.closest('a,button') && !target.closest('[data-slot]')
-      if (onControl && (e.key === 'Enter' || e.code === 'Space')) return
+      if (onControl) return
       if (e.key === 'Enter') {
         e.preventDefault()
         if (!e.repeat) submit()

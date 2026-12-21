@@ -1,3 +1,4 @@
+import { paperPool } from '../engine/paper'
 import { useState } from 'react'
 import { ExternalLink, Download, Upload, FileJson } from 'lucide-react'
 import { type Exercise, plural } from '../engine/model'
@@ -25,6 +26,7 @@ const links = [
   [bank, 'Открытый банк заданий ЕГЭ'],
 ]
 export function SourceNote({ q }: { q: Exercise }) {
+  if (q.paper) return <p><a href={'https://rus-ege.sdamgia.ru/problem?id='+q.catalog} target="_blank" rel="noreferrer">{q.reference}</a></p>
   if (q.paronym || q.lexical || q.grammar) return <p>{q.reference}</p>
   if (q.stress) return <p>Ударение проверяется по загруженному словнику. В одной карточке — одна словоформа.</p>
   return (
@@ -122,6 +124,7 @@ export function Sources({
     <div className="stack">
       <section className="sheet block">
         <h2>База упражнений</h2>
+        <p>№1–3, 8–15 и 22–26 · {plural(paperPool.length)} из 16 подборок «РЕШУ ЕГЭ». Проверка по ключам из PDF. Разборы составлены для тренировки, сверка с официальными ключами ФИПИ не проводилась.</p>
         <p>№7 · 100 заданий с ключами из варианта №60037993 «РЕШУ ЕГЭ». Пояснения составлены для тренировки.</p>
         <p>№6 · 100 заданий с ключами из варианта №60037679 «РЕШУ ЕГЭ». Разборы составлены для тренировки.</p>
         <p>№5 · 100 заданий и ключей из варианта №60034203 «РЕШУ ЕГЭ».</p>

@@ -32,6 +32,7 @@ export function useProgress(userId?:string) {
       const next = rebase(before,current.current,result)
       if (next !== current.current) {
         if (next.history.length > current.current.history.length ||
+          JSON.stringify(current.current.saved) !== JSON.stringify(next.saved) ||
           JSON.stringify(current.current.skips) !== JSON.stringify(next.skips)) setRemoteUpdate(n=>n+1)
         apply(next)
       }
@@ -66,7 +67,9 @@ export function useProgress(userId?:string) {
         current.current = next
         setData(next)
       }
-      if (pending.history.length < current.current.history.length) setRemoteUpdate(n=>n+1)
+      if (pending.history.length < current.current.history.length ||
+          JSON.stringify(pending.saved)!==JSON.stringify(current.current.saved) ||
+          JSON.stringify(pending.skips)!==JSON.stringify(current.current.skips)) setRemoteUpdate(n=>n+1)
     }
     refresh()
     const fallback = setTimeout(() => setReady(true),3500)

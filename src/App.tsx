@@ -6,6 +6,7 @@ import { Settings } from './components/Settings'
 import { Saved } from './components/Saved'
 import { type Page, type Progress, type Mode, type Task, type Exercise } from './engine/model'
 import { keys, read, write, builtIn, uniqueImports } from './engine/storage'
+import { reconcileDeck } from './engine/feed'
 import { makeDeck, coverage } from './engine/training'
 import { byTag } from './rules'
 import { Trainer, type Session } from './components/Trainer'
@@ -81,9 +82,7 @@ function Workspace({ email,cloud,onlineAccount }: { email:string; cloud:ReturnTy
       const fresh = session(pool,progress,prev.mode,prev.tag,prev.limit,prev.review)
       if (!prev.index && !prev.draft && !prev.selected.length && !prev.result && !Object.keys(prev.frames).length)
         return {...fresh,serial:prev.serial+1}
-      const seen = new Set(progress.history.map(a=>a.id))
-      const deck = prev.deck.filter((q,i)=>i<=prev.index || prev.frames[q.id] || prev.review ||
-        prev.mode==='saved' || prev.mode==='mistakes' || !seen.has(q.id) || q.stress)
+      const deck = reconcileDeck(prev,fresh.deck,prev.mode==='saved'||prev.mode==='mistakes')
       return {...prev,deck,skips:fresh.skips}
     })
   },[cloud.remoteUpdate,pool,progress])

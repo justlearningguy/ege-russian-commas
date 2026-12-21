@@ -1,3 +1,4 @@
+import { paperPool, paperById } from './paper.ts'
 import Papa from 'papaparse'
 import { grammarPool } from './grammar.ts'
 import { lexicalPool } from './lexicon.ts'
@@ -20,7 +21,7 @@ export function migrateProgress(p: Progress): Progress {
 import school from '../data/shkolkovo.json' with { type: 'json' }
 
 export const base = [...seed, ...school] as Exercise[]
-export const builtIn = [...base, ...stressPool, ...paronymPool, ...lexicalPool, ...grammarPool]
+export const builtIn = [...base, ...stressPool, ...paronymPool, ...lexicalPool, ...grammarPool, ...paperPool]
 const fingerprint = (q: Exercise) => [
   q.taskNumber, q.sign, (q.sentence || q.choices?.join(' ') || '').toLowerCase().replaceAll('ё', 'е').replace(/[^а-я0-9]/g, '')
 ].join('|')
@@ -68,6 +69,7 @@ const validTags = (q: Exercise) =>
 const validList = (v: unknown, allowed: number[]): v is number[] =>
   Array.isArray(v) && new Set(v).size === v.length && v.every((i) => allowed.includes(i))
 export function validExercise(q: Exercise) {
+  if (q?.paper) return JSON.stringify(paperById.get(q.id)) === JSON.stringify(q)
   if (q?.taskNumber === 7) return grammarPool.some(x => x.id === q.id && q.key === 'reshu' &&
     x.grammar?.word === q.grammar?.word && x.grammar?.keys.join('|') === q.grammar?.keys?.join('|') &&
     x.answers[0] === q.answers?.[0] && q.answers?.length === 1 && q.ruleTags?.length === 1 &&
@@ -84,7 +86,7 @@ export function validExercise(q: Exercise) {
     !q ||
     (q.source !== 'fipi' && !(q.source === 'shkolkovo' && q.origin === 'shkolkovo')) ||
     q.examYear !== '2026-2027' ||
-    !TASKS.includes(q.taskNumber) ||
+    !TASKS.some(task => task === q.taskNumber) ||
     !validTags(q) ||
     !str(q.explanation) ||
     !str(q.id, 80)
@@ -209,7 +211,7 @@ export function validateProgress(data: unknown): Progress {
         a.mistakes.every((m) => m && (a.tags.includes(m.tag) || (m.tag === 'outside' && m.kind === 'extra')) && ['missing', 'extra'].includes(m.kind)),
     )
   )
-    throw Error('Файл не содержит корректной истории «Запятой».')
+    throw Error('Файл не содержит корректной истории RusEGE.')
   return p
 }
 export function mergeProgress(current: Progress, data: unknown): Progress {

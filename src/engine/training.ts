@@ -1,3 +1,4 @@
+import { comparePaper, displayKey } from './paper.ts'
 import { dueWords } from './repetition.ts'
 import { acceptsGrammar, grammarSolution } from './grammar.ts'
 import { acceptsLexical, lexicalSolution } from './lexicon.ts'
@@ -6,7 +7,7 @@ import { vowelPositions } from './stress.ts'
 import { ALL_TASKS, type Attempt, type Exercise, type Mode, type Progress } from './model.ts'
 
 export function slotsFor(q: Exercise, exam = false): number[] {
-  if (q.lexical) return []
+  if (q.paper || q.lexical) return []
   if (q.stress) return vowelPositions(q.sentence!)
   if (q.choices) return q.choices.map((_, i) => i + 1)
   if (exam && q.positions) return q.positions
@@ -26,6 +27,7 @@ export function matchingVariant(q: Exercise, answer: number[]) {
 }
 
 export function compare(item: Exercise, answer: number[], draft = '') {
+  if (item.paper) return comparePaper(item,draft)
   if (item.paronym || item.lexical || item.grammar) {
     const correct = item.grammar ? acceptsGrammar(item.grammar.keys,draft)
       : item.lexical ? acceptsLexical(item.lexical.keys,draft) : checkParonym(item,draft)
@@ -47,6 +49,7 @@ export function compare(item: Exercise, answer: number[], draft = '') {
 }
 
 export function solution(q: Exercise) {
+  if (q.paper) return displayKey(q)
   if (q.grammar) return grammarSolution(q.grammar.keys)
   if (q.lexical) return lexicalSolution(q.lexical.keys)
   if (q.paronym) return q.paronym.keys.join(' или ')
@@ -80,7 +83,10 @@ export function makeDeck(pool: Exercise[], mode: Mode, tag: string, progress: Pr
   const last = new Map(progress.history.map(a => [a.id, a]))
   const recent = (q: Exercise) => last.get(q.id)?.date ?? 0
   const ordered = [...pool].sort((a, b) => recent(a) - recent(b))
-  if (mode === 'saved') return ordered.filter(q => progress.saved.includes(q.id))
+  if (mode === 'saved') {
+    const saved = new Set(progress.saved)
+    return ordered.filter(q => saved.has(q.id))
+  }
   if (mode === 'mistakes') return ordered.filter(q => last.get(q.id)?.correct === false)
   const available = ordered.filter(q => review ? last.get(q.id)?.correct : !last.has(q.id))
   if (mode === 'auto') {

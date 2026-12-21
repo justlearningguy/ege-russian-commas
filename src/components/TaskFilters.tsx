@@ -34,8 +34,8 @@ export function TaskFilters(props: Props) {
             props.change(value, '')
         }} />
       {typeof mode === 'number' && (
-        <Dropdown label={mode<=5?'Часть речи':'Фильтр по правилу'} value={tag}
-          options={[{value:'',label:mode <= 5 ? 'Все части речи' : 'Все правила'}, ...(mode === 4 ? stressGroups : mode === 5 ? paronymGroups : rules).filter(r => r.task === mode)
+        <Dropdown label={mode===4||mode===5?'Часть речи':'Фильтр по правилу'} value={tag}
+          options={[{value:'',label:mode === 4 || mode === 5 ? 'Все части речи' : 'Все правила'}, ...(mode === 4 ? stressGroups : mode === 5 ? paronymGroups : rules).filter(r => r.task === mode)
             .map(r => ({value:r.id, label:r.title}))]}
           change={value => props.change(mode, value)} />
       )}

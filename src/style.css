@@ -1487,3 +1487,35 @@ details[open] > summary::after { transform:translateY(-20%) rotate(225deg) }
 .account p { font-size:.9rem }
 .account [role=alert], .login [role=alert] { color:var(--red); flex-basis:100% }
 .auth-loading { margin:auto }
+
+.paper-editor { overflow-wrap:anywhere; color:var(--ink); font-size:clamp(1rem,1.55vw,1.16rem); line-height:1.5 }
+.paper-editor .choice { display:flex; width:100%; font-size:inherit; line-height:1.45; margin:3px 0 }
+.passage, .paper-match { padding-block:10px; border-block-start:1px solid var(--line) }
+.passage summary { cursor:pointer; font-weight:600 }
+.passage > div { white-space:pre-line; margin:10px 0; line-height:1.58 }
+.passage strong,.paper-match strong { color:var(--purple-strong) }
+.paper-list { padding-left:1.7em; margin:8px 0 14px }
+.paper-list li::marker { color:var(--muted) }
+.paper-match p { margin:0 0 8px }
+.paper-match > div { display:grid; grid-template-columns:repeat(9,minmax(0,1fr)); max-width:475px; gap:clamp(2px,1vw,6px) }
+.paper-match small { display:block; margin-top:7px }
+.paper-inline { line-height:2.2; font-size:1.12em }
+.paper-match button,.paper-inline button { background:var(--paper); border:1px solid var(--stroke); font-size:1rem; border-radius:9px; padding:0; min-width:0; height:42px; color:var(--ink) }
+.paper-inline button { width:32px; height:34px; margin-inline:2px; vertical-align:middle }
+.paper-editor button.marked:not(.choice) { background:var(--purple); color:white }
+.paper-editor button:is(.right,.missing) { color:var(--green); background:var(--mint) }
+.paper-editor button.missing { border:1px dashed var(--green) }
+.paper-editor button.extra { color:var(--red); background:var(--pink) }
+.breakdown .paper-error { color:var(--red) }
+.paper-editor :is(.passage div,.paper-list li,.paper-match p,.paper-inline,strong) { -webkit-user-select:text; user-select:text }
+
+/* Keep a numbered gap with its word. Very long compounds may wrap inside the box. */
+.paper-word { display:inline-block; max-width:100%; overflow-wrap:anywhere; vertical-align:baseline }
+.paper-editor .paper-word { -webkit-user-select:text; user-select:text }
+.paper-difference { font-variant-numeric:tabular-nums }
+.paper-match > div button { touch-action:manipulation }
+@media(max-width:390px) {
+  .paper-match > div { gap:2px }
+  .paper-match button { height:44px }
+  .paper-inline { font-size:1.05rem; line-height:2.35 }
+}

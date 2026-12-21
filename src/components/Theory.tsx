@@ -1,3 +1,4 @@
+import { paperGuide } from '../rules/reshu'
 import { TaskFilters, type Counts } from './TaskFilters'
 import { PairGuide } from './Paronyms'
 import { StressDictionary } from './Stress'
@@ -19,6 +20,7 @@ function Example({text, other}: {text:string; other:string}) {
     {end < words.length && ' '+words.slice(end).join(' ')}</>
 }
 const guide = {
+  ...paperGuide,
   7: 'Проверьте все пять строк. Определите часть речи выделенного слова и нужную по смыслу форму. Исправьте только ошибочный фрагмент. В ответ запишите исправление без номера строки.',
   6: 'Сначала прочитайте условие. Если нужно исключить лишнее, выпишите удаляемое слово или сочетание в исходной форме. Если требуется замена, запишите новое слово в нужной форме. Прочитайте исправленное предложение целиком и проверьте смысл.',
   5: 'Паронимы — близкие по звучанию слова с разными значениями. Найдите слово, которое не сочетается с соседними, и замените его. Сохраните нужную грамматическую форму.',
@@ -101,7 +103,8 @@ export function Theory({
           ))}
         {task === 7 && <small>Основа теории — <a className="link" href="https://doc.fipi.ru/ege/analiticheskie-i-metodicheskie-materialy/2026/ru_mr_2026.pdf#page=15" target="_blank" rel="noreferrer">методические рекомендации ФИПИ, с. 15–16</a>. Задания и ключи взяты из подборки «РЕШУ ЕГЭ».</small>}
         {task === 6 && <small>Теория по <a className="link" href="https://doc.fipi.ru/ege/analiticheskie-i-metodicheskie-materialy/2026/ru_mr_2026.pdf" target="_blank" rel="noreferrer">методическим рекомендациям ФИПИ</a>. В тренажёре представлены оба типа задания из подборки «РЕШУ ЕГЭ».</small>}
-        {task >= 16 && <small>
+        {task in paperGuide && <small>Задания и ключи из подборок «РЕШУ ЕГЭ». Пояснения и примеры подготовлены для тренировки. <a className="link" href="https://fipi.ru/navigator-podgotovki/navigator-ege#ru" target="_blank" rel="noreferrer">Навигатор ФИПИ</a></small>}
+        {task >= 16 && task <= 21 && <small>
           Основа разбора — <a className="link" href="https://doc.fipi.ru/navigator-podgotovki/navigator-ege/2026/ru-6-punktuacija.pdf#page=2" target="_blank" rel="noreferrer">Навигатор ФИПИ, с. 2–5</a> и материалы КИМ. В раскрывающихся блоках даны учебные иллюстрации правил, включая преобразованные примеры. Они не входят в банк заданий.
         </small>}
       </div>

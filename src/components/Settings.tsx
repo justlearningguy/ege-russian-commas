@@ -61,7 +61,7 @@ export function Settings({sync,status,night, toggle, progress, commit, current, 
           без повторов.
         </p>
         <div className="buttons">
-          <button className="secondary" onClick={() => download({history:progress.history,saved:progress.saved}, 'zapyataya-progress')}>
+          <button className="secondary" onClick={() => download({history:progress.history,saved:progress.saved}, 'RusEGE-progress')}>
             <Download />
             Экспорт JSON
           </button>

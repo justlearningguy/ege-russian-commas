@@ -1,5 +1,5 @@
 import { dueWords } from './repetition.ts'
-import type { Attempt, Exercise } from './model.ts'
+import { ALL_TASKS, type Attempt, type Exercise } from './model.ts'
 
 export const accuracy = (a: Attempt[]) => (a.length ? a.filter((x) => x.correct).length / a.length : 0)
 export const streak = (a: Attempt[], correct = true) =>
@@ -46,7 +46,7 @@ function skills(history: Attempt[], now: number) {
 
 // Compare active time only within one exam number. A single long interruption
 // is capped, and repeat attempts never replace the first result.
-const typicalSeconds = {4:6,5:50,6:30,7:30,16:65,17:30,18:25,19:30,20:40,21:80}
+const typicalSeconds = {1:60,2:90,3:100,8:150,9:50,10:50,11:45,12:50,13:50,14:55,15:45,22:120,23:150,24:140,25:85,26:95,4:6,5:50,6:30,7:30,16:65,17:30,18:25,19:30,20:40,21:80}
 function difficulty(history: Attempt[]) {
   type Sample = { failed:boolean; first:boolean; seconds:number; task:Attempt['task'] }
   const groups = new Map<string | number, Sample[]>()
@@ -89,11 +89,22 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
   const weights = difficulty(history)
   const recentSkips = skipped.slice(-12).reverse()
   const avoid = new Set(recentSkips.map(q => q.id))
+  // A stride coprime with 26 reaches every task instead of cycling through
+  // the first few entries in the bank. Keep the order reproducible after sync.
+  const pivot = recentSkips[0]?.taskNumber
+  const rotation = pivot ? (ALL_TASKS.indexOf(pivot) + 11) % ALL_TASKS.length : 0
+  const taskDistance = new Map<number,number>()
+  const tagDistance = new Map<string,number>()
+  recentSkips.forEach((q,i)=>{
+    if(!taskDistance.has(q.taskNumber))taskDistance.set(q.taskNumber,i)
+    for(const tag of q.ruleTags) if(!tagDistance.has(tag))tagDistance.set(tag,i)
+  })
   const states = skills(history,now)
   const last = history.at(-1)
   const reviewTurn = (history.length + 1) % 7 === 0
   const recent = history.slice(-3)
-  const changeTopic = recent.length === 3 && recent.every(a => a.task === last?.task && a.correct)
+  const changeTopic = recent.length === 3 && recent.every(a => a.task === last?.task) &&
+    (recent.every(a => a.correct) || (recent.every(a=>!a.correct)&&new Set(recent.map(a=>a.id)).size===3))
   let best = -Infinity
   let chosen = 0
   let reason: Reason | undefined
@@ -114,14 +125,18 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
         score = (reviewWord ? 115 : -45) + Math.min(12,overdue)
       }
       // Rotate numbers and rules after skips, even on a scheduled review turn.
-      const distance = recentSkips.findIndex(item => item.taskNumber === q.taskNumber)
-      if (distance >= 0) score -= [125,90,65,45,30,15][distance] ?? 0
-      const tagDistance = recentSkips.findIndex(item => item.ruleTags.includes(tag))
-      if (tagDistance >= 0) score -= 36 / (tagDistance + 1)
+      const distance = taskDistance.get(q.taskNumber)
+      if (distance !== undefined) score -= [125,90,65,45,30,15][distance] ?? 6
+      const skippedAt = tagDistance.get(tag)
+      if (skippedAt !== undefined) score -= 36 / (skippedAt + 1)
+      if (pivot) {
+        const offset = (ALL_TASKS.indexOf(q.taskNumber)-rotation+ALL_TASKS.length)%ALL_TASKS.length
+        score += (1-offset/ALL_TASKS.length)*1.2
+      }
       if (avoid.has(q.id)) score -= 300
       if (q.key === 'pending') score -= 200
       // Prefer examples concentrated on the target, without excluding mixed sentences.
-      score += (q.focus ? Object.values(q.focus).filter(t => t === tag).length / Math.max(1,Object.keys(q.focus).length) : 0)
+      score += (q.focus && !pivot ? Object.values(q.focus).filter(t => t === tag).length / Math.max(1,Object.keys(q.focus).length) : 0)
       if (score > best) {
         best = score
         chosen = i

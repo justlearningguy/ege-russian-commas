@@ -94,7 +94,7 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
               <button className="row" key={key} onClick={() => start(t, tag)}>
                 <span>
                   №{t} · {topic(tag)}
-                  <small>{t === 7 ? 'Грамматическая ошибка' : t === 6 ? 'Лексическая ошибка' : t === 5 ? 'Выбор паронима' : t === 4 ? 'Неверное ударение' : kind === 'missing' ? 'Пропуск' : 'Лишняя отметка'}</small>
+                  <small>{t === 8 || t === 22 ? 'Ошибка в соответствии' : t === 1 || t === 25 || t === 26 ? 'Неверный ответ' : t === 7 ? 'Грамматическая ошибка' : t === 6 ? 'Лексическая ошибка' : t === 5 ? 'Выбор паронима' : t === 4 ? 'Неверное ударение' : kind === 'missing' ? 'Пропуск' : 'Лишняя отметка'}</small>
                 </span>
                 <b>{n}</b>
               </button>

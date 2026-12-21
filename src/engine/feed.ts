@@ -33,6 +33,18 @@ export function moveCard(s: FeedState, direction: -1 | 1, elapsed: number, deck 
   }
 }
 
+// Keep the visible card and navigation history intact when another device
+// solves an exercise or changes a bookmark. Only revise the unseen tail.
+export function reconcileDeck(s:FeedState, fresh:Exercise[], includeNew:boolean){
+  const allowed=new Set(fresh.map(q=>q.id))
+  const deck=s.deck.filter((q,i)=>i<=s.index || s.frames[q.id] || allowed.has(q.id))
+  if(includeNew && s.index<deck.length){
+    const known=new Set(deck.map(q=>q.id))
+    for(const item of fresh)if(!known.has(item.id))deck.push(item)
+  }
+  return deck
+}
+
 export function sessionSummary(deck: Exercise[], frames: Record<string, Frame>) {
   const results = deck.map(q => frames[q.id]?.result).filter(Boolean)
   return {score:results.filter(r=>r?.correct).length, skipped:deck.length-results.length}

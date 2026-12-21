@@ -1,3 +1,6 @@
+import { paperGuide } from '../rules/reshu'
+import { PaperEditor, PaperReview } from './PaperEditor'
+import { incomplete } from '../engine/paper'
 import { TaskFilters } from './TaskFilters'
 import { Feed, instruction } from './Feed'
 import { SuccessEdge } from './SuccessEdge'
@@ -64,16 +67,15 @@ export function Trainer({
   const [hint, setHint] = useState(false)
   const feedback = useRef<HTMLDivElement>(null)
   const [justChecked, setJustChecked] = useState('')
-  const fresh = !!result && result.uid === justChecked
   useEffect(() => {
-    if (!fresh || !visible || !feedback.current) return
+    if (!result || !visible || !feedback.current) return
     const el = feedback.current
     const viewport = el.closest('.exercise-feed')!
     const offset = el.getBoundingClientRect().top - viewport.getBoundingClientRect().top
     const available = el.closest('.feed-slide')!.getBoundingClientRect().bottom - viewport.getBoundingClientRect().bottom
     if (offset > viewport.clientHeight - (result.correct ? 205 : 400))
       viewport.scrollBy({top:Math.max(0, Math.min(offset-100, available)), behavior:'instant'})
-  }, [result, fresh, visible])
+  }, [result, visible, s.serial])
   const [inView, setInView] = useState(!document.hidden)
   const launch = useRef(0)
   const running = !!q && !result && visible && inView
@@ -118,7 +120,7 @@ export function Trainer({
       move(1)
       return
     }
-    if (!running || (q.stress && !selected.length) || ((q.paronym || q.lexical || q.grammar) && !s.draft?.trim())) return
+    if (!running || incomplete(q,s.draft) || (q.stress && !selected.length) || ((q.paronym || q.lexical || q.grammar) && !s.draft?.trim())) return
     const { correct, mistakes } = compare(q, selected, s.draft)
     const attempt: Attempt = {
       uid: crypto.randomUUID(),
@@ -146,12 +148,12 @@ export function Trainer({
           : ''
   const errors = counts.reduce((sum,t) => sum + t.errors, 0)
   const solved = counts.reduce((sum,t) => sum + t.solved, 0)
-  const done = solved === pool.length
   const normal = mode !== 'saved' && mode !== 'mistakes'
+  const done = normal && solved === pool.length
   const more = !q && makeDeck(pool,mode,tag,progress,s.limit).length > 0
   const canReview = !q && normal && makeDeck(pool,mode,tag,progress,s.limit,true).length > 0
   const nextTask = counts.find(t => t.fresh)?.task
-  const heading = done ? 'Все задания решены' : mode === 'saved'
+  const heading = done && !s.review ? 'Все задания решены' : mode === 'saved'
     ? deck.length ? 'Тренировка завершена' : 'Нет сохранённых заданий'
     : mode === 'mistakes' ? errors ? 'Тренировка завершена' : 'Нет заданий с ошибками'
     : more ? 'Тренировка завершена' : 'В этой подборке нет новых заданий'
@@ -166,12 +168,13 @@ export function Trainer({
     const q = result ? matchingVariant(item, selected) : item
     const fresh = active && !!result && result.uid === justChecked
     const restored = !!result && !fresh
+    // A hint must not identify the answer to the first letter of task 22.
     const primary = byTag.get(result?.mistakes[0]?.tag || tag || q.ruleTags[0])
     const word = q.grammar ?? q.paronym
-    const answerLabel = word ? (q.grammar ? 'Строка ' : 'Предложение ') + q.answers[0]+' · '+word.word.toLowerCase()+' →'
+    const answerLabel = q.paper ? 'Ответ' : word ? (q.grammar ? 'Строка ' : 'Предложение ') + q.answers[0]+' · '+word.word.toLowerCase()+' →'
       : q.lexical ? (q.lexical.replace ? 'Замена' : 'Убрать')
       : q.stress ? 'Ударение' : q.choices ? 'Верные номера' : 'Эталон'
-    const written = !!(q.paronym || q.lexical || q.grammar)
+    const written = !!(q.paper || q.paronym || q.lexical || q.grammar)
     const Editor = q.stress ? StressEditor : SentenceEditor
     return (
         <>
@@ -199,18 +202,19 @@ export function Trainer({
               </div>
                 {active && hint && !result && (
                   <div className="hint" role="status">
-                    <strong>{primary?.title}</strong>
-                    <p>{q.stress ? q.explanation.split(',')[0] + '.' : primary?.summary}</p>
-                    <button className="link" onClick={() => showTheory(primary!.id)}>
+                    <strong>{q.taskNumber===22 ? 'Как определить приём' : primary?.title}</strong>
+                    <p>{q.taskNumber===22 ? paperGuide[22] : q.stress ? q.explanation.split(',')[0] + '.' : primary?.summary}</p>
+                    {primary && q.taskNumber!==22 && <button className="link" onClick={() => showTheory(primary.id)}>
                       <BookOpen />
                       Открыть теорию
-                    </button>
+                    </button>}
                   </div>
                 )}
               <div className="task-body">
                   <p className="instruction">{instruction(q)}</p>
                   {!result && q.key === 'pending' && <small>Ответ требует сверки с ФИПИ</small>}
-                  {written ? <WordAnswer item={q} draft={draft} change={draft=>update({draft})}
+                  {q.paper ? <PaperEditor key={q.id} item={q} draft={draft} checked={!!result} submit={submit}
+                    change={draft=>update({draft})}/> : written ? <WordAnswer item={q} draft={draft} change={draft=>update({draft})}
                     checked={!!result} submit={submit}/> : <Editor
                     key={q.id}
                     item={q}
@@ -258,7 +262,8 @@ export function Trainer({
                       .join('')}
                   </p>
                 )}
-                {!q.explanation.startsWith('Границы в тексте') &&
+                {q.paper && <PaperReview item={q} draft={draft} />}
+                {!q.paper && !q.explanation.startsWith('Границы в тексте') &&
                   (result.correct || (q.taskNumber !== 21 && !q.alternative)) && <p>{q.explanation}</p>}
                 {(q.commaSlots || q.steps || q.reasons) && (
                   <details className="breakdown" key={q.id} open={restored}>
@@ -295,7 +300,7 @@ export function Trainer({
                   update({frames, draft:'', result:null, selected:[], serial:s.serial+1})
                 }}><RotateCcw />Повторить</button>
               )}
-              <button className="primary check" disabled={!result && (!!q.stress && !selected.length || written && !draft.trim())} onClick={e => {
+              <button className="primary check" disabled={!result && (!!q.stress && !selected.length || incomplete(q,draft) || written && !draft.trim())} onClick={e => {
                 e.currentTarget.blur()
                 submit()
               }}>
