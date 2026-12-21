@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { ChevronLeft, ChevronRight, Flame } from 'lucide-react'
+import { useId, useState } from 'react'
+import { ChevronLeft, ChevronRight, Flame, Info } from 'lucide-react'
 import { calendar, dayDate, type Activity } from '../engine/activity'
 import { plural } from '../engine/model'
 
@@ -8,6 +8,8 @@ const days = (n:number) => plural(n,['день','дня','дней'])
 
 export function ActivityPanel({daily}: {daily: Activity}) {
   const {today,current,best,count,first} = daily
+  const [showInfo,setShowInfo] = useState(false)
+  const infoId = useId()
   const [month,setMonth] = useState(false)
   const [cursor,setCursor] = useState<number>()
   const {start,end,offset} = calendar(cursor ?? today,month)
@@ -48,9 +50,17 @@ export function ActivityPanel({daily}: {daily: Activity}) {
         </div>
       })}
     </div>
-    <div className="activity-head"><b>За {month?'месяц':'неделю'} · {plural(total)}</b>
+    <div className="activity-head">
+      <div className="activity-total">
+        <b>За {month?'месяц':'неделю'} · {plural(total)}</b>
+        <button className="activity-info" aria-label="Как считается активность" aria-expanded={showInfo}
+          aria-controls={infoId} onClick={()=>setShowInfo(v=>!v)}
+          onKeyDown={e=>{if(e.key==='Escape') setShowInfo(false)}}>
+          <Info aria-hidden size={16}/>
+        </button>
+      </div>
       {end<today && <button className="link" onClick={()=>setCursor(undefined)}>К сегодняшнему дню</button>}
     </div>
-    <small>Учитываются задания с проверенным ответом, в том числе с ошибками. Повтор одного задания в тот же день считается один раз. Даты указаны по местному времени.</small>
+    <small id={infoId} hidden={!showInfo}>Учитываются задания с проверенным ответом, в том числе с ошибками. Повтор одного задания в тот же день считается один раз. Даты указаны по местному времени.</small>
   </section>
 }

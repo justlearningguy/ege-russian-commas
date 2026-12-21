@@ -1,0 +1,3 @@
+
+[functions.qr-auth]
+verify_jwt = false

@@ -52,7 +52,7 @@ async function post(body: Request, signal: AbortSignal): Promise<Reply> {
   return response.json()
 }
 
-async function exchange(token_hash: string) {
+export async function exchange(token_hash: string) {
   const { data, error } = await client.auth.verifyOtp({ token_hash, type: 'magiclink' })
   if (error || !data.session) throw new Error()
 }
@@ -141,4 +141,27 @@ export function progressRemote(userId:string): import('../sync/replica').Remote 
     push: p => rpc('rusege_push',{p_expected:p.expected,p_total:p.total,p_saved:p.saved,
       p_skips:p.skips,p_start:p.start,p_blocks:p.blocks}),
   }
+}
+
+// Always send the actual signed-in user's JWT for decisions, never a user ID from a QR.
+export type PairRequest =
+  | {action:'start';secret:string}
+  | {action:'cancel'|'verify';code:string;secret:string}
+  | {action:'approve'|'deny';code:string;email:string}
+
+export async function pairRequest(body:PairRequest, signal?:AbortSignal):Promise<Reply & {code?:string}> {
+  const headers:Record<string,string> = {'Content-Type':'application/json',apikey:key}
+  let payload:object = body
+  if ('email' in body) {
+    const {data:{session},error} = await client.auth.getSession()
+    if(error || !session || session.user.email!==body.email) throw Error()
+    headers.Authorization = 'Bearer '+session.access_token
+    payload = {action:body.action,code:body.code}
+  }
+  const response = await fetch(url+'/functions/v1/qr-auth',{
+    method:'POST',headers,body:JSON.stringify(payload),signal,cache:'no-store',credentials:'omit',
+    keepalive:body.action==='cancel',
+  })
+  if (!response.ok) throw Error()
+  return response.json()
 }
