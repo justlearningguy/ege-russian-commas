@@ -103,9 +103,9 @@ export function Trainer({
     ? [...s.skips.filter(item => item.id !== q.id), q].slice(-12) : s.skips, [mode,q,result,s.skips])
   const upcoming = useMemo(() => {
     if (mode !== 'auto' || !canReorder) return deck
-    const rest = recommend(progress.history, deck.slice(index+1), Date.now(), skips).deck
+    const rest = recommend(progress.history, deck.slice(index+1), Date.now(), skips, !!result).deck
     return [...deck.slice(0,index+1), ...rest]
-  }, [mode,deck,index,progress.history,canReorder,skips])
+  }, [mode,deck,index,progress.history,canReorder,skips,result])
   const move = (direction: -1 | 1, queue = direction === 1 ? upcoming : deck) => {
     const change = moveCard(s,direction,activeTime(),queue)
     if (!change) return
@@ -146,9 +146,9 @@ export function Trainer({
       seconds: Math.floor(activeTime() / 1000),
     }
     setJustChecked(attempt.uid)
-    update({ result: attempt, skips: [] })
+    update({ result: attempt })
     setHint(false)
-    record(attempt, mode === 'auto' ? [] : undefined)
+    record(attempt)
   }
   const special = typeof mode !== 'number' && mode !== 'auto'
   const title =

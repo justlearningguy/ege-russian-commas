@@ -51,6 +51,7 @@ function difficulty(history: Attempt[]) {
   type Sample = { failed:boolean; first:boolean; seconds:number; task:Attempt['task'] }
   const groups = new Map<string | number, Sample[]>()
   const seen = new Set<string>()
+  const tried = new Map<number,number>()
   function add(key:string | number, row:Sample) {
     const group = groups.get(key) ?? []
     group.push(row)
@@ -58,6 +59,7 @@ function difficulty(history: Attempt[]) {
   }
   for (const a of history) {
     const row = {failed:!a.correct, first:!seen.has(a.id), seconds:a.seconds, task:a.task}
+    if (row.first) tried.set(a.task, (tried.get(a.task) ?? 0) + 1)
     seen.add(a.id)
     add(a.task,row)
     for (const tag of new Set(a.tags)) {
@@ -79,16 +81,22 @@ function difficulty(history: Attempt[]) {
     const slow = times.reduce((total,r) => total + Math.min(1,Math.max(0,r.seconds / baseline.get(r.task)! - 1)),0)
     weights.set(key, 8*(rate(first)-1/3) + 5*(rate(rows.slice(-20))-1/3) + slow/(times.length+1))
   }
-  return weights
+  return {weights, tried, seen}
 }
 
 // Only move one item. The next choice uses the next actual answer, including skips.
-export function recommend(history: Attempt[], candidates: Exercise[], now = Date.now(), skipped: Exercise[] = []) {
+export function recommend(history: Attempt[], candidates: Exercise[], now = Date.now(), skipped: Exercise[] = [], afterAnswer = false) {
   const due = dueWords(history,now)
   const reviewWord = !history.slice(-6).some(a=>a.task===4 && now-a.date < 86400000)
-  const weights = difficulty(history)
-  const recentSkips = skipped.slice(-12).reverse()
-  const avoid = new Set(recentSkips.map(q => q.id))
+  const {weights, tried, seen} = difficulty(history)
+  // Keep skipped IDs across answers, but stop penalizing entire topics after a solve.
+  const recentSkips = afterAnswer ? [] : skipped.slice(-12).reverse()
+  const avoid = new Set(skipped.slice(-12).map(q => q.id))
+  // Every third turn after the initial consolidation, explore underused numbers.
+  // Never take a scheduled stress review slot for exploration.
+  const explore = history.length >= 4 && history.length % 3 === 1 &&
+    !(reviewWord && candidates.some(q => q.stress && due.has(q.id)))
+  const recentTasks = new Set(history.slice(-6).map(a => a.task))
   // A stride coprime with 26 reaches every task instead of cycling through
   // the first few entries in the bank. Keep the order reproducible after sync.
   const pivot = recentSkips[0]?.taskNumber
@@ -120,6 +128,12 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
       if (changeTopic && q.taskNumber === last?.task) score -= 38
       if (last?.task === q.taskNumber) score -= 2
       score += (weights.get(tag) ?? 0) + .65 * (weights.get(q.taskNumber) ?? 0)
+      if (explore) {
+        const count = tried.get(q.taskNumber) ?? 0
+        // Keep difficulty as a tie-breaker within comparably familiar material.
+        score = score * .15 + (kind === 'new' ? 18 : 0) +
+          (count === 0 ? 40 : 24 / Math.sqrt(count)) - (recentTasks.has(q.taskNumber) ? 55 : 0)
+      }
       const overdue = due.get(q.id)
       if (q.stress && overdue !== undefined) {
         score = (reviewWord ? 115 : -45) + Math.min(12,overdue)
@@ -133,7 +147,8 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
         const offset = (ALL_TASKS.indexOf(q.taskNumber)-rotation+ALL_TASKS.length)%ALL_TASKS.length
         score += (1-offset/ALL_TASKS.length)*1.2
       }
-      if (avoid.has(q.id)) score -= 300
+      if (seen.has(q.id) && overdue === undefined) score -= 400
+      if (avoid.has(q.id) && !(afterAnswer && overdue !== undefined)) score -= 300
       if (q.key === 'pending') score -= 200
       // Prefer examples concentrated on the target, without excluding mixed sentences.
       score += (q.focus && !pivot ? Object.values(q.focus).filter(t => t === tag).length / Math.max(1,Object.keys(q.focus).length) : 0)

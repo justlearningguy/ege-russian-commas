@@ -84,3 +84,25 @@ test('Авто сравнивает скорость с личной медиа�
   history.push(sample('a','a',60,false,16),sample('b','b',25,false,17),sample('c','c',12,false,18))
   assert.equal(recommend(history,[card('a',16),card('b',17)],now).reason.tag,'b')
 })
+
+test('Авто переключается на новую тему после четырёх попыток даже при накопленных ошибках',()=>{
+  const h=[sample('x','weak',20,true),sample('y','weak',20,true),sample('z','other',15,true,18),sample('w','weak',15,true)]
+  const unseen=card('unseen',19)
+  const pool=[card('weak'),card('other',18),unseen]
+  assert.equal(recommend(h,pool,now).deck[0],unseen)
+  assert.notEqual(recommend(h,pool,now,[unseen],true).deck[0],unseen)
+})
+
+test('Новые темы не вытесняют интервальное повторение №4 даже в ход смены номера',()=>{
+  const words=stressPool.slice(0,4)
+  const h=words.map(q=>({...sample(q.id,q.ruleTags[0],5,false,4),date:now-3*86400000}))
+  const pool=[...words,...base.slice(0,20)]
+  const repeats=[]
+  for(let i=0;i<15;i++){
+    const deck=makeDeck(pool,'auto','',{history:h,saved:[]})
+    const q=recommend(h,deck,now).deck[0]
+    if(q.stress) repeats.push(i)
+    h.push(sample(q.id,q.ruleTags[0],5,false,q.taskNumber))
+  }
+  assert.deepEqual(repeats,[0,7,14])
+})
