@@ -109,7 +109,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
       return {...prev,deck,skips:fresh.skips}
     })
   },[cloud.remoteUpdate,pool,progress])
-  const [theory, setTheory] = useState<Task>(typeof s.mode === 'number' ? s.mode : 17)
+  const [theory, setTheory] = useState<Task|'pronouns'>(typeof s.mode === 'number' || s.mode==='pronouns' ? s.mode : 17)
   const [focus, setFocus] = useState('')
   useEffect(() => {
     document.documentElement.dataset.theme = night ? 'night' : 'day'
@@ -131,7 +131,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   }
   const start = (mode: Mode, tag = '', limit?: number, review = false) => {
     setSession({ ...session(pool, progress, mode, tag, limit, review), serial: s.serial + 1 })
-    if (typeof mode === 'number') setTheory(mode)
+    if (typeof mode === 'number' || mode==='pronouns') setTheory(mode)
     go('trainer')
   }
   const commit = (next:Progress, skips?:string[]) => {
@@ -257,7 +257,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
       </nav>
       {(page==='trainer'||page==='theory') && <TaskRail counts={counts} theory={page==='theory'}
         mode={page==='theory'?theory:s.mode} choose={mode=>{
-          if(page==='theory' && typeof mode==='number'){
+          if(page==='theory' && (typeof mode==='number'||mode==='pronouns')){
             setFocus('')
             setTheory(mode)
             window.scrollTo({top:0,behavior:'instant'})

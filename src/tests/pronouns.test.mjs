@@ -77,3 +77,14 @@ test('Отдельный режим доступен при пустой оче�
   assert.ok(correct(q).length)
   assert.deepEqual(makeDeck([{taskNumber:4,id:'test'}],'pronouns','',{history:[],saved:[]}),[])
 })
+
+import { searchPronouns } from '../rules/pronouns.ts'
+test('Справочник содержит девять разрядов и все формы из тренажёра',()=>{
+  assert.equal(searchPronouns('').length,9)
+  for(const w of words){
+    const found=searchPronouns(w.word)
+    assert.ok(found.some(g=>g.title.toLowerCase().slice(0,7)===w.group.slice(0,7)&&g.list.includes(w.word.toLowerCase())),w.word)
+  }
+  assert.deepEqual(searchPronouns('  ЕЕ ').map(g=>g.title),['Личные','Притяжательные'])
+  assert.deepEqual(searchPronouns('Кто?').slice(0,2).map(g=>g.title),['Вопросительные','Относительные'])
+})

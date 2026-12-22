@@ -1,3 +1,4 @@
+import { PronounGuide } from './PronounGuide'
 import { Workshop } from './Workshop'
 import { paperGuide } from '../rules/reshu'
 import { TaskFilters, type Counts } from './TaskFilters'
@@ -40,16 +41,20 @@ export function Theory({
   focus,
   start,
 }: {
-  task: Task
+  task: Task | 'pronouns'
   counts: Counts
-  pick: (n: Task) => void
+  pick: (n: Task | 'pronouns') => void
   focus: string
-  start: (t: Task, tag: string) => void
+  start: (t: Task | 'pronouns', tag: string) => void
 }) {
   const [tag, setTag] = useState(focus)
   useEffect(() => {
     if (focus) document.getElementById('rule-' + focus)?.scrollIntoView({ block: 'start' })
   }, [focus])
+  if(task==='pronouns')return <>
+    <TaskFilters theory mode={task} tag="" counts={counts} change={pick}/>
+    <PronounGuide practice={()=>start('pronouns','')}/>
+  </>
   return (
     <>
       <TaskFilters theory mode={task} tag={tag} counts={counts} change={(next, rule) => {

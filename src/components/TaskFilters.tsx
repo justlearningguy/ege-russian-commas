@@ -8,7 +8,7 @@ import { theoryRules as rules } from '../rules'
 
 export type Counts = ReturnType<typeof coverage>
 type Props = { counts: Counts; tag: string } & (
-  | { theory: true; mode: Task; change: (task: Task, tag: string) => void }
+  | { theory: true; mode: Task | 'pronouns'; change: (task: Task | 'pronouns', tag: string) => void }
   | { theory?: false; today: number; openStats: () => void; mode: Mode; change: (mode: Mode, tag: string) => void }
 )
 
@@ -18,6 +18,7 @@ export function TaskFilters(props: Props) {
   const options = counts.map(({task, solved, total}) => ({
     value: String(task), label: '№' + task + (props.theory ? '' : ' · ' + solved + '/' + total),
   }))
+  if (props.theory) options.unshift({value:'pronouns',label:'Разряды местоимений'})
   if (!props.theory) {
     const errors = counts.reduce((n, task) => n + task.errors, 0)
     options.unshift({value:'auto', label:'Авто'}, {value:'pronouns',label:'Разряды местоимений'})
@@ -27,11 +28,12 @@ export function TaskFilters(props: Props) {
   }
   return (
     <div className="task-filters">
-      <Dropdown label={props.theory ? 'Номер задания' : 'Режим тренировки'} value={String(mode)}
+      <Dropdown label={props.theory ? 'Раздел теории' : 'Режим тренировки'} value={String(mode)}
         options={options} change={value => {
           const task = counts.find(t => String(t.task) === value)?.task
-          if (task) props.change(task, '')
-          else if (!props.theory && (value === 'pronouns' || value === 'auto' || value === 'mistakes' || value === 'saved'))
+          if (value==='pronouns') props.change('pronouns','')
+          else if (task) props.change(task, '')
+          else if (!props.theory && (value === 'auto' || value === 'mistakes' || value === 'saved'))
             props.change(value, '')
         }} />
       <div className="desktop-only filter-current">

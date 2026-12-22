@@ -15,11 +15,11 @@ export function TaskRail({ counts, mode, theory, choose }: Props) {
   const taskName = (n: Task) => '№' + n + ' ' + titles[n]
   return (
     <section className="number-picker" aria-label={theory ? 'Теория по номерам' : 'Выбор задания'}>
-      {!theory && <div className="practice-modes">
+      <div className="practice-modes">
         <button aria-pressed={mode==='pronouns'} onClick={()=>select('pronouns')}><BookOpen />Разряды местоимений</button>
-        <button aria-pressed={mode==='mistakes'} onClick={()=>select('mistakes')}><RotateCcw />Ошибки <span>{errors}</span></button>
-        <button aria-pressed={mode==='saved'} onClick={()=>select('saved')}><Bookmark />Из закладок</button>
-      </div>}
+        {!theory && <><button aria-pressed={mode==='mistakes'} onClick={()=>select('mistakes')}><RotateCcw />Ошибки <span>{errors}</span></button>
+        <button aria-pressed={mode==='saved'} onClick={()=>select('saved')}><Bookmark />Из закладок</button></>}
+      </div>
       <h2>Задания</h2>
       <div className="number-grid">
         {counts.map(({task,solved,total})=>{
