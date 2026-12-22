@@ -9,7 +9,7 @@ import { theoryRules as rules } from '../rules'
 export type Counts = ReturnType<typeof coverage>
 type Props = { counts: Counts; tag: string } & (
   | { theory: true; mode: Task | 'pronouns'; change: (task: Task | 'pronouns', tag: string) => void }
-  | { theory?: false; today: number; openStats: () => void; mode: Mode; change: (mode: Mode, tag: string) => void }
+  | { theory?: false; today: number; practiced:boolean; openStats: () => void; mode: Mode; change: (mode: Mode, tag: string) => void }
 )
 
 export function TaskFilters(props: Props) {
@@ -47,8 +47,8 @@ export function TaskFilters(props: Props) {
           change={value => props.change(mode, value)} />
       )}
       {!props.theory && <button className="daily-count" onClick={props.openStats}
-        aria-label={'Выполнено сегодня — ' + props.today + '. Открыть профиль'} title="Выполнено сегодня">
-        <Flame key={props.today} className={props.today ? 'lit' : ''} />{props.today}<span className="desktop-only">сегодня</span>
+        aria-label={'Решено сегодня — ' + props.today + '. Открыть профиль'} title="Решено сегодня">
+        <Flame key={props.today} className={props.practiced ? 'lit' : ''} />{props.today}<span className="desktop-only">сегодня</span>
       </button>}
     </div>
   )

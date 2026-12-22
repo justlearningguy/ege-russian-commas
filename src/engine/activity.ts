@@ -6,24 +6,38 @@ export function dayDate(day: number) {
   const d = new Date(day * 86400000)
   return new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),12)
 }
-export function activity(history: Attempt[], today = dayNumber(new Date())) {
-  const ids = new Map<number, Set<string>>()
+// Match coverage: only cards whose latest answer is correct are solved.
+// Attribute each to its first success so spaced reviews never move a solve.
+export function activity(history: Attempt[], today = dayNumber(new Date()), pool?: readonly {id:string}[]) {
+  const allowed = pool && new Set(pool.map(q=>q.id))
+  const practice = new Set<number>()
+  const firstSuccess = new Map<string,number>()
+  const solved = new Set<string>()
   for (const a of history) {
+    if (allowed && !allowed.has(a.id)) continue
     const day = dayNumber(new Date(a.date))
     if (day > today) continue
-    const items = ids.get(day) ?? new Set<string>()
-    items.add(a.id)
-    ids.set(day, items)
+    practice.add(day)
+    if (a.correct) {
+      if (!firstSuccess.has(a.id)) firstSuccess.set(a.id,day)
+      solved.add(a.id)
+    } else solved.delete(a.id)
   }
-  const count = (day:number) => ids.get(day)?.size ?? 0
-  const days = [...ids.keys()].sort((a,b)=>a-b)
+  const totals = new Map<number,number>()
+  for (const id of solved) {
+    const day = firstSuccess.get(id)!
+    totals.set(day,(totals.get(day)??0)+1)
+  }
+  const count = (day:number) => totals.get(day) ?? 0
+  const practiced = (day:number) => practice.has(day)
+  const days = [...practice].sort((a,b)=>a-b)
   let run = 0, best = 0
   days.forEach((day,i) => {
     run = day === days[i-1]+1 ? run+1 : 1
     best = Math.max(run,best)
   })
   const current = (days.at(-1) ?? -Infinity) >= today-1 ? run : 0
-  return {count,today,current,best,first:days[0] ?? today}
+  return {count,practiced,today,current,best,first:days[0] ?? today}
 }
 export type Activity = ReturnType<typeof activity>
 export function calendar(anchor:number, month:boolean) {

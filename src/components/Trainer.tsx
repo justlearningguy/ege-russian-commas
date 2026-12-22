@@ -46,6 +46,7 @@ export interface Session extends FeedState {
 interface Props {
   pronouns:boolean
   pronounKey:string
+  practiced:boolean
   today: number
   pool: Exercise[]
   progress: Progress
@@ -65,7 +66,7 @@ export function Trainer(props:Props) {
   return props.state.mode==='pronouns' ? <PronounPractice {...props}/> : <ExamTrainer {...props}/>
 }
 
-function PronounPractice({visible,pronounKey,counts,today,start,openStats}:Props){
+function PronounPractice({visible,pronounKey,counts,today,practiced,start,openStats}:Props){
   const memory=()=>read<Memory>(pronounKey,{schedule:{}})
   const day=()=>dayNumber(new Date())
   const [cards,setCards]=useState(()=>[generate(memory(),day())])
@@ -95,7 +96,7 @@ function PronounPractice({visible,pronounKey,counts,today,start,openStats}:Props
   }}/>
   return <>
     {visible&&<div className="practice-toolbar">
-      <TaskFilters today={today} openStats={openStats} mode="pronouns" tag="" counts={counts} change={start}/>
+      <TaskFilters practiced={practiced} today={today} openStats={openStats} mode="pronouns" tag="" counts={counts} change={start}/>
       <div className="desktop-only card-movement" role="group" aria-label="Переход между заданиями">
         <button className="icon" disabled={!index} aria-label="Предыдущее задание" onClick={()=>move(-1)}><ChevronUp/></button>
         <button className="icon" aria-label="Следующее задание" onClick={()=>move(1)}><ChevronDown/></button>
@@ -109,7 +110,7 @@ function PronounPractice({visible,pronounKey,counts,today,start,openStats}:Props
 
 function ExamTrainer({
   state: s, pronouns, pronounKey,
-  counts, pool, progress, today,
+  counts, pool, progress, today, practiced,
   update,
   saved,
   save,
@@ -430,7 +431,7 @@ function ExamTrainer({
   return (
     <>
       {visible && <div className="practice-toolbar">
-        <TaskFilters today={today} openStats={openStats} mode={mode} tag={tag} counts={counts} change={start} />
+        <TaskFilters practiced={practiced} today={today} openStats={openStats} mode={mode} tag={tag} counts={counts} change={start} />
         <div className="desktop-only card-movement" role="group" aria-label="Переход между заданиями">
           <button className="icon" disabled={index===0 && !bonus} aria-label="Предыдущее задание"
             title="Предыдущее задание (Shift + ↑)" aria-keyshortcuts="Shift+ArrowUp" onClick={()=>move(-1)}><ChevronUp /></button>

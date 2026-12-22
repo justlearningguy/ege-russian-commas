@@ -294,8 +294,9 @@ test('Дневная статистика учитывает уникальны�
   h.push(item(0),item(0),item(0,'b'))
   const after = activity(h,today)
   assert.equal(after.current,3)
-  assert.equal(after.count(today),2)
-  assert.equal(after.count(today-1),1)
+  assert.equal(after.count(today),0)
+  assert.ok(after.practiced(today))
+  assert.equal(after.count(today-1),0)
   assert.equal(activity([],today).best,0)
   assert.equal(activity([],today).current,0)
 })
@@ -359,4 +360,24 @@ test('Примеры правил содержат полные варианты
   for (const r of rules) {
     for (const v of [r.good,r.bad]) assert.ok(!v.includes('…') && v.length>12,r.id)
   }
+})
+
+test('Сумма календаря за две недели совпадает с прогрессом по текущей базе',()=>{
+  const today=dayNumber(new Date(2026,1,15))
+  const items=Array.from({length:244},(_,i)=>({id:'card'+i,taskNumber:17}))
+  const attempt=(i,d,correct=true)=>({...record(i,correct),id:'card'+i,date:dayDate(today+d).getTime()})
+  const history=[...Array.from({length:209},(_,i)=>attempt(i,-7)),
+    ...Array.from({length:105},(_,i)=>attempt(i+139,0)),attempt(999,0)]
+  function check(expected){
+    const daily=activity(history,today,items)
+    const total=coverage(items,history).reduce((sum,r)=>sum+r.solved,0)
+    assert.equal(daily.count(today-7),expected)
+    assert.equal(daily.count(today),35)
+    assert.equal(daily.count(today-7)+daily.count(today),total)
+  }
+  check(209)
+  history.push(attempt(1,0,false))
+  check(208)
+  history.push(attempt(1,0))
+  check(209)
 })

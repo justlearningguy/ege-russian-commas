@@ -59,7 +59,7 @@ function difficulty(history: Attempt[]) {
   }
   for (const a of history) {
     const row = {failed:!a.correct, first:!seen.has(a.id), seconds:a.seconds, task:a.task}
-    if (row.first) tried.set(a.task, (tried.get(a.task) ?? 0) + 1)
+    tried.set(a.task, (tried.get(a.task) ?? 0) + 1)
     seen.add(a.id)
     add(a.task,row)
     for (const tag of new Set(a.tags)) {
@@ -92,10 +92,25 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
   // Keep skipped IDs across answers, but stop penalizing entire topics after a solve.
   const recentSkips = afterAnswer ? [] : skipped.slice(-12).reverse()
   const avoid = new Set(skipped.slice(-12).map(q => q.id))
-  // Every third turn after the initial consolidation, explore underused numbers.
-  // Never take a scheduled stress review slot for exploration.
-  const explore = history.length >= 4 && history.length % 3 === 1 &&
-    !(reviewWord && candidates.some(q => q.stress && due.has(q.id)))
+  // Compare only numbers with a fresh card left. Count retries as practice,
+  // but keep first-answer accuracy separate in difficulty().
+  const available = new Set<number>()
+  for (const q of candidates)
+    if (!seen.has(q.id) && !avoid.has(q.id) && q.key !== 'pending') available.add(q.taskNumber)
+  const counts = [...available].map(task=>tried.get(task) ?? 0)
+  const least = counts.length ? Math.min(...counts) : 0
+  const spread = Math.max(least,...counts) - least
+  const stressTurn = reviewWord && candidates.some(q => q.stress && due.has(q.id) && (afterAnswer || !avoid.has(q.id)))
+  const uneven = spread > 0 && (least === 0 || spread > Math.sqrt(least))
+  const untouched = counts.filter(n=>n===0).length
+  // Mix discovery with repair from the outset. Ease off as coverage catches up.
+  const turn = history.length
+  const manyNew = untouched > 0 && untouched * 3 >= counts.length
+  const discover = manyNew ? turn % 2 === 0 : turn % 3 === 1
+  const catchUp = uneven && (manyNew ? turn % 4 === 3 : turn % 3 === 2)
+  const familiar = counts.filter(n=>n>0)
+  const explore = (turn >= 4 || (turn === 2 && untouched > 1)) && !stressTurn && (discover || catchUp)
+  const baseline = catchUp && familiar.length ? Math.min(...familiar) : least
   const recentTasks = new Set(history.slice(-6).map(a => a.task))
   // A stride coprime with 26 reaches every task instead of cycling through
   // the first few entries in the bank. Keep the order reproducible after sync.
@@ -128,11 +143,15 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
       if (changeTopic && q.taskNumber === last?.task) score -= 38
       if (last?.task === q.taskNumber) score -= 2
       score += (weights.get(tag) ?? 0) + .65 * (weights.get(q.taskNumber) ?? 0)
-      if (explore) {
-        const count = tried.get(q.taskNumber) ?? 0
-        // Keep difficulty as a tie-breaker within comparably familiar material.
-        score = score * .15 + (kind === 'new' ? 18 : 0) +
-          (count === 0 ? 40 : 24 / Math.sqrt(count)) - (recentTasks.has(q.taskNumber) ? 55 : 0)
+      const count = tried.get(q.taskNumber) ?? 0
+      const excess = Math.max(0,count - baseline)
+      if (explore && !(spaced && untouched <= 1)) {
+        // A fresh rule in a familiar number should not eclipse a neglected one.
+        const gap = catchUp && count===0 && familiar.length ? 35 : Math.min(72,18 * excess)
+        score = score * .12 - gap - (recentTasks.has(q.taskNumber) ? 22 : 0)
+        if (last?.task === q.taskNumber) score -= 32
+      } else if (!spaced && history.length >= 4 && uneven) {
+        score -= Math.min(24, 6 * Math.log2(1 + excess / (least + 1)))
       }
       const overdue = due.get(q.id)
       if (q.stress && overdue !== undefined) {

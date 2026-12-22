@@ -83,9 +83,9 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [])
-  const daily = useMemo(() => activity(progress.history,today), [progress.history,today])
   const [extra, setExtra] = useState<Exercise[]>(() => uniqueImports(read(keys.pool, [])))
   const pool = useMemo(() => [...builtIn, ...extra], [extra])
+  const daily = useMemo(() => activity(progress.history,today,pool), [progress.history,today,pool])
   const modeKey = 'zap.trainer.mode.' + (userId ?? 'local')
   const pronounKey = 'zap.pronouns.' + (userId ?? 'local')
   const [pronouns,setPronouns] = useState(()=>read(pronounKey+'.enabled',false))
@@ -164,7 +164,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           <Trainer
             pronounKey={pronounKey}
             pronouns={pronouns}
-            today={daily.count(today)}
+            today={daily.count(today)} practiced={daily.practiced(today)}
             state={s}
             visible={page === 'trainer'}
             update={(p) => setSession((prev) => ({ ...prev, ...p }))}

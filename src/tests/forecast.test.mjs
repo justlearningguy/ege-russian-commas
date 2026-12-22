@@ -9,7 +9,7 @@ import { pack,unpack } from '../sync/codec.ts'
 const date = new Date(2026,2,29).getTime()
 const row=(task,i,correct=true)=>({task,date:date+i,id:task+'-'+i,uid:crypto.randomUUID(),correct,seconds:10,tags:[],mistakes:[]})
 
-test('№22 — пять ответов, одна карточка в день, повтор после полуночи учитывается снова',async()=>{
+test('№22 — пять ответов, одна карточка в день, повтор после полуночи продлевает серию без дубля',async()=>{
   const q=paperPool.find(q=>q.taskNumber===22)
   const a={...row(22,0),id:q.id,tags:q.ruleTags,...comparePaper(q,'00000')}
   assert.equal(a.mistakes.length,5)
@@ -20,7 +20,7 @@ test('№22 — пять ответов, одна карточка в день, 
   for(const rows of [history,restored]){
     const daily=activity(rows,day)
     assert.equal(daily.count(day-1),1)
-    assert.equal(daily.count(day),2)
+    assert.equal(daily.count(day),1)
     assert.equal(daily.current,2)
   }
   assert.deepEqual(forecast(restored),forecast(history))

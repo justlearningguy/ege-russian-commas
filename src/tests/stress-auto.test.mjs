@@ -106,3 +106,42 @@ test('Новые темы не вытесняют интервальное по�
   }
   assert.deepEqual(repeats,[0,7,14])
 })
+
+test('Авто охватывает нетронутые номера даже при постоянных ошибках в пяти номерах',()=>{
+  const history=[]
+  const pool=[]
+  for(let n=1;n<=26;n++){
+    if(n<=5) for(let i=0;i<12;i++) history.push(sample(n+'-'+i,'rule'+n,30,true,n))
+    for(let i=0;i<35;i++) pool.push({...card('rule'+n,n),id:n+'-new-'+i})
+  }
+  const selected=[]
+  for(let i=0;i<35;i++){
+    const q=recommend(history,pool,now).deck[0]
+    pool.splice(pool.indexOf(q),1)
+    selected.push(q.taskNumber)
+    history.push(sample(q.id,q.ruleTags[0],30,q.taskNumber<=5,q.taskNumber))
+  }
+  const discoveries=new Set(selected.filter(n=>n>5)).size
+  assert.ok(discoveries>=14 && discoveries<=20)
+  assert.ok(selected.filter(n=>n<=5).length>=5)
+  assert.ok(selected.filter(n=>n>5).length>discoveries)
+})
+
+test('Даже повторы одной сложной карточки дают приоритет номерам с малым числом попыток',()=>{
+  const history=Array.from({length:25},()=>sample('retry','weak',30,true,16))
+  history.push(sample('x','rare',20,false,17),sample('y','rare',20,false,17),sample('z','other',20,false,18))
+  const pool=[card('weak',16),card('rare',17)]
+  assert.equal(recommend(history,pool,now).deck[0].taskNumber,17)
+})
+
+test('Новый профиль с одними ошибками получает и новые номера, и закрепление',()=>{
+  const h=[]
+  const pool=Array.from({length:26},(_,i)=>card('rule'+i,i+1))
+  for(let i=0;i<26;i++){
+    const deck=pool.map(q=>({...q,id:q.id+'-'+i}))
+    const next=recommend(h,deck,now).deck[0]
+    h.push(sample(next.id,next.ruleTags[0],20,true,next.taskNumber))
+  }
+  const distinct=new Set(h.map(a=>a.task)).size
+  assert.ok(distinct>=12 && distinct<22, String(distinct))
+})
