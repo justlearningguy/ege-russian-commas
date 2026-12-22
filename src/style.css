@@ -1561,3 +1561,13 @@ dialog.pair-dialog:not([open]) { display:none }
 .score-plot span { position:absolute; left:-26px; right:0; transform:translateY(-50%); display:flex; align-items:center; font-size:.75rem; color:var(--muted); gap:6px }
 .score-plot span::after { content:""; flex:1; border-top:1px dashed var(--line) }
 .score-plot i { position:absolute; width:12px; height:12px; border-radius:50%; background:var(--purple); border:2px solid var(--bg); transform:translate(-50%,-50%) }
+
+.pronoun-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:16px 0 }
+.pronoun-grid button { display:flex; flex-direction:column; align-items:start; justify-content:center; gap:5px; padding:10px; text-align:left; min-height:54px; border-radius:12px; border:1px solid var(--stroke); color:var(--regular); line-height:1.35; font-size:.94rem; overflow-wrap:anywhere }
+.pronoun-grid b { color:var(--ink); text-decoration:underline; text-underline-offset:3px }
+.pronoun-grid button.picked { background:var(--tint); border-color:var(--purple-strong) }
+.pronoun-grid button:disabled { opacity:1 }
+.pronoun-grid button.hit { color:var(--green); background:var(--mint); border-color:currentColor }
+.pronoun-grid button.miss { color:var(--red); background:var(--pink); border-color:currentColor }
+.pronoun-grid small { color:inherit; font-size:.82rem }
+@media (max-width:360px) { .pronoun-grid { grid-template-columns:1fr } }

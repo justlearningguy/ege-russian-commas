@@ -1,3 +1,7 @@
+import { Pronouns } from './Pronouns'
+import { generate,grade,type Memory,type Quiz } from '../engine/pronouns'
+import { dayNumber } from '../engine/activity'
+import { read, write } from '../engine/storage'
 import { pairMeaning, editExample, stressNote } from '../engine/wordNotes'
 import { Workshop } from './Workshop'
 import { paperGuide } from '../rules/reshu'
@@ -30,6 +34,9 @@ import { breakdown, readingNotes } from '../engine/explanations'
 import { Correction } from './Correction'
 
 export interface Session extends FeedState {
+  bonus?:boolean
+  bonusStart?:number
+  quizzes?:Record<number,Quiz>
   skips: Exercise[]
   mode: Mode
   tag: string
@@ -37,6 +44,8 @@ export interface Session extends FeedState {
   limit?: number
 }
 interface Props {
+  pronouns:boolean
+  pronounKey:string
   today: number
   pool: Exercise[]
   progress: Progress
@@ -53,7 +62,7 @@ interface Props {
   visible: boolean
 }
 export function Trainer({
-  state: s,
+  state: s, pronouns, pronounKey,
   counts, pool, progress, today,
   update,
   saved,
@@ -66,11 +75,20 @@ export function Trainer({
 }: Props) {
   const { mode, tag, deck, index, result, selected } = s
   const q = result && deck[index] ? matchingVariant(deck[index], selected) : deck[index]
+  const enabled = pronouns && mode==='auto'
+  const bonus = enabled && !!s.bonus
+  const quizzes=s.quizzes??{}
+  const memory=()=>read<Memory>(pronounKey,{schedule:{}})
+  const offer=enabled && !!q && index >= (s.bonusStart??0) && (index-(s.bonusStart??0))%8===0
+  const priorTarget=s.quizzes?.[index-8]?.target
+  const preview=useMemo(()=>offer?generate(memory(),dayNumber(new Date()),priorTarget):undefined,[index,offer,pronounKey,s.frames,priorTarget])
+  const quiz=enabled ? quizzes[index]??preview : undefined
+  const earlier=enabled ? quizzes[index-1] : undefined
   const [hint, setHint] = useState(false)
   const feedback = useRef<HTMLDivElement>(null)
   const [justChecked, setJustChecked] = useState('')
   useEffect(() => {
-    if (!result || !visible || !feedback.current) return
+    if (bonus || !result || !visible || !feedback.current) return
     const el = feedback.current
     const viewport = el.closest('.exercise-feed')!
     const offset = el.getBoundingClientRect().top - viewport.getBoundingClientRect().top
@@ -80,7 +98,7 @@ export function Trainer({
   }, [result, visible, s.serial])
   const [inView, setInView] = useState(!document.hidden)
   const launch = useRef(0)
-  const running = !!q && !result && visible && inView
+  const running = !bonus && !!q && !result && visible && inView
   useEffect(() => {
     const change = () => setInView(!document.hidden)
     document.addEventListener('visibilitychange', change)
@@ -109,12 +127,23 @@ export function Trainer({
     return [...deck.slice(0,index+1), ...rest]
   }, [mode,deck,index,progress.history,canReorder,skips,result])
   const move = (direction: -1 | 1, queue = direction === 1 ? upcoming : deck) => {
+    if (bonus && !q) {
+      const kept={...quizzes}
+      delete kept[index]
+      update({bonus:false,quizzes:kept})
+      return
+    }
+    if (quiz && ((direction===1 && !bonus)||(direction===-1 && bonus))) {
+      update({bonus:!bonus,quizzes:{...quizzes,[index]:quiz}})
+      return
+    }
     const change = moveCard(s,direction,activeTime(),queue)
     if (!change) return
+    const next={...change,bonus:direction===-1 && !!earlier}
     if (direction === 1 && mode === 'auto' && !result) {
       remember(skips.map(item => item.id))
-      update({...change, skips})
-    } else update(change)
+      update({...next, skips})
+    } else update(next)
   }
   useEffect(()=>{
     if(!visible)return
@@ -172,14 +201,21 @@ export function Trainer({
     ? deck.length ? 'Тренировка завершена' : 'Нет сохранённых заданий'
     : mode === 'mistakes' ? errors ? 'Тренировка завершена' : 'Нет заданий с ошибками'
     : more ? 'Тренировка завершена' : 'В этой подборке нет новых заданий'
+  function renderQuiz(card:Quiz) {
+    return <Pronouns quiz={card} advance={()=>move(1)} change={updated=>{
+      if(updated.checked && !card.checked)write(pronounKey,grade(updated,memory(),dayNumber(new Date())))
+      update({quizzes:{...quizzes,[index]:updated}})
+    }}/>
+  }
   function renderCard(slot: number) {
     const item = upcoming[slot]
     if (!item) return <div className="sheet empty">Итоги тренировки</div>
-    const active = slot === index
+    const current = slot === index
+    const active = !bonus && current
     const frame = s.frames[item.id]
-    const draft = (active ? s.draft : frame?.draft) ?? ''
-    const selected = active ? s.selected : frame?.selected ?? []
-    const result = active ? s.result : frame?.result ?? null
+    const draft = (current ? s.draft : frame?.draft) ?? ''
+    const selected = current ? s.selected : frame?.selected ?? []
+    const result = current ? s.result : frame?.result ?? null
     const q = result ? matchingVariant(item, selected) : item
     const fresh = active && !!result && result.uid === justChecked
     const restored = !!result && !fresh
@@ -344,9 +380,9 @@ export function Trainer({
       {visible && <div className="practice-toolbar">
         <TaskFilters today={today} openStats={openStats} mode={mode} tag={tag} counts={counts} change={start} />
         <div className="desktop-only card-movement" role="group" aria-label="Переход между заданиями">
-          <button className="icon" disabled={index===0} aria-label="Предыдущее задание"
+          <button className="icon" disabled={index===0 && !bonus} aria-label="Предыдущее задание"
             title="Предыдущее задание (Shift + ↑)" aria-keyshortcuts="Shift+ArrowUp" onClick={()=>move(-1)}><ChevronUp /></button>
-          <button className="icon" disabled={!q} aria-label="Следующее задание"
+          <button className="icon" disabled={!q&&!bonus} aria-label="Следующее задание"
             title="Следующее задание (Shift + ↓)" aria-keyshortcuts="Shift+ArrowDown" onClick={()=>move(1)}><ChevronDown /></button>
         </div>
       </div>}
@@ -362,10 +398,10 @@ export function Trainer({
           </span>
         </div>
       )}
-      <Feed serial={s.serial} visible={visible} move={move}
-        previous={index > 0 && renderCard(index-1)}
-        following={q && renderCard(index+1)}>
-      {!q ? (
+      <Feed serial={s.serial*2+Number(bonus)} visible={visible} move={move}
+        previous={bonus?renderCard(index):earlier?renderQuiz(earlier):index > 0 && renderCard(index-1)}
+        following={!bonus && quiz?renderQuiz(quiz):bonus&&!q?renderCard(index):q && renderCard(index+1)}>
+      {bonus && quiz ? renderQuiz(quiz) : !q ? (
         <section className="sheet empty">
           {mode === 'saved' ? <Bookmark /> : <ListChecks />}
           <h2>{heading}</h2>
@@ -375,6 +411,7 @@ export function Trainer({
           {!done && mode === 'saved' && !deck.length && <p>Добавляйте задания в закладки, чтобы вернуться к ним позже.</p>}
           {!done && errors > 0 && <p>Заданий с ошибками — {errors}.</p>}
           <div className="buttons">
+            {enabled && <button className="secondary" onClick={()=>update({bonus:true,quizzes:{...quizzes,[index]:generate(memory(),dayNumber(new Date()))}})}>Разряды местоимений</button>}
             {more && mode !== 'saved' && <button className="primary" onClick={() => start(mode, tag, s.limit)}>
               {mode === 'mistakes' ? 'Продолжить работу над ошибками' : s.review ? 'К новым заданиям' : 'Продолжить'}
             </button>}

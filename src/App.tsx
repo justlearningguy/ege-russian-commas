@@ -87,6 +87,8 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   const [extra, setExtra] = useState<Exercise[]>(() => uniqueImports(read(keys.pool, [])))
   const pool = useMemo(() => [...builtIn, ...extra], [extra])
   const modeKey = 'zap.trainer.mode.' + (userId ?? 'local')
+  const pronounKey = 'zap.pronouns.' + (userId ?? 'local')
+  const [pronouns,setPronouns] = useState(()=>read(pronounKey+'.enabled',false))
   const [s, setSession] = useState(() => {
     const saved = read<unknown>(modeKey, 'auto')
     const mode = saved === 'saved' || saved === 'mistakes' || (saved === 'import' && extra.length)
@@ -101,7 +103,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     // A slow restore should not replace a draft or remove previous cards.
     setSession(prev => {
       const fresh = session(pool,progress,prev.mode,prev.tag,prev.limit,prev.review)
-      if (!prev.index && !prev.draft && !prev.selected.length && !prev.result && !Object.keys(prev.frames).length)
+      if (!prev.bonus && !prev.index && !prev.draft && !prev.selected.length && !prev.result && !Object.keys(prev.frames).length)
         return {...fresh,serial:prev.serial+1}
       const deck = reconcileDeck(prev,fresh.deck,prev.mode==='saved'||prev.mode==='mistakes')
       return {...prev,deck,skips:fresh.skips}
@@ -160,6 +162,8 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
         {warning && <p role="alert">{warning}</p>}
         <div className="trainer-root" hidden={page !== 'trainer'}>
           <Trainer
+            pronounKey={pronounKey}
+            pronouns={pronouns}
             today={daily.count(today)}
             state={s}
             visible={page === 'trainer'}
@@ -208,7 +212,11 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           }} />
         )}
         {page === 'settings' && (
-          <Settings sync={userId ? cloud.sync : undefined} status={cloud.status} night={night} toggle={() => setNight(!night)} progress={progress}
+          <Settings pronouns={pronouns} togglePronouns={()=>{
+            write(pronounKey+'.enabled',!pronouns)
+            setPronouns(!pronouns)
+            setSession(prev=>({...prev,bonus:false,bonusStart:prev.index,quizzes:{}}))
+          }} sync={userId ? cloud.sync : undefined} status={cloud.status} night={night} toggle={() => setNight(!night)} progress={progress}
             size={pool.length} current={s.deck[s.index]} sources={() => go('sources')}
             commit={p => {
               commit(p)

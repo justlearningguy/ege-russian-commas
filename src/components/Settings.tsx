@@ -1,4 +1,4 @@
-import { Database, Download, Moon, Sun, ChevronRight } from 'lucide-react'
+import { BookOpen, Database, Download, Moon, Sun, ChevronRight } from 'lucide-react'
 import { type Exercise, type Progress, plural } from '../engine/model'
 import { download, mergeProgress } from '../engine/storage'
 import { UploadFile, SourceNote } from './Sources'
@@ -13,6 +13,8 @@ const keyTitle = {
 }
 
 interface Props {
+  pronouns:boolean
+  togglePronouns:()=>void
   sync?: () => Promise<void>
   status: string
   night: boolean
@@ -24,13 +26,18 @@ interface Props {
   sources: () => void
 }
 
-export function Settings({sync,status,night, toggle, progress, commit, current, size, sources}: Props) {
+export function Settings({pronouns,togglePronouns,sync,status,night, toggle, progress, commit, current, size, sources}: Props) {
   return (
     <div className="stack">
       <section className="sheet block preferences">
         <button className="setting" role="switch" aria-checked={night} onClick={toggle}>
           {night ? <Moon /> : <Sun />}
           <span>Тёмная тема</span>
+          <i aria-hidden="true" />
+        </button>
+        <button className="setting" role="switch" aria-checked={pronouns} onClick={togglePronouns}>
+          <BookOpen />
+          <span>Разряды местоимений<small>В ленте «Авто» · прогресс только на этом устройстве, отдельно от ЕГЭ</small></span>
           <i aria-hidden="true" />
         </button>
         <button className="setting" onClick={sources}>

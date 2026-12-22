@@ -1,0 +1,26 @@
+import { matches,type Quiz } from '../engine/pronouns'
+
+export function Pronouns({quiz:q,change,advance}:{quiz:Quiz;change:(q:Quiz)=>void;advance:()=>void}){
+  const correct=q.items.every((_,i)=>matches(q,i))
+  const submit=()=>q.checked?advance():change({...q,checked:true})
+  return <article className="sheet exercise pronouns">
+    <div className="question">
+      <div className="section-id">Разряды местоимений · вне ЕГЭ</div>
+      <h2>Выберите {q.target} местоимения</h2>
+      <div className="pronoun-grid">
+        {q.items.map((w,i)=>{
+          const picked=q.picks.includes(i)
+          const right=w.group===q.target
+          return <button key={w.id} disabled={q.checked} aria-pressed={picked}
+            className={q.checked?(matches(q,i)?right?'hit':'':'miss'):picked?'picked':''}
+            onClick={()=>change({...q,picks:picked?q.picks.filter(x=>x!==i):[...q.picks,i]})}>
+            <span>{w.before}<b>{w.word}</b>{w.after}</span>
+            {q.checked&&<small>{right?(picked?'✓ ':'Пропущено · '):picked?'Лишнее · ':''}{w.group}</small>}
+          </button>
+        })}
+      </div>
+      {q.checked&&<p role="status"><b>{correct?'Верно!':'Есть ошибки.'}</b> Правильный ответ — {q.items.filter(w=>w.group===q.target).map(w=>w.word.toLowerCase()).join(', ')}.</p>}
+    </div>
+    <div className="actions checking"><button className="primary check" disabled={!q.picks.length} onClick={submit}>{q.checked?'Далее':'Проверить'}</button></div>
+  </article>
+}
