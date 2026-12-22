@@ -91,7 +91,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   const [pronouns,setPronouns] = useState(()=>read(pronounKey+'.enabled',false))
   const [s, setSession] = useState(() => {
     const saved = read<unknown>(modeKey, 'auto')
-    const mode = saved === 'saved' || saved === 'mistakes' || (saved === 'import' && extra.length)
+    const mode = saved === 'pronouns' || saved === 'saved' || saved === 'mistakes' || (saved === 'import' && extra.length)
       ? saved : pool.find(q => q.taskNumber === saved)?.taskNumber ?? 'auto'
     return session(pool, progress, mode)
   })

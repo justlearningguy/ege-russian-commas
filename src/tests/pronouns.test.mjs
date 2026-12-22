@@ -45,3 +45,35 @@ test('Интервалы слова, досрочное повторение, с
   const retry=generate({...missed,last:undefined},12)
   assert.equal(retry.target,q.target)
 })
+
+import { pronounGap } from '../engine/pronouns.ts'
+import { makeDeck } from '../engine/training.ts'
+
+test('Авто — приоритет ошибок и наступивших повторов, пауза до срока',()=>{
+  const schedule=Object.fromEntries(words.map(w=>[w.id,{level:1,due:13}]))
+  const memory={schedule}
+  assert.equal(pronounGap(memory,12),Infinity)
+  assert.ok(Number.isFinite(pronounGap(memory,13)))
+  const id=words[0].id
+  delete schedule[id]
+  const newGap=pronounGap(memory,12)
+  assert.ok(newGap>pronounGap({schedule:{}},12))
+  schedule[id]={level:1,due:12}
+  const dueGap=pronounGap(memory,12)
+  assert.ok(dueGap<newGap)
+  schedule[id]={level:-1,due:12}
+  assert.ok(pronounGap(memory,12)<dueGap)
+  const q=generate(memory,12,words[0].group,true)
+  assert.equal(q.target,words[0].group)
+  q.picks=correct(q)
+  assert.deepEqual(q.picks.map(i=>q.items[i].id),[id])
+  assert.equal(pronounGap(grade(q,memory,12),12),Infinity)
+})
+
+test('Отдельный режим доступен при пустой очереди и не берёт задания ЕГЭ',()=>{
+  const schedule=Object.fromEntries(words.map(w=>[w.id,{level:1,due:13}]))
+  const q=generate({schedule},12)
+  assert.equal(q.items.length,10)
+  assert.ok(correct(q).length)
+  assert.deepEqual(makeDeck([{taskNumber:4,id:'test'}],'pronouns','',{history:[],saved:[]}),[])
+})

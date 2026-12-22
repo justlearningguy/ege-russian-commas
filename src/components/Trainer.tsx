@@ -1,5 +1,5 @@
 import { Pronouns } from './Pronouns'
-import { generate,grade,type Memory,type Quiz } from '../engine/pronouns'
+import { generate,grade,pronounGap,type Memory,type Quiz } from '../engine/pronouns'
 import { dayNumber } from '../engine/activity'
 import { read, write } from '../engine/storage'
 import { pairMeaning, editExample, stressNote } from '../engine/wordNotes'
@@ -61,7 +61,53 @@ interface Props {
   openStats: () => void
   visible: boolean
 }
-export function Trainer({
+export function Trainer(props:Props) {
+  return props.state.mode==='pronouns' ? <PronounPractice {...props}/> : <ExamTrainer {...props}/>
+}
+
+function PronounPractice({visible,pronounKey,counts,today,start,openStats}:Props){
+  const memory=()=>read<Memory>(pronounKey,{schedule:{}})
+  const day=()=>dayNumber(new Date())
+  const [cards,setCards]=useState(()=>[generate(memory(),day())])
+  const [index,setIndex]=useState(0)
+  const card=cards[index]
+  const next=useMemo(()=>cards[index+1]??generate(memory(),day(),card.target),[index,cards.length,card.target,card.checked])
+  const move=(direction:-1|1)=>{
+    if(index+direction<0)return
+    if(direction===1 && !cards[index+1])setCards([...cards,next])
+    setIndex(index+direction)
+  }
+  useEffect(()=>{
+    if(!visible)return
+    const navigate=(event:KeyboardEvent)=>{
+      if(!event.shiftKey||event.repeat||!['ArrowUp','ArrowDown'].includes(event.key)||
+        (event.target instanceof HTMLElement && event.target.closest('[role=combobox],[role=option]')))return
+      event.preventDefault()
+      move(event.key==='ArrowUp'?-1:1)
+    }
+    window.addEventListener('keydown',navigate)
+    return ()=>window.removeEventListener('keydown',navigate)
+  })
+  const render=(q:Quiz)=><Pronouns quiz={q} advance={()=>move(1)} change={updated=>{
+    if(q!==card||card.checked)return
+    if(updated.checked)write(pronounKey,grade(updated,memory(),day()))
+    setCards(cards.map((entry,i)=>i===index?updated:entry))
+  }}/>
+  return <>
+    {visible&&<div className="practice-toolbar">
+      <TaskFilters today={today} openStats={openStats} mode="pronouns" tag="" counts={counts} change={start}/>
+      <div className="desktop-only card-movement" role="group" aria-label="Переход между заданиями">
+        <button className="icon" disabled={!index} aria-label="Предыдущее задание" onClick={()=>move(-1)}><ChevronUp/></button>
+        <button className="icon" aria-label="Следующее задание" onClick={()=>move(1)}><ChevronDown/></button>
+      </div>
+    </div>}
+    <Feed serial={index} visible={visible} move={move} previous={index>0&&render(cards[index-1])} following={render(next)}>
+      {render(card)}
+    </Feed>
+  </>
+}
+
+function ExamTrainer({
   state: s, pronouns, pronounKey,
   counts, pool, progress, today,
   update,
@@ -79,9 +125,15 @@ export function Trainer({
   const bonus = enabled && !!s.bonus
   const quizzes=s.quizzes??{}
   const memory=()=>read<Memory>(pronounKey,{schedule:{}})
-  const offer=enabled && !!q && index >= (s.bonusStart??0) && (index-(s.bonusStart??0))%8===0
-  const priorTarget=s.quizzes?.[index-8]?.target
-  const preview=useMemo(()=>offer?generate(memory(),dayNumber(new Date()),priorTarget):undefined,[index,offer,pronounKey,s.frames,priorTarget])
+  const day=dayNumber(new Date())
+  const preview=useMemo(()=>{
+    if(!enabled || !q || index<(s.bonusStart??0) || s.quizzes?.[index] || s.frames[deck[index+1]?.id])return
+    const state=memory()
+    const gap=pronounGap(state,day)
+    const last=Object.keys(s.quizzes??{}).map(Number).filter(i=>i<index).at(-1)
+    if(!Number.isFinite(gap) || (last!==undefined && index-last<gap))return
+    return generate(state,day,last===undefined?state.last:s.quizzes?.[last]?.target,true)
+  },[index,enabled,day,pronounKey,s.frames,s.quizzes,s.bonusStart,deck])
   const quiz=enabled ? quizzes[index]??preview : undefined
   const earlier=enabled ? quizzes[index-1] : undefined
   const [hint, setHint] = useState(false)

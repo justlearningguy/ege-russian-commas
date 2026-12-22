@@ -20,7 +20,26 @@ export type Memory={ last?:string; schedule:Record<string,Interval>; previous?:s
 export type Quiz={target:string; items:Word[]; picks:number[]; checked:boolean}
 const randomOrder=<T,>(list:T[])=>list.map(value=>({value,r:Math.random()})).sort((a,b)=>a.r-b.r).map(x=>x.value)
 
-export function generate(memory:Memory,day:number,avoid=memory.last):Quiz {
+// Space cards by the remaining workload. An empty queue stays silent.
+export function pronounGap(memory:Memory,day:number){
+  const pending=new Set<string>()
+  let due=0, missed=0
+  for(const {id} of words){
+    const entry=memory.schedule[id]
+    if(pending.has(id) || (entry && entry.due>day))continue
+    pending.add(id)
+    if(entry) {
+      due++
+      if(entry.level<0) missed++
+    }
+  }
+  if(!pending.size)return Infinity
+  if(missed)return 2
+  if(due)return Math.max(2,6-Math.ceil(due/3))
+  return Math.max(4,12-Math.ceil(pending.size/7))
+}
+
+export function generate(memory:Memory,day:number,avoid=memory.last,auto=false):Quiz {
   const rank=(w:Word)=>{
     const entry=memory.schedule[w.id]
     if(!entry)return 2
@@ -29,9 +48,10 @@ export function generate(memory:Memory,day:number,avoid=memory.last):Quiz {
   }
   const ranked=randomOrder(words).sort((a,b)=>rank(a)-rank(b) ||
     Number(memory.previous?.includes(a.id)??false)-Number(memory.previous?.includes(b.id)??false))
-  const target=ranked.find(w=>w.group!==avoid)!.group
+  const candidates=auto?ranked.filter(w=>rank(w)<3):ranked
+  const target=(candidates.find(w=>w.group!==avoid)??candidates[0]??ranked[0]).group
   const unique=ranked.filter((w,i)=>ranked.findIndex(x=>x.id===w.id)===i)
-  const positives=unique.filter(w=>w.group===target)
+  const positives=unique.filter(w=>w.group===target && (!auto || rank(w)<3))
   const count=1+Math.floor(Math.random()*Math.min(5,positives.length))
   const items=randomOrder([...positives.slice(0,count),...unique.filter(w=>w.group!==target).slice(0,10-count)])
   return {target,items,picks:[],checked:false}

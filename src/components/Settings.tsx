@@ -37,7 +37,7 @@ export function Settings({pronouns,togglePronouns,sync,status,night, toggle, pro
         </button>
         <button className="setting" role="switch" aria-checked={pronouns} onClick={togglePronouns}>
           <BookOpen />
-          <span>Разряды местоимений<small>В ленте «Авто» · прогресс только на этом устройстве, отдельно от ЕГЭ</small></span>
+          <span>Местоимения в «Авто»<small>По мере изучения и в дни повторения. Отдельный режим доступен всегда.</small></span>
           <i aria-hidden="true" />
         </button>
         <button className="setting" onClick={sources}>

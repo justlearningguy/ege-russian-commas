@@ -80,7 +80,7 @@ export interface Progress {
   history: Attempt[]
   saved: string[]
 }
-export type Mode = Task | 'auto' | 'mistakes' | 'saved' | 'import'
+export type Mode = Task | 'pronouns' | 'auto' | 'mistakes' | 'saved' | 'import'
 export type Page = 'trainer' | 'theory' | 'stats' | 'saved' | 'settings' | 'sources'
 export const plural = (n: number, forms = ['задание', 'задания', 'заданий']) =>
   n +

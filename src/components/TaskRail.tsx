@@ -1,4 +1,4 @@
-import { Shuffle, RotateCcw, Bookmark } from 'lucide-react'
+import { BookOpen, Shuffle, RotateCcw, Bookmark } from 'lucide-react'
 import { titles, type Mode, type Task } from '../engine/model'
 import type { Counts } from './TaskFilters'
 
@@ -16,6 +16,7 @@ export function TaskRail({ counts, mode, theory, choose }: Props) {
   return (
     <section className="number-picker" aria-label={theory ? 'Теория по номерам' : 'Выбор задания'}>
       {!theory && <div className="practice-modes">
+        <button aria-pressed={mode==='pronouns'} onClick={()=>select('pronouns')}><BookOpen />Разряды местоимений</button>
         <button aria-pressed={mode==='mistakes'} onClick={()=>select('mistakes')}><RotateCcw />Ошибки <span>{errors}</span></button>
         <button aria-pressed={mode==='saved'} onClick={()=>select('saved')}><Bookmark />Из закладок</button>
       </div>}
