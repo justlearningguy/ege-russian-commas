@@ -36,6 +36,7 @@ export function SentenceEditor({ item, checked, enabled, selected, change, submi
         target.closest('select,textarea,input,[contenteditable],summary')
       )
         return
+      if(target.closest('.reader')&&!target.closest('.reader-rail > section:nth-child(2)'))return
       const onControl = target.closest('a,button') && !target.closest('[data-slot]')
       if (onControl) return
       if (e.key === 'Enter') {

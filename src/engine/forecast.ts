@@ -42,3 +42,30 @@ export function forecast(history:Attempt[]) {
   }
   return points
 }
+
+// Simulate the same sliding window as the chart, including the oldest score dropping out.
+export function outlook(history:Attempt[]){
+  const seen=new Set<string>()
+  const windows=new Map<Task,number[]>()
+  for(const a of [...history].sort((a,b)=>a.date-b.date)){
+    if(seen.has(a.id))continue
+    seen.add(a.id)
+    const w=windows.get(a.task)??[]
+    w.push(pointsFor(a))
+    if(w.length>size)w.shift()
+    windows.set(a.task,w)
+  }
+  const incomplete=ALL_TASKS.filter(t=>(windows.get(t)?.length??0)<size)
+  const gains=ALL_TASKS.flatMap(task=>{
+    const w=windows.get(task)
+    if(!w||contribution(task,w))return []
+    const gain=maximum(task)
+    for(let steps=1;steps<=size;steps++){
+      w.push(gain)
+      if(w.length>size)w.shift()
+      if(contribution(task,w))return [{task,steps,gain}]
+    }
+    return []
+  }).sort((a,b)=>a.steps-b.steps||b.gain-a.gain)
+  return {incomplete,gains}
+}

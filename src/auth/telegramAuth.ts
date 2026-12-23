@@ -165,3 +165,11 @@ export async function pairRequest(body:PairRequest, signal?:AbortSignal):Promise
   if (!response.ok) throw Error()
   return response.json()
 }
+
+export async function syncDrills(userId:string,rows:unknown[]){
+  const {data:{session},error}=await client.auth.getSession()
+  if(error||session?.user.id!==userId)throw Error('Session changed')
+  const result=await client.rpc('sync_drills',{p_user:userId,p_rows:rows})
+  if(result.error||!Array.isArray(result.data))throw Error('Drill sync failed')
+  return result.data as [string,number,number,number][]
+}

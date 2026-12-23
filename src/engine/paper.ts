@@ -27,10 +27,26 @@ function tags(task:Task,p:Paper){
   return [paperRules.find(r=>r.task===task)!.id]
 }
 
+const deferred=(bank as {deferred?:number[]}).deferred
+const waiting=new Map<string,{text:number;size:number}>()
+const cleanBody=(task:number,source?:string)=>task===15?source?.replace(/([а-яё]) +(\(\d\)[а-яё])/gi,'$1$2'):source
+export const passageLength=(q:Exercise)=>waiting.get(q.id)?.size
+export async function preparePassages(){
+  if(!waiting.size)return
+  const {default:texts}=await import('../data/reshu.json?passages')
+  for(const [id,{text,size}] of waiting){
+    const q=paperById.get(id)!
+    if(texts[text]?.length!==size)throw Error('Invalid passage')
+    q.paper!.body=cleanBody(q.taskNumber,texts[text])
+    waiting.delete(id)
+  }
+}
+
 export const paperPool:Exercise[]=bank.rows.map(({task,text,id,...row})=>{
   const taskNumber=task as Task
   const source=text===undefined?undefined:bank.texts[text]
-  const paper={...row,body:task===15?source?.replace(/([а-яё]) +(\(\d\)[а-яё])/gi,'$1$2'):source}
+  const paper={...row,body:cleanBody(task,source)}
+  if(text!==undefined&&deferred?.[text])waiting.set('reshu-'+task+'-'+id,{text,size:deferred[text]})
   // №59245: the diminutive of росток keeps о. This does not change the row key.
   if(task===9 && String(id)==='59245')paper.fill=['ооа',...row.fill!.slice(1)]
   const ruleTags=tags(taskNumber,paper)
@@ -93,7 +109,7 @@ export function paperReview(q:Exercise,draft:string):{title:string;quote:string;
     title:letters[i]+' → '+key[i]+' · '+rule(i).title,
     quote:n===8?p.opts![+key[i]-1]:s,
     note:rule(i).summary+' Другой пример для сравнения — «'+rule(i).good+'».'+contrast,
-    wrong,problem:'выбрано '+draft[i]
+    wrong,problem:draft[i]?'выбрано '+draft[i]:'нет ответа'
   }})
   const lines=sentences(body)
   const range=(a:number,b:number)=>Array.from(lines).filter(([k])=>k>=a && k<=b).map(([k,s])=>'('+k+') '+s).join(' ')

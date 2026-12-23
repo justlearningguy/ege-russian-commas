@@ -16,7 +16,7 @@ export const words=Object.entries(groups).flatMap(([group,examples])=>examples.s
   return {group,before,word,after,id:group+'-'+word.toLowerCase()}
 }))
 type Word=typeof words[number]
-export type Memory={ last?:string; schedule:Record<string,Interval>; previous?:string[] }
+export type Memory={ last?:string; schedule:Record<string,Interval & {stamp?:number;synced?:boolean}>; previous?:string[] }
 export type Quiz={target:string; items:Word[]; picks:number[]; checked:boolean}
 const randomOrder=<T,>(list:T[])=>list.map(value=>({value,r:Math.random()})).sort((a,b)=>a.r-b.r).map(x=>x.value)
 
@@ -39,20 +39,21 @@ export function pronounGap(memory:Memory,day:number){
   return Math.max(20,29-Math.ceil(pending.size/7))
 }
 
-export function generate(memory:Memory,day:number,avoid=memory.last,auto=false):Quiz {
+export function generate(memory:Memory,day:number,avoid=memory.last,auto=false,bank=words):Quiz {
   const rank=(w:Word)=>{
     const entry=memory.schedule[w.id]
     if(!entry)return 2
     if(entry.level<0)return 0
     return entry.due<=day?1:3
   }
-  const ranked=randomOrder(words).sort((a,b)=>rank(a)-rank(b) ||
+  const ranked=randomOrder(bank).sort((a,b)=>rank(a)-rank(b) ||
     Number(memory.previous?.includes(a.id)??false)-Number(memory.previous?.includes(b.id)??false))
   const candidates=auto?ranked.filter(w=>rank(w)<3):ranked
   const target=(candidates.find(w=>w.group!==avoid)??candidates[0]??ranked[0]).group
   const unique=ranked.filter((w,i)=>ranked.findIndex(x=>x.id===w.id)===i)
   const positives=unique.filter(w=>w.group===target && (!auto || rank(w)<3))
-  const count=1+Math.floor(Math.random()*Math.min(5,positives.length))
+  const minimum=Math.max(1,10-unique.filter(w=>w.group!==target).length)
+  const count=minimum+Math.floor(Math.random()*(Math.max(minimum,Math.min(5,positives.length))-minimum+1))
   const items=randomOrder([...positives.slice(0,count),...unique.filter(w=>w.group!==target).slice(0,10-count)])
   return {target,items,picks:[],checked:false}
 }

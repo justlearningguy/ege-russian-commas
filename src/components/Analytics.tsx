@@ -1,3 +1,4 @@
+import {learning,statusFor} from '../engine/learning'
 import { Forecast } from './Forecast'
 import { keys, read, write } from '../engine/storage'
 import { useState } from 'react'
@@ -24,6 +25,21 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
   const { history } = progress
   const recent = history.slice(-period)
   const first = firstAttempts(history, period)
+  const [detail,setDetail]=useState<number>()
+  const all=firstAttempts(history,Infinity)
+  const corrected=new Set<string>(),wrong=new Set<string>()
+  const selected=new Set(recent)
+  for(const a of history){
+    if(a.correct&&wrong.delete(a.id)&&selected.has(a))corrected.add(a.id)
+    if(!a.correct)wrong.add(a.id)
+  }
+  const skills=learning(history)
+  const subtopics=new Map<string,number>()
+  for(const a of recent)for(const term of a.facets??[]){
+    if(!term.startsWith('!')||term.includes('«'))continue
+    const name=term.slice(1)
+    subtopics.set(name,(subtopics.get(name)??0)+1)
+  }
   const errors = new Map<string, number>()
   for (const item of recent)
     for (const m of item.mistakes) {
@@ -46,8 +62,8 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
       <section className="sheet block accuracy-block">
         <div className="metrics">
           {[
-            ['Выполнено', recent.length],
-            ['Точность', recent.length ? pct(accuracy(recent)) : '—'],
+            ['Новых', first.length],
+            ['Точность', first.length ? pct(accuracy(first)) : '—'],
             ['Верно подряд', streak(history)],
           ].map(([name, v]) => (
             <div key={name}>
@@ -56,7 +72,7 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
             </div>
           ))}
         </div>
-        <p>Точность учитывает все попытки в выборке, включая повторы.</p>
+        <p>Точность по {first.length} первым ответам. За последние {recent.length} проверок исправлено карточек — {corrected.size}. Серия включает повторы.</p>
         <details className="task-stats" open={expanded} onToggle={e => {
           const next = e.currentTarget.open
           setExpanded(next)
@@ -66,8 +82,10 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
         <p>Верно с первой попытки из числа впервые выполненных заданий. Учитываются до {period} последних разных заданий.</p>
         {ALL_TASKS.map((t) => {
           const a = first.filter((item) => item.task === t)
+          const rows=detail===t?all.filter(x=>x.task===t):[]
+          const trend=rows.map((_,i)=>accuracy(rows.slice(Math.max(0,i-9),i+1)))
           return (
-            <button key={t} className="stat-row" onClick={() => start(t)}>
+            <div key={t}><button className="stat-row" aria-expanded={detail===t} onClick={() => setDetail(detail===t?undefined:t)}>
               <b>№{t}</b>
               <span>{titles[t]}</span>
               <span>
@@ -76,6 +94,14 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
               <progress max={1} value={accuracy(a)} />
               <b>{a.length ? pct(accuracy(a)) : '—'}</b>
             </button>
+            {detail===t&&<div className="trend">
+              {trend.length>1?<><p>Точность за всё время · окно до 10 новых карточек · сейчас {pct(trend.at(-1)!)}</p>
+              <svg role="img" aria-label={'Изменение точности от '+pct(trend[0])+' до '+pct(trend.at(-1)!)} viewBox="0 0 300 60" preserveAspectRatio="none">
+                <polyline points={trend.map((r,i)=>i*300/(trend.length-1)+','+(57-54*r)).join(' ')} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke"/>
+              </svg></>:<p>Для графика нужны две разные карточки.</p>}
+              {[...subtopics].filter(([name])=>name.startsWith('№'+t+' · ')).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([name,count])=>
+                <p key={name}>{name.split(' · ')[1]} · ошибок в выборке — {count} · {statusFor(skills.get(name)!)}</p>)}
+              <button className="link" onClick={()=>start(t)}>Тренировать №{t} →</button></div>}</div>
           )
         })}
         </details>
@@ -100,7 +126,7 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
               <button className="row" key={key} onClick={() => start(t, tag)}>
                 <span>
                   №{t} · {topic(tag)}
-                  <small>{t === 8 || t === 22 ? 'Ошибка в соответствии' : t === 1 || t === 25 || t === 26 ? 'Неверный ответ' : t === 7 ? 'Грамматическая ошибка' : t === 6 ? 'Лексическая ошибка' : t === 5 ? 'Выбор паронима' : t === 4 ? 'Неверное ударение' : kind === 'missing' ? 'Пропуск' : 'Лишняя отметка'}</small>
+                  <small>{t === 8 || t === 22 ? 'Ошибка в соответствии' : t === 1 || t === 25 || t === 26 ? 'Неверный ответ' : t === 7 ? 'Грамматическая ошибка' : t === 6 ? 'Лексическая ошибка' : t === 5 ? 'Выбор паронима' : t === 4 ? 'Неверное ударение' : kind === 'missing' ? 'Пропуск' : 'Лишняя отметка'}{skills.has(tag)?' · '+statusFor(skills.get(tag)!):''}</small>
                 </span>
                 <b>{n}</b>
               </button>

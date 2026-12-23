@@ -10,6 +10,8 @@ export function dayDate(day: number) {
 // Attribute each to its first success so spaced reviews never move a solve.
 export function activity(history: Attempt[], today = dayNumber(new Date()), pool?: readonly {id:string}[]) {
   const allowed = pool && new Set(pool.map(q=>q.id))
+  const attempts=new Map<number,number>(),firstRight=new Map<number,number>()
+  const seen=new Set<string>()
   const practice = new Set<number>()
   const firstSuccess = new Map<string,number>()
   const solved = new Set<string>()
@@ -17,6 +19,9 @@ export function activity(history: Attempt[], today = dayNumber(new Date()), pool
     if (allowed && !allowed.has(a.id)) continue
     const day = dayNumber(new Date(a.date))
     if (day > today) continue
+    attempts.set(day,(attempts.get(day)??0)+1)
+    if(a.correct&&!seen.has(a.id))firstRight.set(day,(firstRight.get(day)??0)+1)
+    seen.add(a.id)
     practice.add(day)
     if (a.correct) {
       if (!firstSuccess.has(a.id)) firstSuccess.set(a.id,day)
@@ -37,7 +42,7 @@ export function activity(history: Attempt[], today = dayNumber(new Date()), pool
     best = Math.max(run,best)
   })
   const current = (days.at(-1) ?? -Infinity) >= today-1 ? run : 0
-  return {count,practiced,today,current,best,first:days[0] ?? today}
+  return {attempts:(d:number)=>attempts.get(d)??0,firstRight:(d:number)=>firstRight.get(d)??0,count,practiced,today,current,best,first:days[0] ?? today}
 }
 export type Activity = ReturnType<typeof activity>
 export function calendar(anchor:number, month:boolean) {

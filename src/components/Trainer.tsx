@@ -1,12 +1,19 @@
+import {recordDrill} from '../sync/drills'
+import {observations,reasonFor,adjustSkips,learning,statusFor} from '../engine/learning'
+import {miniTopics,bankFor} from '../engine/mini'
+import {Dropdown} from './Dropdown'
+import {lazy,Suspense} from 'react'
+import {Maximize2,Info} from 'lucide-react'
+const Reader=lazy(()=>import('./Reader'))
 import { Pronouns } from './Pronouns'
-import { generate,grade,pronounGap,type Memory,type Quiz } from '../engine/pronouns'
+import { generate,pronounGap,type Memory,type Quiz } from '../engine/pronouns'
 import { dayNumber } from '../engine/activity'
 import { read, write } from '../engine/storage'
 import { pairMeaning, editExample, stressNote } from '../engine/wordNotes'
-import { Workshop } from './Workshop'
+const Workshop=lazy(()=>import('./Workshop').then(m=>({default:m.Workshop})))
 import { paperGuide } from '../rules/reshu'
 import { PaperEditor, PaperReview } from './PaperEditor'
-import { incomplete } from '../engine/paper'
+import { incomplete,passageLength,preparePassages } from '../engine/paper'
 import { TaskFilters } from './TaskFilters'
 import { Feed, instruction } from './Feed'
 import { SuccessEdge } from './SuccessEdge'
@@ -63,16 +70,20 @@ interface Props {
   visible: boolean
 }
 export function Trainer(props:Props) {
+  const topicKey=props.pronounKey+'.topic'
+  const [topic,setTopic]=useState(()=>miniTopics.find(t=>t.label===read<string>(topicKey,''))?.label??miniTopics[0].label)
+  if(props.state.mode==='mini')return <PronounPractice {...props} key={topic} topic={topic} choose={label=>{write(topicKey,label);setTopic(label)}} pronounKey={props.pronounKey+'.mini.'+topic}/>
   return props.state.mode==='pronouns' ? <PronounPractice {...props}/> : <ExamTrainer {...props}/>
 }
 
-function PronounPractice({visible,pronounKey,counts,today,practiced,start,openStats}:Props){
+function PronounPractice({visible,pronounKey,counts,today,practiced,start,openStats,topic,choose}:Props&{topic?:string;choose?:(s:string)=>void}){
+  const bank=bankFor(topic??'')
   const memory=()=>read<Memory>(pronounKey,{schedule:{}})
   const day=()=>dayNumber(new Date())
-  const [cards,setCards]=useState(()=>[generate(memory(),day())])
+  const [cards,setCards]=useState(()=>[generate(memory(),day(),undefined,false,bank)])
   const [index,setIndex]=useState(0)
   const card=cards[index]
-  const next=useMemo(()=>cards[index+1]??generate(memory(),day(),card.target),[index,cards.length,card.target,card.checked])
+  const next=useMemo(()=>cards[index+1]??generate(memory(),day(),card.target,false,bank),[index,cards.length,card.target,card.checked])
   const move=(direction:-1|1)=>{
     if(index+direction<0)return
     if(direction===1 && !cards[index+1])setCards([...cards,next])
@@ -89,14 +100,15 @@ function PronounPractice({visible,pronounKey,counts,today,practiced,start,openSt
     window.addEventListener('keydown',navigate)
     return ()=>window.removeEventListener('keydown',navigate)
   })
-  const render=(q:Quiz)=><Pronouns quiz={q} advance={()=>move(1)} change={updated=>{
+  const render=(q:Quiz)=><Pronouns topic={topic} quiz={q} advance={()=>move(1)} change={updated=>{
     if(q!==card||card.checked)return
-    if(updated.checked)write(pronounKey,grade(updated,memory(),day()))
+    if(updated.checked)recordDrill(pronounKey,updated,memory(),day())
     setCards(cards.map((entry,i)=>i===index?updated:entry))
   }}/>
   return <>
     {visible&&<div className="practice-toolbar">
-      <TaskFilters practiced={practiced} today={today} openStats={openStats} mode="pronouns" tag="" counts={counts} change={start}/>
+      <TaskFilters practiced={practiced} today={today} openStats={openStats} mode={topic?'mini':'pronouns'} tag="" counts={counts} change={start}/>
+      {topic&&choose&&<Dropdown label="Тема" value={topic} options={miniTopics.map(t=>({value:t.label,label:t.label}))} change={choose}/>}
       <div className="desktop-only card-movement" role="group" aria-label="Переход между заданиями">
         <button className="icon" disabled={!index} aria-label="Предыдущее задание" onClick={()=>move(-1)}><ChevronUp/></button>
         <button className="icon" aria-label="Следующее задание" onClick={()=>move(1)}><ChevronDown/></button>
@@ -140,6 +152,8 @@ function ExamTrainer({
   },[index,enabled,day,pronounKey,s.frames,s.quizzes,s.bonusStart,deck])
   const quiz=enabled ? quizzes[index]??preview : undefined
   const earlier=enabled ? quizzes[index-1] : undefined
+  const [reading,setReading]=useState(false)
+  const [why,setWhy]=useState(false)
   const [hint, setHint] = useState(false)
   const feedback = useRef<HTMLDivElement>(null)
   const [justChecked, setJustChecked] = useState('')
@@ -154,7 +168,9 @@ function ExamTrainer({
   }, [result, visible, s.serial])
   const [inView, setInView] = useState(!document.hidden)
   const launch = useRef(0)
-  const running = !bonus && !!q && !result && visible && inView
+  const [passageState,setPassageState]=useState<'idle'|'ready'|'failed'>('idle')
+  const waiting=!!q&&!!passageLength(q)
+  const running = !waiting && !bonus && !!q && !result && visible && inView
   useEffect(() => {
     const change = () => setInView(!document.hidden)
     document.addEventListener('visibilitychange', change)
@@ -163,6 +179,8 @@ function ExamTrainer({
   const banked = useRef(0)
   useLayoutEffect(() => {
     banked.current = q ? s.frames[frameKey(deck[index])]?.elapsed ?? 0 : 0
+    setWhy(false)
+    setReading(false)
     setHint(false)
     setJustChecked('')
   }, [s.serial])
@@ -174,16 +192,24 @@ function ExamTrainer({
     }
   }, [running, s.serial])
   const activeTime = () => banked.current + (running ? performance.now() - launch.current : 0)
+  const skipKey=pronounKey+'.skipCounts'
   const canReorder = index < deck.length && !s.frames[frameKey(deck[index+1])]
   const skips = useMemo(() => mode === 'auto' && q && !result
     ? [...s.skips.filter(item => item.id !== q.id), q].slice(-12) : s.skips, [mode,q,result,s.skips])
   const upcoming = useMemo(() => {
     if (mode !== 'auto' || !canReorder) return deck
     const retries = s.review ? [] : pool.filter(item=>item.id!==q.id)
-    const rest = recommend(progress.history, deck.slice(index+1), Date.now(), skips, !!result, retries).deck
+    const rest = recommend(progress.history, deck.slice(index+1), Date.now(), skips, !!result, retries,read(skipKey,{}),q).deck
       .filter(item=>!s.frames[frameKey(item)])
     return [...deck.slice(0,index+1), ...rest]
   }, [mode,deck,index,progress.history,canReorder,skips,result,pool,s.review,q,s.frames])
+  const needsText=waiting||!!(upcoming[index+1]&&passageLength(upcoming[index+1]))
+  useEffect(()=>{
+    if(!needsText||passageState!=='idle')return
+    let cancelled=false
+    preparePassages().then(()=>{if(!cancelled)setPassageState('ready')},()=>{if(!cancelled)setPassageState('failed')})
+    return ()=>{cancelled=true}
+  },[needsText,passageState])
   const move = (direction: -1 | 1, queue = direction === 1 ? upcoming : deck) => {
     if (bonus && !q) {
       const kept={...quizzes}
@@ -203,6 +229,7 @@ function ExamTrainer({
     }
     const next={...change,bonus:direction===-1 && !!earlier}
     if (direction === 1 && mode === 'auto' && !result) {
+      write(skipKey,adjustSkips(read(skipKey,{}),q,true))
       remember(skips.map(item => item.id))
       update({...next, skips})
     } else update(next)
@@ -210,7 +237,7 @@ function ExamTrainer({
   useEffect(()=>{
     if(!visible)return
     const navigate=(e:KeyboardEvent)=>{
-      if(!window.matchMedia('(min-width: 1080px) and (hover: hover) and (pointer: fine)').matches ||
+      if(reading || !window.matchMedia('(min-width: 1080px) and (hover: hover) and (pointer: fine)').matches ||
         !e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.repeat || e.isComposing ||
         (e.key!=='ArrowUp' && e.key!=='ArrowDown') ||
         (e.target instanceof HTMLElement && e.target.closest('input,textarea,select,[contenteditable],[role=combobox],[role=option]')))return
@@ -220,28 +247,34 @@ function ExamTrainer({
     window.addEventListener('keydown',navigate)
     return ()=>window.removeEventListener('keydown',navigate)
   })
-  const {score,skipped} = useMemo(() => sessionSummary(deck,s.frames), [deck,s.frames])
-  const submit = () => {
+  const trackedDeck=useMemo(()=>deck.filter(q=>q.key!=='pending'),[deck])
+  const {score,skipped} = useMemo(() => sessionSummary(trackedDeck,s.frames), [trackedDeck,s.frames])
+  const submit = (unknown=false) => {
     if (result) {
       move(1)
       return
     }
-    if (!running || incomplete(q,s.draft) || (q.stress && !selected.length) || ((q.paronym || q.lexical || q.grammar) && !s.draft?.trim())) return
-    const { correct, mistakes } = compare(q, selected, s.draft)
+    if (!running || (!unknown && (incomplete(q,s.draft) || (q.stress && !selected.length) || ((q.paronym || q.lexical || q.grammar) && !s.draft?.trim())))) return
+    const {correct,mistakes}=unknown ? {correct:false,mistakes:q.ruleTags.map(tag=>({tag,kind:'missing' as const}))}:compare(q,selected,s.draft)
+    if(unknown)update({draft:'',selected:[]})
     const attempt: Attempt = {
       uid: crypto.randomUUID(),
       date: Date.now(),
       task: q.taskNumber,
       id: q.id,
       tags: q.ruleTags,
+      ...observations(q,s.draft??'',unknown),
       correct,
       mistakes,
       seconds: Math.floor(activeTime() / 1000),
     }
+    if(mode==='auto')write(skipKey,adjustSkips(read(skipKey,{}),q,false))
     setJustChecked(attempt.uid)
     update({ result: attempt })
+    setWhy(false)
+    setReading(false)
     setHint(false)
-    record(attempt)
+    if(q.key!=='pending')record(attempt)
   }
   const special = typeof mode !== 'number' && mode !== 'auto'
   const title =
@@ -255,7 +288,7 @@ function ExamTrainer({
   const errors = counts.reduce((sum,t) => sum + t.errors, 0)
   const solved = counts.reduce((sum,t) => sum + t.solved, 0)
   const normal = mode !== 'saved' && mode !== 'mistakes'
-  const done = normal && solved === pool.length
+  const done = normal && solved === counts.reduce((total,t)=>total+t.total,0)
   const more = !q && makeDeck(pool,mode,tag,progress,s.limit).length > 0
   const canReview = !q && normal && makeDeck(pool,mode,tag,progress,s.limit,true).length > 0
   const nextTask = counts.find(t => t.fresh)?.task
@@ -265,13 +298,17 @@ function ExamTrainer({
     : more ? 'Тренировка завершена' : 'В этой подборке нет новых заданий'
   function renderQuiz(card:Quiz) {
     return <Pronouns quiz={card} advance={()=>move(1)} change={updated=>{
-      if(updated.checked && !card.checked)write(pronounKey,grade(updated,memory(),dayNumber(new Date())))
+      if(updated.checked && !card.checked)recordDrill(pronounKey,updated,memory(),dayNumber(new Date()))
       update({quizzes:{...quizzes,[index]:updated}})
     }}/>
   }
   function renderCard(slot: number) {
     const item = upcoming[slot]
     if (!item) return <div className="sheet empty">Итоги тренировки</div>
+    if(passageLength(item))return <div className="sheet empty" role="status">
+      {passageState==='failed'?<><p>Не удалось загрузить текст. Проверьте подключение.</p>
+        <button className="link" onClick={()=>setPassageState('idle')}>Повторить загрузку</button></>:'Загружаем текст…'}
+    </div>
     const current = slot === index
     const active = !bonus && current
     const frame = s.frames[frameKey(item)]
@@ -289,8 +326,22 @@ function ExamTrainer({
       : q.stress ? 'Ударение' : q.choices ? 'Верные номера' : 'Эталон'
     const written = !!(q.paper || q.paronym || q.lexical || q.grammar)
     const Editor = q.stress ? StressEditor : SentenceEditor
+    const full=active && visible && reading && !result
+    const disabled=!!q.stress && !selected.length || incomplete(q,draft) || written && !draft.trim()
+    const editor=q.paper ? <PaperEditor key={q.id} item={q} draft={draft} checked={!!result} submit={()=>submit()}
+                    change={draft=>update({draft})}/> : written ? <WordAnswer item={q} draft={draft} change={draft=>update({draft})}
+                    checked={!!result} submit={()=>submit()}/> : <Editor
+                    key={q.id}
+                    item={q}
+                    selected={selected}
+                    checked={!!result}
+                    enabled={active && visible}
+                    change={(selected) => update({ selected })}
+                    submit={()=>submit()}
+                  />
     return (
         <>
+          {full&&<Suspense fallback={<p>Открываем текст…</p>}><Reader q={q} draft={draft} change={draft=>update({draft})} editor={editor} disabled={disabled} close={()=>setReading(false)} check={()=>submit()} unknown={()=>submit(true)}/></Suspense>}
           {fresh && result.correct && <Confetti />}
           <article className="sheet exercise" data-reviewed={!!result}
             data-split={!!(q.paper?.left || (q.paper?.body && q.taskNumber!==15))}>
@@ -300,6 +351,8 @@ function ExamTrainer({
                 <div className="section-id">Задание №{q.taskNumber}</div>
                 <h2>{tag ? topic(tag) : titles[q.taskNumber]}</h2>
                 <div className="q-tools">
+                  {!result&&mode==='auto'&&<button className="icon" aria-label="Почему это задание" aria-expanded={why} onClick={()=>setWhy(!why)}><Info/></button>}
+                  {!result&&!q.stress&&<button className="icon" title="На весь экран" aria-label="На весь экран" onClick={()=>setReading(true)}><Maximize2/></button>}
                   {!result && <button className="icon hint-icon"
                     title={hint ? 'Скрыть подсказку' : 'Подсказка'}
                     aria-label={hint ? 'Скрыть подсказку' : 'Подсказка'} aria-expanded={hint}
@@ -314,6 +367,7 @@ function ExamTrainer({
                   </button>
                 </div>
               </div>
+                {active&&why&&!result&&<div className="hint" role="status">{reasonFor(q,progress.history)}</div>}
                 {active && hint && !result && (
                   <div className="hint" role="status">
                     <strong>{q.taskNumber===22 ? 'Как определить приём' : primary?.title}</strong>
@@ -326,18 +380,8 @@ function ExamTrainer({
                 )}
               <div className="task-body">
                   <p className="instruction">{instruction(q)}</p>
-                  {!result && q.key === 'pending' && <small>Ответ требует сверки с ФИПИ</small>}
-                  {q.paper ? <PaperEditor key={q.id} item={q} draft={draft} checked={!!result} submit={submit}
-                    change={draft=>update({draft})}/> : written ? <WordAnswer item={q} draft={draft} change={draft=>update({draft})}
-                    checked={!!result} submit={submit}/> : <Editor
-                    key={q.id}
-                    item={q}
-                    selected={selected}
-                    checked={!!result}
-                    enabled={active && visible}
-                    change={(selected) => update({ selected })}
-                    submit={submit}
-                  />}
+                  {!result && q.key === 'pending' && <small>Ответ требует сверки с ФИПИ · вне статистики</small>}
+                  {(!full||q.paper) && editor}
               </div>
             </div>
             {result && (
@@ -376,6 +420,8 @@ function ExamTrainer({
                       .join('')}
                   </p>
                 )}
+                {q.key!=='pending'&&primary&&active&&learning(progress.history).has(primary.id)&&<p>{primary.title} · {statusFor(learning(progress.history).get(primary.id)!)}</p>}
+                {result.facets?.some(t=>t.startsWith('!')&&!t.includes('«'))&&<p>Проверьте в разборе {result.facets.filter(t=>t.startsWith('!')&&!t.includes('«')).map(t=>t.split(' · ')[1]).join(', ')}.</p>}
                 {q.paper && <PaperReview item={q} draft={draft} />}
                 {q.stress && <p>{stressNote(q,selected)}</p>}
                 {q.paronym && <>
@@ -400,7 +446,7 @@ function ExamTrainer({
                     ))}
                   </details>
                 )}
-                <Workshop task={q.taskNumber} compact />
+                <Suspense fallback={null}><Workshop task={q.taskNumber} compact /></Suspense>
                 {(result.correct || q.stress || written) && <>
                 {!q.stress && !written && q.ruleTags.length === 1 && q.taskNumber !== 21 && <p>{primary?.summary}</p>}
                 <div className="links">
@@ -424,7 +470,8 @@ function ExamTrainer({
                   update({frames, draft:'', result:null, selected:[], serial:s.serial+1})
                 }}><RotateCcw />Повторить</button>
               )}
-              <button className="primary check" disabled={!result && (!!q.stress && !selected.length || incomplete(q,draft) || written && !draft.trim())} onClick={e => {
+              {!result&&<button className="plain" onClick={()=>submit(true)}>Не знаю</button>}
+              <button className="primary check" disabled={!result && disabled} onClick={e => {
                 e.currentTarget.blur()
                 submit()
               }}>
@@ -467,7 +514,7 @@ function ExamTrainer({
         <section className="sheet empty">
           {mode === 'saved' ? <Bookmark /> : <ListChecks />}
           <h2>{heading}</h2>
-          {deck.length > 0 && <p>За тренировку верно {score} из {deck.length}
+          {trackedDeck.length > 0 && <p>За тренировку верно {score} из {trackedDeck.length}
             {skipped > 0 && ' · Пропущено ' + skipped}</p>}
           {done && <p>Всего попыток — {progress.history.length}. Точность за всё время — {Math.round(100 * progress.history.filter(a => a.correct).length / progress.history.length)}%.</p>}
           {!done && mode === 'saved' && !deck.length && <p>Добавляйте задания в закладки, чтобы вернуться к ним позже.</p>}

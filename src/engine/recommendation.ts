@@ -1,3 +1,13 @@
+import {learning,load,topics,type Skips} from './learning.ts'
+import {dayNumber} from './activity.ts'
+
+// Reproducible Gumbel noise gives close alternatives a weighted chance.
+function draw(key:string){
+  let x=2166136261
+  for(let i=0;i<key.length;i++)x=Math.imul(x^key.charCodeAt(i),16777619)
+  x=Math.imul(x^(x>>>16),0x45d9f3b)
+  return Math.min(3,-Math.log(-Math.log(((x>>>0)+1)/4294967297)))
+}
 import type { Slide } from './feed.ts'
 import { dueWords, pendingRetries } from './repetition.ts'
 import { ALL_TASKS, type Attempt, type Exercise } from './model.ts'
@@ -85,8 +95,19 @@ function difficulty(history: Attempt[]) {
   return {weights, tried, seen}
 }
 
+// Answers are immutable. Reuse aggregates while swiping through the same history.
+let prior:Attempt[]=[]
+let aggregate:ReturnType<typeof difficulty>|undefined
+function cachedDifficulty(history:Attempt[]){
+  if(!aggregate||prior.length!==history.length||prior.some((a,i)=>a!==history[i])){
+    prior=history.slice()
+    aggregate=difficulty(history)
+  }
+  return aggregate
+}
+
 // Only move one item. The next choice uses the next actual answer, including skips.
-export function recommend(history: Attempt[], candidates: Exercise[], now = Date.now(), skipped: Exercise[] = [], afterAnswer = false, retryPool:Exercise[] = []) {
+export function recommend(history: Attempt[], candidates: Exercise[], now = Date.now(), skipped: Exercise[] = [], afterAnswer = false, retryPool:Exercise[] = [], skipCounts:Skips={}, current?:Exercise) {
   const {pending,ready}=pendingRetries(history,now)
   // The session deck was created before the latest answers. Add newly eligible
   // retries to its unseen tail, leaving old slides and their feedback intact.
@@ -104,7 +125,7 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
   }
   const due = dueWords(history,now)
   const reviewWord = !history.slice(-6).some(a=>a.task===4 && now-a.date < 86400000)
-  const {weights, tried, seen} = difficulty(history)
+  const {weights, tried, seen} = cachedDifficulty(history)
   // Keep skipped IDs across answers, but stop penalizing entire topics after a solve.
   const recentSkips = afterAnswer ? [] : skipped.slice(-12).reverse()
   const avoid = new Set(skipped.slice(-12).map(q => q.id))
@@ -128,7 +149,9 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
   const explore = (turn >= 4 || (turn === 2 && untouched > 1)) && !stressTurn && (discover || catchUp)
   const baseline = catchUp && familiar.length ? Math.min(...familiar) : least
   // Older misses go first. A scheduled stress review outranks a retry.
-  const retryTurn = !stressTurn && (ready || available.size===0)
+  const recentErrors=history.slice(-10).filter(a=>!a.correct).length
+  const protectDiscovery=available.size>=10&&manyNew&&recentErrors>=6&&explore&&turn%4!==0
+  const retryTurn = !stressTurn && ((ready&&!protectDiscovery) || available.size===0)
   const oldest = new Map([...pending.keys()].map((id,i)=>[id,i]))
   const recentTasks = new Set(history.slice(-6).map(a => a.task))
   // A stride coprime with 26 reaches every task instead of cycling through
@@ -141,7 +164,15 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
     if(!taskDistance.has(q.taskNumber))taskDistance.set(q.taskNumber,i)
     for(const tag of q.ruleTags) if(!tagDistance.has(tag))tagDistance.set(tag,i)
   })
+  const mastery=learning(history)
+  const today=dayNumber(new Date(now))
   const states = skills(history,now)
+  const varied=!pivot && candidates.length>=30
+  const seed=turn+'-'+(history.at(-1)?.uid??'start')
+  const tilt=new Map(ALL_TASKS.map(t=>[t,varied?draw(seed+'-'+t)*3:0]))
+  const previous=current??retryPool.find(q=>q.id===history.at(-1)?.id)??skipped.at(-1)
+  const lastLong=previous?load(previous)>.58:false
+  const dueRule=(tag:string)=>(mastery.get(tag)?.interval?.due??Infinity)<=today
   const last = history.at(-1)
   const reviewTurn = (history.length + 1) % 7 === 0
   const recent = history.slice(-3)
@@ -151,11 +182,19 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
   let chosen = 0
   let reason: Reason | undefined
   candidates.forEach((q,i) => {
+    const n=q.taskNumber
+    const facets=varied?topics(q).flat():[]
+    const weakFacet=facets.some(t=>{const x=mastery.get(t);return x?.error&&x.wins.size<2})
+    const refresh=varied&&n!==4&&[...facets,...q.ruleTags].some(dueRule)
+    const difficultyCost=varied?load(q)*((weights.get(n)??0)>2?3:0):0
+    const variety=varied?(tilt.get(n)??0)+draw(seed+q.id)*.55-difficultyCost
+      -(lastLong&&load(q)>.58?6:0)+(n===8||n===22?1:0)
+      +(weakFacet?6:0)-(recentTasks.has(n)?3:0):0
     for (const tag of q.ruleTags) {
       const state = states.get(tag)
       const kind = !state ? 'new' : state.weak ? 'repair' : state.wins >= 2 ? 'review' : 'practice'
       // Reserve a periodic retrieval slot. Avoid an immediate echo of the previous example.
-      const spaced = kind === 'review' && reviewTurn && !last?.tags.includes(tag)
+      const spaced = (refresh || kind === 'review' && (!varied||q.taskNumber===4)) && reviewTurn && !last?.tags.includes(tag)
       let score = spaced ? 100 : kind === 'repair' ? 70 : kind === 'new' ? 50 : kind === 'practice' ? 30 : 15
       if (kind === 'repair') score += state!.priority
       if (kind === 'review' || kind === 'practice') score += Math.min(12,state!.due)
@@ -172,12 +211,18 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
       } else if (!spaced && history.length >= 4 && uneven) {
         score -= Math.min(24, 6 * Math.log2(1 + excess / (least + 1)))
       }
+      if(!pivot){
+        score+=variety-(skipCounts[n]??0)*.65-(skipCounts[tag]??0)*.35
+        if(refresh&&!explore)score+=Math.min(25,Math.max(0,65-score))
+        if(turn>1&&varied&&last?.task===n)score-=32
+      }
       const overdue = due.get(q.id)
       if (q.stress && overdue !== undefined) {
         score = (reviewWord ? 115 : -45) + Math.min(12,overdue)
       }
       const retryRank=oldest.get(q.id)
       if (retryRank!==undefined) score=retryTurn ? 108 + 4/(1+retryRank) : -110
+      if(retryTurn&&retryRank!==undefined&&varied&&last?.task===n&&available.size>1)score-=34
       // Rotate numbers and rules after skips, even on a scheduled review turn.
       const distance = taskDistance.get(q.taskNumber)
       if (distance !== undefined) score -= [125,90,65,45,30,15][distance] ?? 6
@@ -191,7 +236,7 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
       if (avoid.has(q.id) && !(afterAnswer && overdue !== undefined)) score -= 300
       if (q.key === 'pending') score -= 200
       // Prefer examples concentrated on the target, without excluding mixed sentences.
-      score += (q.focus && !pivot ? Object.values(q.focus).filter(t => t === tag).length / Math.max(1,Object.keys(q.focus).length) : 0)
+      score += (q.focus && !pivot && retryRank===undefined ? Object.values(q.focus).filter(t => t === tag).length / Math.max(1,Object.keys(q.focus).length) : 0)
       if (score > best) {
         best = score
         chosen = i

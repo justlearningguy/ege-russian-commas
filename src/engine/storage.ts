@@ -206,6 +206,7 @@ export function validateProgress(data: unknown): Progress {
         strings(a.tags) &&
         a.tags.length &&
         a.tags.every((t) => byTag.get(t)?.task === a.task) &&
+        (a.facets===undefined || (Array.isArray(a.facets)&&a.facets.length<=32&&a.facets.every(t=>typeof t==="string"&&t.length<160))) &&
         Array.isArray(a.mistakes) &&
         a.correct === !a.mistakes.length &&
         a.mistakes.every((m) => m && (a.tags.includes(m.tag) || (m.tag === 'outside' && m.kind === 'extra')) && ['missing', 'extra'].includes(m.kind)),

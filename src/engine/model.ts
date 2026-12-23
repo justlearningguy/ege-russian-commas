@@ -67,6 +67,7 @@ export interface Exercise {
   key: 'school' | 'official' | 'text' | 'pending' | 'reshu' | 'wordlist'
 }
 export interface Attempt {
+  facets?: string[]
   uid: string
   id: string
   task: Task
@@ -80,7 +81,7 @@ export interface Progress {
   history: Attempt[]
   saved: string[]
 }
-export type Mode = Task | 'pronouns' | 'auto' | 'mistakes' | 'saved' | 'import'
+export type Mode = Task | 'mini' | 'pronouns' | 'auto' | 'mistakes' | 'saved' | 'import'
 export type Page = 'trainer' | 'theory' | 'stats' | 'saved' | 'settings' | 'sources'
 export const plural = (n: number, forms = ['задание', 'задания', 'заданий']) =>
   n +

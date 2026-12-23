@@ -1,3 +1,4 @@
+import {useLayoutEffect,useRef} from 'react'
 import { comparePaper, paperReview } from '../engine/paper'
 import type { Exercise } from '../engine/model'
 import { byTag } from '../rules'
@@ -7,8 +8,38 @@ function marked(s:string){
   return s.split('§').map((part,i)=>i%2?<strong key={i}>{part}</strong>:part)
 }
 
-export function PaperEditor({item,draft,change,checked,submit}:{
-  item:Exercise; draft:string; change:(value:string)=>void; checked:boolean; submit:()=>void
+const passages=new Map<string,{open:boolean;top:number}>()
+function Passage({id,body}:{id:string;body:string}){
+  const ref=useRef<HTMLDetailsElement>(null)
+  useLayoutEffect(()=>{
+    const el=ref.current!
+    const area=el.querySelector('div')!
+    const previous=passages.get(id)
+    const state=previous??{open:true,top:0}
+    const remember=()=>{if(el.open&&area.clientHeight)state.top=area.scrollTop}
+    const toggle=()=>{
+      state.open=el.open
+      if(el.open)area.scrollTop=state.top
+    }
+    el.open=state.open
+    area.scrollTop=state.top
+    area.addEventListener('scroll',remember)
+    el.addEventListener('toggle',toggle)
+    return ()=>{
+      remember()
+      passages.set(id,state)
+      area.removeEventListener('scroll',remember)
+      el.removeEventListener('toggle',toggle)
+    }
+  },[id])
+  return <details ref={ref} className="passage">
+    <summary>Исходный текст</summary>
+    <div tabIndex={0} role="region" aria-label="Текст задания">{marked(body)}</div>
+  </details>
+}
+
+export function PaperEditor({answersOnly,item,draft,change,checked,submit}:{
+  answersOnly?:boolean; item:Exercise; draft:string; change:(value:string)=>void; checked:boolean; submit:()=>void
 }){
   const p=item.paper!, n=item.taskNumber
   const result=checked?comparePaper(item,draft):null
@@ -23,11 +54,8 @@ export function PaperEditor({item,draft,change,checked,submit}:{
       submit()
     }
   }}>
-    {p.body && n!==15 && <details key={item.id} open className="passage">
-      <summary>Исходный текст</summary>
-      <div tabIndex={0} role="region" aria-label="Текст задания">{marked(p.body)}</div>
-    </details>}
-    {p.left && <ol tabIndex={0} aria-label="Варианты соответствий" className="paper-list">
+    {!answersOnly && p.body && n!==15 && <Passage key={item.id} id={item.id} body={p.body}/>}
+    {(!answersOnly||n===22) && p.left && <ol tabIndex={0} aria-label="Варианты соответствий" className="paper-list">
       {p.opts!.map((line,i)=><li key={i}>{line}</li>)}
     </ol>}
     <div className="paper-answers">
@@ -78,7 +106,7 @@ export function PaperReview({item,draft}:{item:Exercise;draft:string}){
   const rows=paperReview(item,draft)
   const single=item.ruleTags.length===1
   return <>
-    {rows.some(r=>r.wrong) && <p className="paper-difference">{item.paper!.left ?
+    {rows.some(r=>r.wrong) && <p className="paper-difference">{!draft?"Ответ не дан":item.paper!.left ?
       'Ваш ответ — '+draft.split('').map((digit,i)=>labels[i]+' → '+digit).join(', ') :
       'Ваш ответ — '+draft.split('').join(', ')}</p>}
     {single&&rows.length>1&&<p>{byTag.get(item.ruleTags[0])?.summary}</p>}

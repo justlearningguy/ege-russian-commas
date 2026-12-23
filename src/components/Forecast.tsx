@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react'
 import type { Attempt } from '../engine/model'
 import { dayDate } from '../engine/activity'
-import { forecast, sampleSize, type ScorePoint } from '../engine/forecast'
+import { forecast, outlook, sampleSize, type ScorePoint } from '../engine/forecast'
 
 const date = (day:number) => dayDate(day).toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'2-digit'})
 
@@ -57,6 +57,7 @@ function Chart({points}:{points:ScorePoint[]}) {
 
 export function Forecast({history}:{history:Attempt[]}) {
   const points=useMemo(()=>forecast(history),[history])
+  const {incomplete,gains}=useMemo(()=>outlook(history),[history])
   const now=points.at(-1)
   return <section className="sheet block forecast">
     <h2>Прогноз ЕГЭ</h2>
@@ -68,6 +69,11 @@ export function Forecast({history}:{history:Attempt[]}) {
       </div>
       <Chart points={points}/>
       <p>{now.filled<sampleSize?'Предварительно · ':'Полная выборка · '}{now.filled} из {sampleSize} карточек</p>
+      {!!incomplete.length&&<details><summary>Мало данных по {incomplete.length} из 26 номеров</summary>
+        <p>Меньше десяти первых ответов по № {incomplete.join(', ')}. Прогноз по этим номерам может резко меняться.</p></details>}
+      {!!gains.length&&<details><summary>Где можно прибавить баллы</summary>
+        <p>Если следующие новые карточки номера решить подряд без ошибок, с учётом замены самых старых результатов</p>
+        {gains.slice(0,3).map(g=><p key={g.task}>№{g.task} · нужно решить {g.steps} · +{g.gain} перв.</p>)}</details>}
     </> : <p>Проверьте первый ответ, чтобы увидеть прогноз.</p>}
     <details><summary>Как считается прогноз</summary>
       <p>Если набрали хотя бы 80% возможных баллов по номеру, прогноз засчитывает его полностью. Это 2 балла за №8 и №22 и 1 балл за любой другой номер. Ниже 80% или без попыток — 0.</p>

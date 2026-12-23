@@ -80,7 +80,7 @@ export function coverage(pool: Exercise[], history: Attempt[]) {
 }
 
 export function makeDeck(pool: Exercise[], mode: Mode, tag: string, progress: Progress, limit?: number, review = false) {
-  if (mode === 'pronouns') return []
+  if (mode === 'mini' || mode === 'pronouns') return []
   const last = new Map(progress.history.map(a => [a.id, a]))
   const recent = (q: Exercise) => last.get(q.id)?.date ?? 0
   const ordered = [...pool].sort((a, b) => recent(a) - recent(b))

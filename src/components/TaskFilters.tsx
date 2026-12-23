@@ -22,6 +22,7 @@ export function TaskFilters(props: Props) {
   if (!props.theory) {
     const errors = counts.reduce((n, task) => n + task.errors, 0)
     options.unshift({value:'auto', label:'Авто'}, {value:'pronouns',label:'Разряды местоимений'})
+    options.splice(2,0,{value:'mini',label:'Мини-тренировки'})
     options.push({value:'mistakes', label:'Ошибки · ' + errors})
     options.push({value:'saved', label:'Закладки'})
     if (mode === 'import') options.push({value:'import', label:'Загруженные задания'})
@@ -33,7 +34,7 @@ export function TaskFilters(props: Props) {
           const task = counts.find(t => String(t.task) === value)?.task
           if (value==='pronouns') props.change('pronouns','')
           else if (task) props.change(task, '')
-          else if (!props.theory && (value === 'auto' || value === 'mistakes' || value === 'saved'))
+          else if (!props.theory && (value === 'mini' || value === 'auto' || value === 'mistakes' || value === 'saved'))
             props.change(value, '')
         }} />
       <div className="desktop-only filter-current">

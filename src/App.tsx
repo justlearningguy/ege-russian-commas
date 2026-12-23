@@ -1,18 +1,19 @@
+import {useDrillSync} from './sync/drills'
 import './desktop.css'
 import { TaskRail } from './components/TaskRail'
 import { useProgress } from './sync/useProgress'
-import { useEffect, useState, useMemo, useRef } from 'react'
+import { lazy,Suspense,useEffect, useState, useMemo, useRef } from 'react'
 import { Account } from './auth/AuthGate'
 import { BookOpen, PencilLine, Bookmark, UserRound, Settings as Gear, ArrowLeft } from 'lucide-react'
 import { Settings } from './components/Settings'
 import { Saved } from './components/Saved'
-import { type Page, type Progress, type Mode, type Task, type Exercise } from './engine/model'
+import { ALL_TASKS,titles,type Page, type Progress, type Mode, type Task, type Exercise } from './engine/model'
 import { keys, read, write, builtIn, uniqueImports } from './engine/storage'
 import { reconcileDeck } from './engine/feed'
 import { makeDeck, coverage } from './engine/training'
 import { byTag } from './rules'
 import { Trainer, type Session } from './components/Trainer'
-import { Theory } from './components/Theory'
+const Theory=lazy(()=>import('./components/Theory').then(m=>({default:m.Theory})))
 import { recommend } from './engine/recommendation'
 import { activity, dayNumber } from './engine/activity'
 import { Stats } from './components/Analytics'
@@ -37,7 +38,7 @@ function currentPage(): Page {
   const id = location.hash.slice(1)
   return Object.hasOwn(pageText, id) ? (id as Page) : 'trainer'
 }
-function session(pool: Exercise[], p: Progress & {skips?:string[]}, mode: Mode, tag = '', limit?: number, review = false): Session {
+function buildSession(pool: Exercise[], p: Progress & {skips?:string[]}, mode: Mode, tag = '', limit?: number, review = false,skipCounts={}): Session {
   const deck = makeDeck(pool, mode, tag, p, limit, review)
   const ids = mode === 'auto' ? p.skips ?? [] : []
   const skips = Array.isArray(ids) ? ids.slice(-12).flatMap(id => pool.find(q => q.id === id) ?? []) : []
@@ -47,7 +48,7 @@ function session(pool: Exercise[], p: Progress & {skips?:string[]}, mode: Mode, 
     tag,
     limit,
     review,
-    deck: mode === 'auto' ? recommend(p.history, deck, Date.now(), skips).deck : deck,
+    deck: mode === 'auto' ? recommend(p.history, deck, Date.now(), skips,false,[],skipCounts).deck : deck,
     index: 0,
     selected: [],
     result: null,
@@ -61,7 +62,7 @@ export default function App({ email,userId }: { email:string; userId?:string }) 
   return <Workspace email={email} cloud={cloud} userId={userId} />
 }
 function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<typeof useProgress>; userId?:string }) {
-  const {data:progress,warning} = cloud
+  const {data:raw,warning} = cloud
   const [page, setPage] = useState(currentPage)
   const [night, setNight] = useState(() => read(keys.theme, false))
   const [today, setToday] = useState(() => dayNumber(new Date()))
@@ -85,13 +86,34 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   }, [])
   const [extra, setExtra] = useState<Exercise[]>(() => uniqueImports(read(keys.pool, [])))
   const pool = useMemo(() => [...builtIn, ...extra], [extra])
-  const daily = useMemo(() => activity(progress.history,today,pool), [progress.history,today,pool])
+  const tracked=useMemo(()=>pool.filter(q=>q.key!=='pending'),[pool])
+  const progress=useMemo(()=>{
+    const pending=new Set(pool.filter(q=>q.key==='pending').map(q=>q.id))
+    return {...raw,history:raw.history.filter(a=>!pending.has(a.id))}
+  },[pool,raw])
+  const daily = useMemo(() => activity(progress.history,today,tracked), [progress.history,today,tracked])
   const modeKey = 'zap.trainer.mode.' + (userId ?? 'local')
   const pronounKey = 'zap.pronouns.' + (userId ?? 'local')
+  const drills=useDrillSync(pronounKey,userId)
+  const [excluded,setExcluded]=useState(()=>read<Task[]>(modeKey+'.excluded',[]))
+  const autoPool=useMemo(()=>tracked.filter(q=>!excluded.includes(q.taskNumber)),[tracked,excluded])
+  function session(items:Exercise[],p:Progress & {skips?:string[]},mode:Mode,tag='',limit?:number,review=false){
+    const allowed=mode==='auto'?items.filter(q=>q.key!=='pending'&&!excluded.includes(q.taskNumber)):items
+    return buildSession(allowed,p,mode,tag,limit,review,read(pronounKey+'.skipCounts',{}))
+  }
+  function configure(next:Task[]){
+    setExcluded(next)
+    write(modeKey+'.excluded',next)
+    if(s.mode!=='auto')return
+    const fresh=buildSession(tracked.filter(q=>!next.includes(q.taskNumber)),progress,'auto','',undefined,false,read(pronounKey+'.skipCounts',{}))
+    const current=s.deck[s.index]
+    if(!current||next.includes(current.taskNumber))setSession({...fresh,serial:s.serial+1})
+    else setSession({...s,deck:reconcileDeck(s,fresh.deck,true)})
+  }
   const [pronouns,setPronouns] = useState(()=>read(pronounKey+'.enabled',false))
   const [s, setSession] = useState(() => {
     const saved = read<unknown>(modeKey, 'auto')
-    const mode = saved === 'pronouns' || saved === 'saved' || saved === 'mistakes' || (saved === 'import' && extra.length)
+    const mode = saved === 'mini' || saved === 'pronouns' || saved === 'saved' || saved === 'mistakes' || (saved === 'import' && extra.length)
       ? saved : pool.find(q => q.taskNumber === saved)?.taskNumber ?? 'auto'
     return session(pool, progress, mode)
   })
@@ -140,11 +162,11 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   }
   const save = (id: string) =>
     commit({
-      ...progress,
+      ...raw,
       saved: progress.saved.includes(id) ? progress.saved.filter((k) => k !== id) : [...progress.saved, id],
     })
   const saved = page === 'saved' ? makeDeck(pool, 'saved', '', progress) : []
-  const counts = useMemo(() => coverage(pool,progress.history), [progress.history,pool])
+  const counts = useMemo(() => coverage(tracked,progress.history), [progress.history,tracked])
   const solved = counts.reduce((total, t) => total + t.solved, 0)
   const active = page === 'sources' ? 'settings' : page
   return (
@@ -168,14 +190,14 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             state={s}
             visible={page === 'trainer'}
             update={(p) => setSession((prev) => ({ ...prev, ...p }))}
-            pool={pool}
+            pool={s.mode==='auto'?autoPool:pool}
             progress={progress}
             counts={counts}
             saved={progress.saved}
             save={save}
             start={start}
-            remember={ids => commit(progress,ids)}
-            record={(a,ids) => commit({ ...progress, history: [...progress.history, a] },ids)}
+            remember={ids => commit(raw,ids)}
+            record={(a,ids) => commit({ ...raw, history: [...raw.history, a] },ids)}
             openStats={() => go('stats')}
             showTheory={(tag) => {
               setTheory(byTag.get(tag)!.task)
@@ -184,7 +206,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           />
         </div>
         {page === 'theory' && (
-          <Theory key={theory}
+          <Suspense fallback={<p>Загружаем теорию…</p>}><Theory key={theory}
             task={theory}
             counts={counts}
             pick={(n) => {
@@ -193,7 +215,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             }}
             focus={focus}
             start={start}
-          />
+          /></Suspense>
         )}
         {page === 'stats' && <>
           <Account email={email} flush={cloud.flush} />
@@ -201,7 +223,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           <section className="sheet block all-progress">
             <h2>Прогресс за всё время</h2>
             <div>{counts.map(t => <span key={t.task}><b>№{t.task}</b> {t.solved}/{t.total}</span>)}</div>
-            <p className="profile-total">Решено {solved} из {pool.length} заданий</p>
+            <p className="profile-total">Решено {solved} из {tracked.length} заданий</p>
           </section>
         </>}
         {page === 'saved' && (
@@ -212,17 +234,24 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           }} />
         )}
         {page === 'settings' && (
+          <><details className="sheet block auto-prefs"><summary>Номера в «Авто» · {26-excluded.length} из 26</summary>
+          <p>Выберите номера для ленты на этом устройстве. Вручную доступны все задания.</p>
+          <div className="buttons">{ALL_TASKS.map(t=><button className="chip" key={t} title={titles[t]} aria-pressed={!excluded.includes(t)}
+            disabled={excluded.length===25&&!excluded.includes(t)}
+            onClick={()=>configure(excluded.includes(t)?excluded.filter(x=>x!==t):[...excluded,t])}>№{t}</button>)}</div>
+          <button className="link" onClick={()=>configure([])}>Включить все</button></details>
+          {drills.failed&&<p role="status">Прогресс мини-тренировок и местоимений пока сохранён только на устройстве. Повторите синхронизацию.</p>}
           <Settings pronouns={pronouns} togglePronouns={()=>{
             write(pronounKey+'.enabled',!pronouns)
             setPronouns(!pronouns)
             setSession(prev=>({...prev,bonus:false,bonusStart:prev.index,quizzes:{}}))
-          }} sync={userId ? cloud.sync : undefined} status={cloud.status} night={night} toggle={() => setNight(!night)} progress={progress}
+          }} sync={userId ? async()=>{drills.retry();await cloud.sync()} : undefined} status={cloud.status} night={night} toggle={() => setNight(!night)} progress={raw}
             size={pool.length} current={s.deck[s.index]} sources={() => go('sources')}
             commit={p => {
               commit(p)
               setSession({...session(pool, {...p,skips:progress.skips}, s.mode, s.tag, s.limit), serial:s.serial + 1})
             }}
-          />
+          /></>
         )}
         {page === 'sources' && (
           <Sources
@@ -264,8 +293,8 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           } else start(mode)
         }} />}
       <button className="rail-progress" onClick={()=>go('stats')}>
-        <span>Решено <b>{solved} из {pool.length}</b></span>
-        <progress value={solved} max={pool.length} />
+        <span>Решено <b>{solved} из {tracked.length}</b></span>
+        <progress value={solved} max={tracked.length} />
       </button>
       </div>
     </>
