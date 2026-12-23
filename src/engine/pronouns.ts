@@ -34,9 +34,9 @@ export function pronounGap(memory:Memory,day:number){
     }
   }
   if(!pending.size)return Infinity
-  if(missed)return 2
-  if(due)return Math.max(2,6-Math.ceil(due/3))
-  return Math.max(4,12-Math.ceil(pending.size/7))
+  if(missed)return 12
+  if(due)return Math.max(14,19-Math.ceil(due/3))
+  return Math.max(20,29-Math.ceil(pending.size/7))
 }
 
 export function generate(memory:Memory,day:number,avoid=memory.last,auto=false):Quiz {

@@ -13,7 +13,7 @@ import { SuccessEdge } from './SuccessEdge'
 import { WordAnswer } from './Paronyms'
 import { StressEditor } from './Stress'
 import { Confetti } from './Confetti'
-import { moveCard, sessionSummary, type FeedState } from '../engine/feed'
+import { frameKey, moveCard, sessionSummary, type FeedState } from '../engine/feed'
 import { recommend } from '../engine/recommendation'
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react'
 import {
@@ -127,12 +127,15 @@ function ExamTrainer({
   const quizzes=s.quizzes??{}
   const memory=()=>read<Memory>(pronounKey,{schedule:{}})
   const day=dayNumber(new Date())
+  // Only count forward moves into unseen slides, including across sessions.
+  const spacingKey=pronounKey+'.autoDistance'
+  const distance=()=>read<number>(spacingKey,0)
   const preview=useMemo(()=>{
-    if(!enabled || !q || index<(s.bonusStart??0) || s.quizzes?.[index] || s.frames[deck[index+1]?.id])return
+    if(!enabled || !q || index<(s.bonusStart??0) || s.quizzes?.[index] || s.frames[frameKey(deck[index+1])])return
     const state=memory()
     const gap=pronounGap(state,day)
     const last=Object.keys(s.quizzes??{}).map(Number).filter(i=>i<index).at(-1)
-    if(!Number.isFinite(gap) || (last!==undefined && index-last<gap))return
+    if(distance()+1<gap)return
     return generate(state,day,last===undefined?state.last:s.quizzes?.[last]?.target,true)
   },[index,enabled,day,pronounKey,s.frames,s.quizzes,s.bonusStart,deck])
   const quiz=enabled ? quizzes[index]??preview : undefined
@@ -159,7 +162,7 @@ function ExamTrainer({
   }, [])
   const banked = useRef(0)
   useLayoutEffect(() => {
-    banked.current = q ? s.frames[q.id]?.elapsed ?? 0 : 0
+    banked.current = q ? s.frames[frameKey(deck[index])]?.elapsed ?? 0 : 0
     setHint(false)
     setJustChecked('')
   }, [s.serial])
@@ -171,14 +174,16 @@ function ExamTrainer({
     }
   }, [running, s.serial])
   const activeTime = () => banked.current + (running ? performance.now() - launch.current : 0)
-  const canReorder = index + 1 < deck.length && !s.frames[deck[index+1].id]
+  const canReorder = index < deck.length && !s.frames[frameKey(deck[index+1])]
   const skips = useMemo(() => mode === 'auto' && q && !result
     ? [...s.skips.filter(item => item.id !== q.id), q].slice(-12) : s.skips, [mode,q,result,s.skips])
   const upcoming = useMemo(() => {
     if (mode !== 'auto' || !canReorder) return deck
-    const rest = recommend(progress.history, deck.slice(index+1), Date.now(), skips, !!result).deck
+    const retries = s.review ? [] : pool.filter(item=>item.id!==q.id)
+    const rest = recommend(progress.history, deck.slice(index+1), Date.now(), skips, !!result, retries).deck
+      .filter(item=>!s.frames[frameKey(item)])
     return [...deck.slice(0,index+1), ...rest]
-  }, [mode,deck,index,progress.history,canReorder,skips,result])
+  }, [mode,deck,index,progress.history,canReorder,skips,result,pool,s.review,q,s.frames])
   const move = (direction: -1 | 1, queue = direction === 1 ? upcoming : deck) => {
     if (bonus && !q) {
       const kept={...quizzes}
@@ -187,11 +192,15 @@ function ExamTrainer({
       return
     }
     if (quiz && ((direction===1 && !bonus)||(direction===-1 && bonus))) {
+      if(direction===1 && !quizzes[index])write(spacingKey,0)
       update({bonus:!bonus,quizzes:{...quizzes,[index]:quiz}})
       return
     }
     const change = moveCard(s,direction,activeTime(),queue)
     if (!change) return
+    if(enabled && direction===1 && q && !bonus && !s.frames[frameKey(queue[index+1])] && !s.frames[frameKey(deck[index])]){
+      write(spacingKey,Math.min(30,distance()+1))
+    }
     const next={...change,bonus:direction===-1 && !!earlier}
     if (direction === 1 && mode === 'auto' && !result) {
       remember(skips.map(item => item.id))
@@ -265,7 +274,7 @@ function ExamTrainer({
     if (!item) return <div className="sheet empty">Итоги тренировки</div>
     const current = slot === index
     const active = !bonus && current
-    const frame = s.frames[item.id]
+    const frame = s.frames[frameKey(item)]
     const draft = (current ? s.draft : frame?.draft) ?? ''
     const selected = current ? s.selected : frame?.selected ?? []
     const result = current ? s.result : frame?.result ?? null
@@ -411,7 +420,7 @@ function ExamTrainer({
               {result && (
                 <button className="plain" onClick={() => {
                   const frames = {...s.frames}
-                  delete frames[q.id]
+                  delete frames[frameKey(item)]
                   update({frames, draft:'', result:null, selected:[], serial:s.serial+1})
                 }}><RotateCcw />Повторить</button>
               )}
@@ -419,7 +428,7 @@ function ExamTrainer({
                 e.currentTarget.blur()
                 submit()
               }}>
-                {result ? (slot + 1 === deck.length ? 'Завершить' : 'Далее') : 'Проверить'}
+                {result ? (slot + 1 === upcoming.length ? 'Завершить' : 'Далее') : 'Проверить'}
                 <CornerDownLeft />
               </button>
             </div>

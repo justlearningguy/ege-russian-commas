@@ -1,5 +1,8 @@
 import type { Attempt, Exercise } from './model.ts'
 
+export type Slide = Exercise & { retryKey?:string }
+export const frameKey = (q:Slide) => q?.retryKey ?? q?.id
+
 export interface Frame {
   draft?: string
   selected: number[]
@@ -22,9 +25,9 @@ export function moveCard(s: FeedState, direction: -1 | 1, elapsed: number, deck 
   if (index < 0 || index > deck.length) return
   const from = s.deck[s.index]
   const frames = from
-    ? {...s.frames, [from.id]: {draft:s.draft, selected:s.selected, result:s.result, elapsed}}
+    ? {...s.frames, [frameKey(from)]: {draft:s.draft, selected:s.selected, result:s.result, elapsed}}
     : s.frames
-  const frame = frames[deck[index]?.id]
+  const frame = frames[frameKey(deck[index])]
   return {
     deck, index, frames, serial:s.serial+1,
     draft:frame?.draft ?? '',
@@ -37,7 +40,7 @@ export function moveCard(s: FeedState, direction: -1 | 1, elapsed: number, deck 
 // solves an exercise or changes a bookmark. Only revise the unseen tail.
 export function reconcileDeck(s:FeedState, fresh:Exercise[], includeNew:boolean){
   const allowed=new Set(fresh.map(q=>q.id))
-  const deck=s.deck.filter((q,i)=>i<=s.index || s.frames[q.id] || allowed.has(q.id))
+  const deck=s.deck.filter((q,i)=>i<=s.index || s.frames[frameKey(q)] || allowed.has(q.id))
   if(includeNew && s.index<deck.length){
     const known=new Set(deck.map(q=>q.id))
     for(const item of fresh)if(!known.has(item.id))deck.push(item)
@@ -46,6 +49,6 @@ export function reconcileDeck(s:FeedState, fresh:Exercise[], includeNew:boolean)
 }
 
 export function sessionSummary(deck: Exercise[], frames: Record<string, Frame>) {
-  const results = deck.map(q => frames[q.id]?.result).filter(Boolean)
+  const results = deck.map(q => frames[frameKey(q)]?.result).filter(Boolean)
   return {score:results.filter(r=>r?.correct).length, skipped:deck.length-results.length}
 }

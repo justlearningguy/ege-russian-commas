@@ -88,3 +88,11 @@ test('Справочник содержит девять разрядов и в�
   assert.deepEqual(searchPronouns('  ЕЕ ').map(g=>g.title),['Личные','Притяжательные'])
   assert.deepEqual(searchPronouns('Кто?').slice(0,2).map(g=>g.title),['Вопросительные','Относительные'])
 })
+
+test('Авто оставляет между местоимениями не меньше 12 карточек даже при ошибках',()=>{
+  const scheduled=(level,due)=>({schedule:Object.fromEntries(words.map(w=>[w.id,{level,due}]))})
+  assert.equal(pronounGap(scheduled(-1,1),1),12)
+  assert.equal(pronounGap(scheduled(1,1),1),14)
+  assert.equal(pronounGap(scheduled(1,2),1),Infinity)
+  assert.ok(pronounGap({schedule:{}},1)>=20)
+})

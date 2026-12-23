@@ -1,5 +1,5 @@
 import { comparePaper, displayKey } from './paper.ts'
-import { dueWords } from './repetition.ts'
+import { dueWords, pendingRetries } from './repetition.ts'
 import { acceptsGrammar, grammarSolution } from './grammar.ts'
 import { acceptsLexical, lexicalSolution } from './lexicon.ts'
 import { checkParonym } from './paronyms.ts'
@@ -93,7 +93,8 @@ export function makeDeck(pool: Exercise[], mode: Mode, tag: string, progress: Pr
   if (mode === 'auto') {
     if (review) return available
     const due = dueWords(progress.history)
-    return [...available,...ordered.filter(q => q.stress && due.has(q.id))]
+    const {pending}=pendingRetries(progress.history,Date.now())
+    return [...available,...ordered.filter(q => pending.has(q.id) || (q.stress && due.has(q.id)))]
   }
   if (mode === 'import') return available.filter(q => q.origin === 'import')
   const items = available.filter(q => q.taskNumber === mode && (!tag || q.ruleTags.includes(tag)))

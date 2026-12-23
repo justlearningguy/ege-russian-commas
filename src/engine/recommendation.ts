@@ -1,4 +1,5 @@
-import { dueWords } from './repetition.ts'
+import type { Slide } from './feed.ts'
+import { dueWords, pendingRetries } from './repetition.ts'
 import { ALL_TASKS, type Attempt, type Exercise } from './model.ts'
 
 export const accuracy = (a: Attempt[]) => (a.length ? a.filter((x) => x.correct).length / a.length : 0)
@@ -85,7 +86,22 @@ function difficulty(history: Attempt[]) {
 }
 
 // Only move one item. The next choice uses the next actual answer, including skips.
-export function recommend(history: Attempt[], candidates: Exercise[], now = Date.now(), skipped: Exercise[] = [], afterAnswer = false) {
+export function recommend(history: Attempt[], candidates: Exercise[], now = Date.now(), skipped: Exercise[] = [], afterAnswer = false, retryPool:Exercise[] = []) {
+  const {pending,ready}=pendingRetries(history,now)
+  // The session deck was created before the latest answers. Add newly eligible
+  // retries to its unseen tail, leaving old slides and their feedback intact.
+  if (retryPool.length) {
+    candidates=candidates.filter((q:Slide)=>!q.retryKey || q.retryKey==='retry:'+pending.get(q.id)?.attempt.uid)
+  }
+  if (pending.size && retryPool.length) {
+    const queued=new Set(candidates.map(q=>q.id))
+    const additions:Slide[]=[]
+    for(const q of retryPool){
+      const missed=pending.get(q.id)
+      if(missed && !queued.has(q.id) && !skipped.some(s=>s.id===q.id))additions.push({...q,retryKey:'retry:'+missed.attempt.uid})
+    }
+    candidates=[...candidates,...additions]
+  }
   const due = dueWords(history,now)
   const reviewWord = !history.slice(-6).some(a=>a.task===4 && now-a.date < 86400000)
   const {weights, tried, seen} = difficulty(history)
@@ -111,6 +127,9 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
   const familiar = counts.filter(n=>n>0)
   const explore = (turn >= 4 || (turn === 2 && untouched > 1)) && !stressTurn && (discover || catchUp)
   const baseline = catchUp && familiar.length ? Math.min(...familiar) : least
+  // Older misses go first. A scheduled stress review outranks a retry.
+  const retryTurn = !stressTurn && (ready || available.size===0)
+  const oldest = new Map([...pending.keys()].map((id,i)=>[id,i]))
   const recentTasks = new Set(history.slice(-6).map(a => a.task))
   // A stride coprime with 26 reaches every task instead of cycling through
   // the first few entries in the bank. Keep the order reproducible after sync.
@@ -157,6 +176,8 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
       if (q.stress && overdue !== undefined) {
         score = (reviewWord ? 115 : -45) + Math.min(12,overdue)
       }
+      const retryRank=oldest.get(q.id)
+      if (retryRank!==undefined) score=retryTurn ? 108 + 4/(1+retryRank) : -110
       // Rotate numbers and rules after skips, even on a scheduled review turn.
       const distance = taskDistance.get(q.taskNumber)
       if (distance !== undefined) score -= [125,90,65,45,30,15][distance] ?? 6
@@ -166,7 +187,7 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
         const offset = (ALL_TASKS.indexOf(q.taskNumber)-rotation+ALL_TASKS.length)%ALL_TASKS.length
         score += (1-offset/ALL_TASKS.length)*1.2
       }
-      if (seen.has(q.id) && overdue === undefined) score -= 400
+      if (seen.has(q.id) && overdue === undefined && retryRank===undefined) score -= 400
       if (avoid.has(q.id) && !(afterAnswer && overdue !== undefined)) score -= 300
       if (q.key === 'pending') score -= 200
       // Prefer examples concentrated on the target, without excluding mixed sentences.
