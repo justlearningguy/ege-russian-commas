@@ -64,7 +64,7 @@ test('Путь до порога зависит от порядка вытесн
   const h=Array.from({length:10},(_,i)=>row(String(i),i<7))
   assert.equal(outlook(h).gains[0].steps,8)
   assert.equal(outlook(h.reverse()).gains[0].steps,1)
-  assert.deepEqual(outlook([{...row('a',false),task:22}]).gains,[{task:22,gain:2,steps:2}])
+  assert.deepEqual(outlook([{...row('a',false),task:22}]).gains,[{task:22,gain:2,steps:4}])
 })
 test('Длительные пропуски ограничены по весу и снимаются практикой',()=>{
   let skips={}

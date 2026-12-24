@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { activity,dayNumber } from '../engine/activity.ts'
-import { forecast } from '../engine/forecast.ts'
+import { forecast, outlook } from '../engine/forecast.ts'
 import { ALL_TASKS } from '../engine/model.ts'
 import { paperPool,comparePaper } from '../engine/paper.ts'
 import { pack,unpack } from '../sync/codec.ts'
@@ -30,12 +30,12 @@ test('Окна независимы, повтор ошибки не улучша
   const history=Array.from({length:10},(_,i)=>row(8,i,i>2))
   history.push({...row(8,0),date:date+500},row(1,11))
   const before=forecast(history)
-  assert.equal(before[0].primary,1)
+  assert.equal(before[0].primary,0)
   const next=forecast([{...row(8,11),date:new Date(2026,2,30).getTime()},...history])
   assert.deepEqual(next[0],before[0])
-  assert.equal(next[1].primary,3)
+  assert.equal(next[1].primary,2)
   assert.equal(next[1].filled,11)
-  assert.equal(next[1].secondary,8)
+  assert.equal(next[1].secondary,5)
 })
 
 test('Шкала первой части, неполная выборка и максимум',()=>{
@@ -70,4 +70,15 @@ for(const task of [8,22]) test('№'+task+' — частичный балл за
   assert.equal(forecast([...full,history[1],history[2]])[0].primary,2)
   assert.equal(forecast([...full,history[1],history[3]])[0].primary,0)
   assert.deepEqual(forecast(await unpack(await pack(history))),forecast(history))
+})
+
+for(const task of ALL_TASKS)test('№'+task+' — зачёт с пятой карточки, полная выборка с десятой',()=>{
+  const rows=Array.from({length:10},(_,i)=>row(task,i,i!==4))
+  const max=task===8||task===22?2:1
+  for(let n=1;n<=10;n++){
+    const h=rows.slice(0,n)
+    h.push(row(task,0))
+    assert.equal(forecast(h)[0].primary,n<5?0:max)
+    assert.equal(outlook(h).incomplete.includes(task),n<10)
+  }
 })

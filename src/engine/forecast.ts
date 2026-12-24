@@ -3,6 +3,7 @@ import { dayNumber } from './activity.ts'
 
 // 2026, test only (essay = 0). https://t-j.ru/perevod-ballov-ege-russkii/
 const scale = [0,3,5,8,10,12,15,17,20,22,24,27,29,32,34,36,37,39,40,42,43,45,46,48,49,51,52,54,55]
+export const minimumCards = 5
 const size = 10
 export const sampleSize = ALL_TASKS.length * size
 export type ScorePoint = { day:number; primary:number; secondary:number; filled:number }
@@ -15,7 +16,7 @@ function pointsFor(a:Attempt) {
   return a.mistakes.length===1 || a.mistakes.length===2 ? 1 : 0
 }
 function contribution(task:Task,scores:number[]) {
-  if (!scores.length) return 0
+  if (scores.length < minimumCards) return 0
   const max = maximum(task)
   const earned = scores.reduce((sum,x)=>sum+x,0)
   return earned * 100 >= 80 * max * scores.length ? max : 0
