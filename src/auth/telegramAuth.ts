@@ -26,6 +26,18 @@ export function subscribe(listener: (session: Session | null) => void) {
   return () => data.subscription.unsubscribe()
 }
 
+export async function recoverSession(){
+  // getSession shares Supabase's refresh lock with other tabs and reads
+  // the latest stored token before deciding whether to renew it.
+  const {data,error}=await client.auth.getSession()
+  if(error)throw error
+  const current=data.session
+  if(!current||(current.expires_at??0)*1000>Date.now())return current
+  const refreshed=await client.auth.refreshSession()
+  if(refreshed.error)throw refreshed.error
+  return refreshed.data.session
+}
+
 export async function identity(session: Session) {
   const { data, error } = await client.auth.getUser(session.access_token)
   if (error || !data.user) throw new Error('Не удалось проверить вход. Проверьте подключение и повторите попытку.')

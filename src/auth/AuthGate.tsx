@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Activity, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { ArrowUpRight, Feather, QrCode, LogOut, Send, UserRound } from 'lucide-react'
-import { identity, signOut, subscribe, telegramLogin, type Phase } from './telegramAuth'
+import { watchSession } from './session'
+import { recoverSession, identity, signOut, subscribe, telegramLogin, type Phase } from './telegramAuth'
 
 import { PairDialog, ShowQr } from './Pairing'
 import { displayCode, scanCode } from './qrLogin'
@@ -95,40 +96,42 @@ function TelegramGate({children}: GateProps) {
   const token = session?.access_token
   useEffect(() => {
     if (!session) return
-    let active = true
     setError('')
-    const expire = () => {
-      if ((session.expires_at ?? 0) * 1000 <= Date.now()) {
-        active = false
-        setChecked(null)
-        setError('Срок сессии истёк. Выйдите и войдите снова.')
-      }
-    }
-    const timer = setTimeout(expire, Math.max(0, (session.expires_at ?? 0) * 1000 - Date.now()) + 10)
-    window.addEventListener('pageshow', expire)
-    document.addEventListener('visibilitychange', expire)
-    expire()
-    if (active) identity(session).then(email => {
-      if (active) setChecked({id: session.user.id, email, until: (session.expires_at ?? 0) * 1000})
-    }).catch(() => {
-      if (active) {
-        setChecked(null)
-        setError('Не удалось проверить аккаунт Telegram. Проверьте подключение или войдите заново.')
-      }
+    const stop=watchSession(session,{
+      recover:recoverSession,
+      verify:identity,
+      changed:next=>{
+        if(!next)setChecked(null)
+        setSession(next)
+      },
+      verified:(email,until)=>setChecked({id:session.user.id,email,until}),
+      status:setError,
     })
-    return () => {
-      active = false
-      clearTimeout(timer)
-      window.removeEventListener('pageshow', expire)
-      document.removeEventListener('visibilitychange', expire)
-    }
+    return stop
   }, [token, retry])
-  // Keep the current exercise mounted during a routine token refresh for the same user.
-  if (session && checked && checked.id === session.user.id && checked.until > Date.now())
-    return <>{children(checked.email,checked.id)}
-      {scan && <PairDialog key={scan+checked.id} email={checked.email} initial={scan} close={clearScan} />}
-    </>
-  return <main className="auth-screen">
+  const sameUser=session && checked && checked.id===session.user.id
+  const until=sameUser?checked.until:0
+  const [,tick]=useState(0)
+  useEffect(()=>{
+    if(!until)return
+    const expire=()=>{if(Date.now()>=until)tick(n=>n+1)}
+    const timer=setTimeout(expire,Math.max(0,until-Date.now())+10)
+    document.addEventListener('visibilitychange',expire)
+    window.addEventListener('pageshow',expire)
+    return ()=>{
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange',expire)
+      window.removeEventListener('pageshow',expire)
+    }
+  },[until])
+  // Suspend the mounted exercise while refreshing an expired token.
+  const unlocked=until>Date.now()
+  return <>
+    {sameUser&&<Activity mode={unlocked?'visible':'hidden'}>
+      {children(checked.email,checked.id)}
+      {unlocked&&scan && <PairDialog key={scan+checked.id} email={checked.email} initial={scan} close={clearScan} />}
+    </Activity>}
+    {!unlocked&&<main className="auth-screen">
     <div className="auth-backdrop" aria-hidden="true"><div /><div /><div /></div>
     <section className="sheet login" aria-labelledby="login-title">
       <Feather aria-hidden />
@@ -144,5 +147,6 @@ function TelegramGate({children}: GateProps) {
       </> : <p role="status">Проверяем вход…</p>}
       <small>После входа прогресс этого браузера синхронизируется с аккаунтом.</small>
     </section>
-  </main>
+  </main>}
+  </>
 }
