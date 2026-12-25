@@ -1,6 +1,15 @@
-import {words} from './pronouns.ts'
+import {words,generate,pronounGap,type Memory,type Quiz} from './pronouns.ts'
 type Topic={label:string; groups:Record<string,string>}
+export const pronounLabel='Разряды местоимений'
+export const adverbLabel='Разряды наречий'
 const topics:Topic[]=[
+ {label:adverbLabel,groups:{
+ 'Наречие места':'Я остался [дома].|Дети побежали [вперёд].|Птица взлетела [вверх].|[Слева] шумел лес.|Она вернулась [издалека].|[Внизу] блестела река.',
+ 'Наречие времени':'Мы приедем [завтра].|Он ушёл [вчера].|Я [недавно] переехал.|Она [часто] поёт.|Мы встретимся [вечером].|[Скоро] наступит весна.',
+ 'Наречие образа действия':'Он ответил [спокойно].|Она говорила [шёпотом].|Мы шли [пешком].|Мальчик улыбнулся [робко].|Кошка кралась [бесшумно].|Я прочитал письмо [вслух].',
+ 'Наречие меры и степени':'Он [очень] устал.|Суп [слишком] горячий.|Это [весьма] интересно.|Я [совсем] забыл об этом.|Он [чуть-чуть] опоздал.|Река [почти] высохла.',
+ 'Наречие причины':'Он [сгоряча] наговорил лишнего.|Я [спросонья] перепутал двери.|Она [сдуру] порвала письмо.|Он [сослепу] не заметил ступеньку.|Мы [поневоле] задержались.|Он [сгоряча] хлопнул дверью.',
+ 'Наречие цели':'Я [нарочно] оставил дверь открытой.|Он [назло] отвернулся.|Она [умышленно] пропустила строчку.|Я [специально] приехал за тобой.|Он [намеренно] изменил маршрут.|Дети [нарочно] спрятали ключи.'}},
  {label:'Вводные слова',groups:{
  'Вводная конструкция':'Он, [кажется], уснул.|Мы, [вероятно], опоздаем.|[К счастью], дождь кончился.|Она, [безусловно], права.|Это, [по-моему], красиво.|[Во-первых], уже поздно.',
  'Член предложения или частица':'Дом [кажется] пустым.|Он [будто] уснул.|Это [именно] он.|Мы [даже] не спорили.|Она [якобы] права.|Он [вряд ли] успеет.'}},
@@ -46,8 +55,35 @@ const topics:Topic[]=[
  'Изъяснительное':'Я знаю, [где он живёт].|Я спросил, [когда он вернётся].|Я слышал, [что ты уезжаешь].|Мы поняли, [почему он грустит].',
  'Обстоятельственное':'[Когда стемнело], мы ушли.|Я приду, [если успею].|Он пришёл, [чтобы помочь].|Мы остались дома, [потому что шёл дождь].'}}
 ]
-export const miniTopics=topics.map(({label,groups})=>({label,bank:Object.entries(groups).flatMap(([group,line])=>line.split('|').map(text=>{
+const otherTopics=topics.map(({label,groups})=>({label,bank:Object.entries(groups).flatMap(([group,line])=>line.split('|').map(text=>{
   const [before,word,after]=text.split(/[\[\]]/)
   return {group,before,word,after,id:group+'-'+text}
 }))}))
+export const miniTopics=[{label:pronounLabel,bank:words},...otherTopics]
+export const suffixFor=(label:string)=>label===pronounLabel?'':'.mini.'+label
 export const bankFor=(topic:string)=>miniTopics.find(t=>t.label===topic)?.bank??words
+
+export type MiniCard=Quiz & {topic:string}
+export function nextMini(labels:string[],memory:(topic:string)=>Memory,day:number,distance:number,recent:string[]):MiniCard|undefined{
+  if(distance<8)return
+  const candidates=miniTopics.flatMap(({label,bank})=>{
+    if(!labels.includes(label))return []
+    const state=memory(label)
+    const pending=bank.filter(w=>(state.schedule[w.id]?.due??day)<=day)
+    if(!pending.length)return []
+    const missed=pending.some(w=>state.schedule[w.id]?.level===-1)
+    const due=pending.some(w=>state.schedule[w.id])
+    // Share one budget across all topics. A weak topic gets a head start,
+    // but cannot indefinitely displace topics waiting for their first turn.
+    const age=recent.indexOf(label)
+    const priority=(missed?5:due?3:0)+(age<0?recent.length:age)
+    const gap=label===pronounLabel?pronounGap(state,day):missed?8:due?10:12
+    return [{label,bank,state,priority,gap,age}]
+  })
+  const ready=candidates.filter(x=>distance>=(x.label===pronounLabel&&candidates.length>1?12:x.gap) && (x.age!==0||candidates.length===1))
+  const overdue=candidates.filter(x=>x.age>=miniTopics.length||x.age<0&&recent.length>=miniTopics.length)
+  const pick=(overdue.length?ready.filter(x=>overdue.includes(x)):ready)
+    .sort((a,b)=>b.priority-a.priority||Number(b.label===adverbLabel)-Number(a.label===adverbLabel))[0]
+  if(!pick)return
+  return {...generate(pick.state,day,undefined,true,pick.bank),topic:pick.label}
+}

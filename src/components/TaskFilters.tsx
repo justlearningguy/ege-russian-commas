@@ -21,8 +21,8 @@ export function TaskFilters(props: Props) {
   if (props.theory) options.unshift({value:'pronouns',label:'Разряды местоимений'})
   if (!props.theory) {
     const errors = counts.reduce((n, task) => n + task.errors, 0)
-    options.unshift({value:'auto', label:'Авто'}, {value:'pronouns',label:'Разряды местоимений'})
-    options.splice(2,0,{value:'mini',label:'Мини-тренировки'})
+    options.unshift({value:'auto', label:'Авто'})
+    options.splice(1,0,{value:'mini',label:'Мини-тренировки'})
     options.push({value:'mistakes', label:'Ошибки · ' + errors})
     options.push({value:'saved', label:'Закладки'})
     if (mode === 'import') options.push({value:'import', label:'Загруженные задания'})

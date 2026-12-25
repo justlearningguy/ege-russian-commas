@@ -16,7 +16,7 @@ export function TaskRail({ counts, mode, theory, choose }: Props) {
   return (
     <section className="number-picker" aria-label={theory ? 'Теория по номерам' : 'Выбор задания'}>
       <div className="practice-modes">
-        <button aria-pressed={mode==='pronouns'} onClick={()=>select('pronouns')}><BookOpen />Разряды местоимений</button>
+        {theory&&<button aria-pressed={mode==='pronouns'} onClick={()=>select('pronouns')}><BookOpen />Разряды местоимений</button>}
         {!theory && <><button aria-pressed={mode==='mini'} onClick={()=>select('mini')}><BookOpen />Мини-тренировки</button><button aria-pressed={mode==='mistakes'} onClick={()=>select('mistakes')}><RotateCcw />Ошибки <span>{errors}</span></button>
         <button aria-pressed={mode==='saved'} onClick={()=>select('saved')}><Bookmark />Из закладок</button></>}
       </div>

@@ -1,12 +1,12 @@
 import {recordDrill} from '../sync/drills'
 import {observations,reasonFor,adjustSkips,learning,statusFor} from '../engine/learning'
-import {miniTopics,bankFor} from '../engine/mini'
+import {miniTopics,bankFor,nextMini,suffixFor,pronounLabel,type MiniCard} from '../engine/mini'
 import {Dropdown} from './Dropdown'
 import {lazy,Suspense} from 'react'
 import {Maximize2,Info} from 'lucide-react'
 const Reader=lazy(()=>import('./Reader'))
 import { Pronouns } from './Pronouns'
-import { generate,pronounGap,type Memory,type Quiz } from '../engine/pronouns'
+import { generate,type Memory,type Quiz } from '../engine/pronouns'
 import { dayNumber } from '../engine/activity'
 import { read, write } from '../engine/storage'
 import { pairMeaning, editExample, stressNote } from '../engine/wordNotes'
@@ -43,7 +43,7 @@ import { Correction } from './Correction'
 export interface Session extends FeedState {
   bonus?:boolean
   bonusStart?:number
-  quizzes?:Record<number,Quiz>
+  quizzes?:Record<number,MiniCard>
   skips: Exercise[]
   mode: Mode
   tag: string
@@ -51,7 +51,7 @@ export interface Session extends FeedState {
   limit?: number
 }
 interface Props {
-  pronouns:boolean
+  autoMini:string[]
   pronounKey:string
   practiced:boolean
   today: number
@@ -71,9 +71,18 @@ interface Props {
 }
 export function Trainer(props:Props) {
   const topicKey=props.pronounKey+'.topic'
-  const [topic,setTopic]=useState(()=>miniTopics.find(t=>t.label===read<string>(topicKey,''))?.label??miniTopics[0].label)
-  if(props.state.mode==='mini')return <PronounPractice {...props} key={topic} topic={topic} choose={label=>{write(topicKey,label);setTopic(label)}} pronounKey={props.pronounKey+'.mini.'+topic}/>
-  return props.state.mode==='pronouns' ? <PronounPractice {...props}/> : <ExamTrainer {...props}/>
+  const [topic,setTopic]=useState(()=>miniTopics.find(t=>t.label===read<string>(topicKey,''))?.label??pronounLabel)
+  const {mode}=props.state
+  useEffect(()=>{
+    if(mode==='pronouns'){write(topicKey,pronounLabel);setTopic(pronounLabel)}
+  },[mode,topicKey])
+  if(mode!=='mini'&&mode!=='pronouns')return <ExamTrainer {...props}/>
+  const current=mode==='pronouns'?pronounLabel:topic
+  return <PronounPractice {...props} key={current} topic={current} choose={label=>{
+    write(topicKey,label)
+    setTopic(label)
+    if(mode==='pronouns')props.update({mode:'mini'})
+  }} pronounKey={props.pronounKey+suffixFor(current)}/>
 }
 
 function PronounPractice({visible,pronounKey,counts,today,practiced,start,openStats,topic,choose}:Props&{topic?:string;choose?:(s:string)=>void}){
@@ -121,7 +130,7 @@ function PronounPractice({visible,pronounKey,counts,today,practiced,start,openSt
 }
 
 function ExamTrainer({
-  state: s, pronouns, pronounKey,
+  state: s, autoMini, pronounKey,
   counts, pool, progress, today, practiced,
   update,
   saved,
@@ -134,22 +143,19 @@ function ExamTrainer({
 }: Props) {
   const { mode, tag, deck, index, result, selected } = s
   const q = result && deck[index] ? matchingVariant(deck[index], selected) : deck[index]
-  const enabled = pronouns && mode==='auto'
+  const enabled = autoMini.length>0 && mode==='auto'
   const bonus = enabled && !!s.bonus
   const quizzes=s.quizzes??{}
-  const memory=()=>read<Memory>(pronounKey,{schedule:{}})
+  const memory=(label:string)=>read<Memory>(pronounKey+suffixFor(label),{schedule:{}})
+  const recentKey=pronounKey+'.miniRecent'
   const day=dayNumber(new Date())
   // Only count forward moves into unseen slides, including across sessions.
   const spacingKey=pronounKey+'.autoDistance'
   const distance=()=>read<number>(spacingKey,0)
   const preview=useMemo(()=>{
     if(!enabled || !q || index<(s.bonusStart??0) || s.quizzes?.[index] || s.frames[frameKey(deck[index+1])])return
-    const state=memory()
-    const gap=pronounGap(state,day)
-    const last=Object.keys(s.quizzes??{}).map(Number).filter(i=>i<index).at(-1)
-    if(distance()+1<gap)return
-    return generate(state,day,last===undefined?state.last:s.quizzes?.[last]?.target,true)
-  },[index,enabled,day,pronounKey,s.frames,s.quizzes,s.bonusStart,deck])
+    return nextMini(autoMini,memory,day,distance()+1,read(recentKey,[]))
+  },[index,enabled,autoMini,day,pronounKey,s.frames,s.quizzes,s.bonusStart,deck])
   const quiz=enabled ? quizzes[index]??preview : undefined
   const earlier=enabled ? quizzes[index-1] : undefined
   const [reading,setReading]=useState(false)
@@ -218,7 +224,10 @@ function ExamTrainer({
       return
     }
     if (quiz && ((direction===1 && !bonus)||(direction===-1 && bonus))) {
-      if(direction===1 && !quizzes[index])write(spacingKey,0)
+      if(direction===1 && !quizzes[index]){
+        write(spacingKey,0)
+        write(recentKey,[quiz.topic,...read<string[]>(recentKey,[])].slice(0,miniTopics.length+5))
+      }
       update({bonus:!bonus,quizzes:{...quizzes,[index]:quiz}})
       return
     }
@@ -296,10 +305,10 @@ function ExamTrainer({
     ? deck.length ? 'Тренировка завершена' : 'Нет сохранённых заданий'
     : mode === 'mistakes' ? errors ? 'Тренировка завершена' : 'Нет заданий с ошибками'
     : more ? 'Тренировка завершена' : 'В этой подборке нет новых заданий'
-  function renderQuiz(card:Quiz) {
-    return <Pronouns quiz={card} advance={()=>move(1)} change={updated=>{
-      if(updated.checked && !card.checked)recordDrill(pronounKey,updated,memory(),dayNumber(new Date()))
-      update({quizzes:{...quizzes,[index]:updated}})
+  function renderQuiz(card:MiniCard) {
+    return <Pronouns topic={card.topic} quiz={card} advance={()=>move(1)} change={updated=>{
+      if(updated.checked && !card.checked)recordDrill(pronounKey+suffixFor(card.topic),updated,memory(card.topic),dayNumber(new Date()))
+      update({quizzes:{...quizzes,[index]:{...updated,topic:card.topic}}})
     }}/>
   }
   function renderCard(slot: number) {
@@ -520,7 +529,7 @@ function ExamTrainer({
           {!done && mode === 'saved' && !deck.length && <p>Добавляйте задания в закладки, чтобы вернуться к ним позже.</p>}
           {!done && errors > 0 && <p>Заданий с ошибками — {errors}.</p>}
           <div className="buttons">
-            {enabled && <button className="secondary" onClick={()=>update({bonus:true,quizzes:{...quizzes,[index]:generate(memory(),dayNumber(new Date()))}})}>Разряды местоимений</button>}
+            {enabled && <button className="secondary" onClick={()=>start('mini')}>Мини-тренировки</button>}
             {more && mode !== 'saved' && <button className="primary" onClick={() => start(mode, tag, s.limit)}>
               {mode === 'mistakes' ? 'Продолжить работу над ошибками' : s.review ? 'К новым заданиям' : 'Продолжить'}
             </button>}

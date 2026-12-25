@@ -1,3 +1,4 @@
+import {miniTopics,pronounLabel} from './engine/mini'
 import {useDrillSync} from './sync/drills'
 import './desktop.css'
 import { TaskRail } from './components/TaskRail'
@@ -110,7 +111,15 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     if(!current||next.includes(current.taskNumber))setSession({...fresh,serial:s.serial+1})
     else setSession({...s,deck:reconcileDeck(s,fresh.deck,true)})
   }
-  const [pronouns,setPronouns] = useState(()=>read(pronounKey+'.enabled',false))
+  const miniKey=modeKey+'.autoMini'
+  const [mini,setMini]=useState(()=>read<string[]>(miniKey,miniTopics.map(t=>t.label)
+    .filter(label=>label!==pronounLabel||read(pronounKey+'.enabled',true))))
+  function changeMini(next:string[]){
+    write(miniKey,next)
+    setMini(next)
+    setSession(prev=>({...prev,bonus:prev.bonus&&next.includes(prev.quizzes?.[prev.index]?.topic??''),bonusStart:prev.index,
+      quizzes:Object.fromEntries(Object.entries(prev.quizzes??{}).filter(([i,c])=>Number(i)<prev.index||next.includes(c.topic)))}))
+  }
   const [s, setSession] = useState(() => {
     const saved = read<unknown>(modeKey, 'auto')
     const mode = saved === 'mini' || saved === 'pronouns' || saved === 'saved' || saved === 'mistakes' || (saved === 'import' && extra.length)
@@ -185,7 +194,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
         <div className="trainer-root" hidden={page !== 'trainer'}>
           <Trainer
             pronounKey={pronounKey}
-            pronouns={pronouns}
+            autoMini={mini}
             today={daily.count(today)} practiced={daily.practiced(today)}
             state={s}
             visible={page === 'trainer'}
@@ -239,13 +248,15 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           <div className="buttons">{ALL_TASKS.map(t=><button className="chip" key={t} title={titles[t]} aria-pressed={!excluded.includes(t)}
             disabled={excluded.length===25&&!excluded.includes(t)}
             onClick={()=>configure(excluded.includes(t)?excluded.filter(x=>x!==t):[...excluded,t])}>№{t}</button>)}</div>
-          <button className="link" onClick={()=>configure([])}>Включить все</button></details>
+          <button className="link" onClick={()=>configure([])}>Включить все номера</button>
+          <h3>Мини-тренировки · {mini.length} из {miniTopics.length}</h3>
+          <p>Темы чередуются между заданиями ЕГЭ. Ошибки и повторения получают приоритет. Мини-тренировки не влияют на прогноз и статистику ЕГЭ.</p>
+          <div className="buttons">{miniTopics.map(({label})=><button className="chip" key={label} aria-pressed={mini.includes(label)}
+            onClick={()=>changeMini(mini.includes(label)?mini.filter(x=>x!==label):[...mini,label])}>{label}</button>)}</div>
+          <button className="link" onClick={()=>changeMini(mini.length===miniTopics.length?[]:miniTopics.map(t=>t.label))}>
+            {mini.length===miniTopics.length?'Отключить все мини-тренировки':'Включить все мини-тренировки'}</button></details>
           {drills.failed&&<p role="status">Прогресс мини-тренировок и местоимений пока сохранён только на устройстве. Повторите синхронизацию.</p>}
-          <Settings pronouns={pronouns} togglePronouns={()=>{
-            write(pronounKey+'.enabled',!pronouns)
-            setPronouns(!pronouns)
-            setSession(prev=>({...prev,bonus:false,bonusStart:prev.index,quizzes:{}}))
-          }} sync={userId ? async()=>{drills.retry();await cloud.sync()} : undefined} status={cloud.status} night={night} toggle={() => setNight(!night)} progress={raw}
+          <Settings sync={userId ? async()=>{drills.retry();await cloud.sync()} : undefined} status={cloud.status} night={night} toggle={() => setNight(!night)} progress={raw}
             size={pool.length} current={s.deck[s.index]} sources={() => go('sources')}
             commit={p => {
               commit(p)

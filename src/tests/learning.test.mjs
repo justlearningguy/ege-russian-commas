@@ -13,7 +13,7 @@ import {pack,unpack} from '../sync/codec.ts'
 const now=Date.now()
 const row=(id,correct=true)=>({id,uid:crypto.randomUUID(),task:9,date:now,seconds:15,correct,tags:['root'],mistakes:correct?[]:[{kind:'missing',tag:'root'}]})
 test('В каждой мини-тренировке десять разных вариантов, неполный ответ не засчитан',()=>{
-  assert.equal(miniTopics.length,12)
+  assert.equal(miniTopics.length,14)
   for(const {bank} of miniTopics){
     let memory={schedule:{}}
     for(let i=0;i<30;i++){
@@ -72,4 +72,35 @@ test('Длительные пропуски ограничены по весу �
   assert.equal(skips[builtIn[0].taskNumber],8)
   for(let i=0;i<4;i++)skips=adjustSkips(skips,builtIn[0],false)
   assert.equal(skips[builtIn[0].taskNumber],0)
+})
+
+import {nextMini,adverbLabel,pronounLabel,suffixFor,bankFor} from '../engine/mini.ts'
+test('Авто чередует все 14 тем, отключённые темы не предлагает',()=>{
+  const labels=miniTopics.map(t=>t.label)
+  const recent=[]
+  const empty=()=>({schedule:{}})
+  assert.equal(nextMini([],empty,1,30,[]),undefined)
+  assert.equal(nextMini(labels,empty,1,7,[]),undefined)
+  for(let i=0;i<labels.length;i++){
+    const q=nextMini(labels,empty,1,12,recent)
+    assert.equal(q.items.length,10)
+    assert.ok(!recent.includes(q.topic))
+    recent.unshift(q.topic)
+  }
+  assert.equal(suffixFor(pronounLabel),'')
+  assert.equal(new Set(bankFor(adverbLabel).map(w=>w.group)).size,6)
+  assert.equal(nextMini([adverbLabel],empty,1,12,[]).topic,adverbLabel)
+  assert.equal(nextMini([pronounLabel],empty,1,12,[]),undefined)
+})
+test('Авто возвращает ошибки, ждёт срока повторения и выдаёт полную карточку даже при одном слове на повтор',()=>{
+  for(const {label,bank} of miniTopics){
+    const schedule=Object.fromEntries(bank.map(w=>[w.id,{due:20,level:2}]))
+    const get=()=>({schedule})
+    assert.equal(nextMini([label],get,10,30,[]),undefined)
+    schedule[bank[0].id]={due:10,level:-1}
+    const q=nextMini([label],get,10,12,[])
+    assert.equal(new Set(q.items.map(x=>x.id)).size,10)
+    assert.ok(q.items.some(w=>w.id===bank[0].id))
+    assert.equal(q.target,bank[0].group)
+  }
 })

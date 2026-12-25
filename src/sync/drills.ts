@@ -1,8 +1,8 @@
 import {useEffect,useState} from 'react'
 import {syncDrills} from '../auth/telegramAuth'
 import {read,write} from '../engine/storage'
-import {miniTopics} from '../engine/mini'
-import {words,grade,type Quiz,type Memory} from '../engine/pronouns'
+import {miniTopics,suffixFor} from '../engine/mini'
+import {grade,type Quiz,type Memory} from '../engine/pronouns'
 
 const event='drill-update'
 export function recordDrill(key:string,q:Quiz,memory:Memory,day:number){
@@ -12,7 +12,7 @@ export function recordDrill(key:string,q:Quiz,memory:Memory,day:number){
   }
   if(write(key,next))window.dispatchEvent(new Event(event))
 }
-const groups=[{suffix:'',bank:words},...miniTopics.map(t=>({suffix:'.mini.'+t.label,bank:t.bank}))]
+const groups=miniTopics.map(t=>({suffix:suffixFor(t.label),bank:t.bank}))
 async function exchange(userId:string,key:string){
   const rows=[]
   for(const {suffix} of groups){

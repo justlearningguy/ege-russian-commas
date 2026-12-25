@@ -53,6 +53,9 @@ export function generate(memory:Memory,day:number,avoid=memory.last,auto=false,b
   const unique=ranked.filter((w,i)=>ranked.findIndex(x=>x.id===w.id)===i)
   const positives=unique.filter(w=>w.group===target && (!auto || rank(w)<3))
   const minimum=Math.max(1,10-unique.filter(w=>w.group!==target).length)
+  // Some topics have fewer than nine distractors. Fill remaining slots
+  // with known examples without promoting them ahead of schedule.
+  if(positives.length<minimum)positives.push(...unique.filter(w=>w.group===target&&!positives.includes(w)).slice(0,minimum-positives.length))
   const count=minimum+Math.floor(Math.random()*(Math.max(minimum,Math.min(5,positives.length))-minimum+1))
   const items=randomOrder([...positives.slice(0,count),...unique.filter(w=>w.group!==target).slice(0,10-count)])
   return {target,items,picks:[],checked:false}

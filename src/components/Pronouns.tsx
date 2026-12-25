@@ -1,3 +1,4 @@
+import {adverbLabel,pronounLabel} from '../engine/mini'
 import { matches,type Quiz } from '../engine/pronouns'
 
 export function Pronouns({quiz:q,change,advance,topic}:{topic?:string;quiz:Quiz;change:(q:Quiz)=>void;advance:()=>void}){
@@ -6,7 +7,7 @@ export function Pronouns({quiz:q,change,advance,topic}:{topic?:string;quiz:Quiz;
   return <article className="sheet exercise pronouns">
     <div className="question">
       <div className="section-id">{topic||'Разряды местоимений'} · вне ЕГЭ</div>
-      <h2>{topic?'Выберите все примеры — '+q.target:'Выберите '+q.target+' местоимения'}</h2>
+      <h2>{topic===adverbLabel?'Найдите все наречия '+q.target.replace('Наречие ',''):topic&&topic!==pronounLabel?'Выберите все примеры — '+q.target:'Выберите '+q.target+' местоимения'}</h2>
       <div className="pronoun-grid">
         {q.items.map((w,i)=>{
           const picked=q.picks.includes(i)
