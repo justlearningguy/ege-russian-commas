@@ -1596,3 +1596,19 @@ dialog.reader[open] {position:fixed;inset:0;margin:0;padding:env(safe-area-inset
 .reader-rail .actions {display:flex;gap:10px;justify-content:center;margin-top:16px}
 .reader-rail .choice {text-align:left}
 .reader-rail>section:first-child :is(p,strong) {user-select:text;-webkit-user-select:text}
+
+.vocab-scroll {flex:1;min-height:0;overflow-y:auto;padding:6px 0 var(--dock-clearance,105px);width:min(100%,760px);margin-inline:auto}
+.vocab-scroll>.sheet {margin:8px 0 14px}
+.word-add {display:grid;gap:12px;margin:18px 0;padding-top:16px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.word-add input,.word-gap input {display:block;width:100%;margin-top:8px;padding:12px;background:var(--paper);color:var(--ink);border:1px solid var(--stroke);border-radius:12px;font:inherit;font-size:17px}
+.word-letters,.word-row {display:flex;align-items:center;gap:6px}
+.word-letters {flex-wrap:wrap}
+.word-letters button {min-width:40px;height:44px;font-size:1.2rem}
+.word-row {border-top:1px solid var(--line);padding:10px 0}
+.word-row>button:first-child {text-align:left;flex:1;min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+.word-row strong,.word-test strong {color:var(--purple-strong);text-decoration:underline}
+.word-test {text-align:center;overflow-wrap:anywhere}
+.word-gap {margin:32px 0;font-weight:600;font-size:clamp(1.6rem,6vw,2.4rem);overflow-wrap:anywhere}
+.word-gap input {display:inline-block;width:1.55em;text-align:center;padding:4px 0;font:inherit;margin:0 2px;background:var(--tint)}
+.word-gap[data-result=yes] input {color:var(--green)}
+.word-gap[data-result=no] input {color:var(--red)}

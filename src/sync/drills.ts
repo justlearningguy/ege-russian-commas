@@ -1,3 +1,5 @@
+import {vocabSuffix,wordCard,type Lexicon} from '../engine/vocabulary'
+import type {Interval} from '../engine/repetition'
 import {useEffect,useState} from 'react'
 import {syncDrills} from '../auth/telegramAuth'
 import {read,write} from '../engine/storage'
@@ -12,6 +14,19 @@ export function recordDrill(key:string,q:Quiz,memory:Memory,day:number){
   }
   if(write(key,next))window.dispatchEvent(new Event(event))
 }
+export const vocabEvent='vocabulary-updated'
+export function vocabulary(key:string){
+  return read<Lexicon>(key+vocabSuffix,{})
+}
+// due=0 is a deletion marker. Older offline devices cannot resurrect a removed word.
+export function saveWord(key:string,id:string,value:Interval){
+  const book=vocabulary(key)
+  book[id]={...value,synced:false,stamp:Math.max(Date.now(),(book[id]?.stamp??0)+1)}
+  if(!write(key+vocabSuffix,book))return false
+  window.dispatchEvent(new Event(vocabEvent))
+  window.dispatchEvent(new Event(event))
+  return true
+}
 const groups=miniTopics.map(t=>({suffix:suffixFor(t.label),bank:t.bank}))
 async function exchange(userId:string,key:string){
   const rows=[]
@@ -21,7 +36,27 @@ async function exchange(userId:string,key:string){
       if(!entry.synced)rows.push({item:suffix+'|'+id,level:entry.level,due:entry.due,stamp:entry.stamp??0})
     }
   }
+  const prefix=vocabSuffix+'|'
+  for(const [id,row] of Object.entries(vocabulary(key))){
+    if(!row.synced&&wordCard(id))rows.push({item:prefix+id,level:row.level,due:row.due,stamp:row.stamp})
+  }
   const incoming=new Map((await syncDrills(userId,rows)).map(([item,level,due,stamp])=>[item,{level,due,stamp,synced:true}]))
+  const book=vocabulary(key)
+  let updated=false
+  for(const [item,row] of incoming){
+    if(!item.startsWith(prefix))continue
+    const id=item.slice(prefix.length)
+    if(!wordCard(id))continue
+    const old=book[id]
+    if(!old||row.stamp>old.stamp||(row.stamp===old.stamp&&!old.synced)){
+      book[id]=row
+      updated=true
+    }
+  }
+  if(updated){
+    if(!write(key+vocabSuffix,book))throw Error('Storage full')
+    window.dispatchEvent(new Event(vocabEvent))
+  }
   for(const {suffix,bank} of groups){
     // Re-read after the request, so a newer offline grade always survives.
     const local=read<Memory>(key+suffix,{schedule:{}})
@@ -51,7 +86,11 @@ export function useDrillSync(key:string,userId?:string){
         await exchange(userId,key)
         if(!disposed)setFailed(false)
       }catch{
-        if(!disposed)setFailed(true)
+        if(!disposed){
+          setFailed(true)
+          clearTimeout(timer)
+          timer=window.setTimeout(run,60000)
+        }
       }finally{
         running=false
         if(queued&&!disposed){queued=false;schedule()}

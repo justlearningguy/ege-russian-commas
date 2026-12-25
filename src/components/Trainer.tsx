@@ -1,3 +1,5 @@
+import {Vocabulary,WordExercise,useVocabulary} from './Vocabulary'
+import {autoWord,vocabLabel,type WordCard,type Lexicon} from '../engine/vocabulary'
 import {recordDrill} from '../sync/drills'
 import {observations,reasonFor,adjustSkips,learning,statusFor} from '../engine/learning'
 import {miniTopics,bankFor,nextMini,suffixFor,pronounLabel,type MiniCard} from '../engine/mini'
@@ -43,7 +45,7 @@ import { Correction } from './Correction'
 export interface Session extends FeedState {
   bonus?:boolean
   bonusStart?:number
-  quizzes?:Record<number,MiniCard>
+  quizzes?:Record<number,MiniCard|WordCard>
   skips: Exercise[]
   mode: Mode
   tag: string
@@ -51,6 +53,7 @@ export interface Session extends FeedState {
   limit?: number
 }
 interface Props {
+  wordAuto:boolean
   autoMini:string[]
   pronounKey:string
   practiced:boolean
@@ -73,10 +76,15 @@ export function Trainer(props:Props) {
   const topicKey=props.pronounKey+'.topic'
   const [topic,setTopic]=useState(()=>miniTopics.find(t=>t.label===read<string>(topicKey,''))?.label??pronounLabel)
   const {mode}=props.state
+  const book=useVocabulary(props.pronounKey)
   useEffect(()=>{
     if(mode==='pronouns'){write(topicKey,pronounLabel);setTopic(pronounLabel)}
   },[mode,topicKey])
-  if(mode!=='mini'&&mode!=='pronouns')return <ExamTrainer {...props}/>
+  if(mode==='vocab')return <>
+    {props.visible&&<div className="practice-toolbar"><TaskFilters practiced={props.practiced} today={props.today} openStats={props.openStats} mode={mode} tag="" counts={props.counts} change={props.start}/></div>}
+    <Vocabulary storage={props.pronounKey} book={book}/>
+  </>
+  if(mode!=='mini'&&mode!=='pronouns')return <ExamTrainer {...props} book={book}/>
   const current=mode==='pronouns'?pronounLabel:topic
   return <PronounPractice {...props} key={current} topic={current} choose={label=>{
     write(topicKey,label)
@@ -130,7 +138,7 @@ function PronounPractice({visible,pronounKey,counts,today,practiced,start,openSt
 }
 
 function ExamTrainer({
-  state: s, autoMini, pronounKey,
+  state: s, autoMini, pronounKey,book,wordAuto,
   counts, pool, progress, today, practiced,
   update,
   saved,
@@ -140,10 +148,10 @@ function ExamTrainer({
   showTheory,
   openStats,
   visible,
-}: Props) {
+}: Props & {book:Lexicon}) {
   const { mode, tag, deck, index, result, selected } = s
   const q = result && deck[index] ? matchingVariant(deck[index], selected) : deck[index]
-  const enabled = autoMini.length>0 && mode==='auto'
+  const enabled = (autoMini.length>0||wordAuto) && mode==='auto'
   const bonus = enabled && !!s.bonus
   const quizzes=s.quizzes??{}
   const memory=(label:string)=>read<Memory>(pronounKey+suffixFor(label),{schedule:{}})
@@ -154,8 +162,10 @@ function ExamTrainer({
   const distance=()=>read<number>(spacingKey,0)
   const preview=useMemo(()=>{
     if(!enabled || !q || index<(s.bonusStart??0) || s.quizzes?.[index] || s.frames[frameKey(deck[index+1])])return
-    return nextMini(autoMini,memory,day,distance()+1,read(recentKey,[]))
-  },[index,enabled,autoMini,day,pronounKey,s.frames,s.quizzes,s.bonusStart,deck])
+    const recent=read<string[]>(recentKey,[])
+    const word=wordAuto?autoWord(book,day,distance()+1,recent,read(pronounKey+'.lastWord','')):undefined
+    return word??nextMini(autoMini,memory,day,distance()+1,recent.filter(t=>t!==vocabLabel))
+  },[index,enabled,autoMini,book,wordAuto,day,pronounKey,s.frames,s.quizzes,s.bonusStart,deck])
   const quiz=enabled ? quizzes[index]??preview : undefined
   const earlier=enabled ? quizzes[index-1] : undefined
   const [reading,setReading]=useState(false)
@@ -226,6 +236,7 @@ function ExamTrainer({
     if (quiz && ((direction===1 && !bonus)||(direction===-1 && bonus))) {
       if(direction===1 && !quizzes[index]){
         write(spacingKey,0)
+        if('word' in quiz)write(pronounKey+'.lastWord',quiz.id)
         write(recentKey,[quiz.topic,...read<string[]>(recentKey,[])].slice(0,miniTopics.length+5))
       }
       update({bonus:!bonus,quizzes:{...quizzes,[index]:quiz}})
@@ -305,7 +316,9 @@ function ExamTrainer({
     ? deck.length ? 'Тренировка завершена' : 'Нет сохранённых заданий'
     : mode === 'mistakes' ? errors ? 'Тренировка завершена' : 'Нет заданий с ошибками'
     : more ? 'Тренировка завершена' : 'В этой подборке нет новых заданий'
-  function renderQuiz(card:MiniCard) {
+  function renderQuiz(card:MiniCard|WordCard) {
+    if('word' in card)return <WordExercise storage={pronounKey} card={card} advance={()=>move(1)}
+      change={updated=>update({quizzes:{...quizzes,[index]:updated}})}/>
     return <Pronouns topic={card.topic} quiz={card} advance={()=>move(1)} change={updated=>{
       if(updated.checked && !card.checked)recordDrill(pronounKey+suffixFor(card.topic),updated,memory(card.topic),dayNumber(new Date()))
       update({quizzes:{...quizzes,[index]:{...updated,topic:card.topic}}})
@@ -529,7 +542,8 @@ function ExamTrainer({
           {!done && mode === 'saved' && !deck.length && <p>Добавляйте задания в закладки, чтобы вернуться к ним позже.</p>}
           {!done && errors > 0 && <p>Заданий с ошибками — {errors}.</p>}
           <div className="buttons">
-            {enabled && <button className="secondary" onClick={()=>start('mini')}>Мини-тренировки</button>}
+            {enabled&&wordAuto&&<button className="secondary" onClick={()=>start('vocab')}>Мой словарик</button>}
+            {enabled&&autoMini.length>0 && <button className="secondary" onClick={()=>start('mini')}>Мини-тренировки</button>}
             {more && mode !== 'saved' && <button className="primary" onClick={() => start(mode, tag, s.limit)}>
               {mode === 'mistakes' ? 'Продолжить работу над ошибками' : s.review ? 'К новым заданиям' : 'Продолжить'}
             </button>}

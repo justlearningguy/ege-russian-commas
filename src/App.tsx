@@ -1,3 +1,4 @@
+import {vocabLabel} from './engine/vocabulary'
 import {miniTopics,pronounLabel} from './engine/mini'
 import {useDrillSync} from './sync/drills'
 import './desktop.css'
@@ -114,15 +115,16 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   const miniKey=modeKey+'.autoMini'
   const [mini,setMini]=useState(()=>read<string[]>(miniKey,miniTopics.map(t=>t.label)
     .filter(label=>label!==pronounLabel||read(pronounKey+'.enabled',true))))
-  function changeMini(next:string[]){
+  const [wordAuto,setWordAuto]=useState(()=>read(modeKey+'.wordAuto',true))
+  function changeMini(next:string[],words=wordAuto){
     write(miniKey,next)
     setMini(next)
-    setSession(prev=>({...prev,bonus:prev.bonus&&next.includes(prev.quizzes?.[prev.index]?.topic??''),bonusStart:prev.index,
-      quizzes:Object.fromEntries(Object.entries(prev.quizzes??{}).filter(([i,c])=>Number(i)<prev.index||next.includes(c.topic)))}))
+    setSession(prev=>({...prev,bonus:prev.bonus&&(prev.quizzes?.[prev.index]?.topic===vocabLabel?words:next.includes(prev.quizzes?.[prev.index]?.topic??'')),bonusStart:prev.index,
+      quizzes:Object.fromEntries(Object.entries(prev.quizzes??{}).filter(([i,c])=>Number(i)<prev.index||(c.topic===vocabLabel?words:next.includes(c.topic))))}))
   }
   const [s, setSession] = useState(() => {
     const saved = read<unknown>(modeKey, 'auto')
-    const mode = saved === 'mini' || saved === 'pronouns' || saved === 'saved' || saved === 'mistakes' || (saved === 'import' && extra.length)
+    const mode = saved === 'vocab' || saved === 'mini' || saved === 'pronouns' || saved === 'saved' || saved === 'mistakes' || (saved === 'import' && extra.length)
       ? saved : pool.find(q => q.taskNumber === saved)?.taskNumber ?? 'auto'
     return session(pool, progress, mode)
   })
@@ -194,6 +196,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
         <div className="trainer-root" hidden={page !== 'trainer'}>
           <Trainer
             pronounKey={pronounKey}
+            wordAuto={wordAuto}
             autoMini={mini}
             today={daily.count(today)} practiced={daily.practiced(today)}
             state={s}
@@ -249,13 +252,18 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             disabled={excluded.length===25&&!excluded.includes(t)}
             onClick={()=>configure(excluded.includes(t)?excluded.filter(x=>x!==t):[...excluded,t])}>№{t}</button>)}</div>
           <button className="link" onClick={()=>configure([])}>Включить все номера</button>
+          <button role="switch" className="setting" aria-checked={wordAuto} onClick={()=>{
+            write(modeKey+'.wordAuto',!wordAuto)
+            setWordAuto(!wordAuto)
+            changeMini(mini,!wordAuto)
+          }}><BookOpen/><span>Мой словарик<small>Показывать слова, которые пора повторить</small></span><i aria-hidden="true"/></button>
           <h3>Мини-тренировки · {mini.length} из {miniTopics.length}</h3>
           <p>Темы чередуются между заданиями ЕГЭ. Ошибки и повторения получают приоритет. Мини-тренировки не влияют на прогноз и статистику ЕГЭ.</p>
           <div className="buttons">{miniTopics.map(({label})=><button className="chip" key={label} aria-pressed={mini.includes(label)}
             onClick={()=>changeMini(mini.includes(label)?mini.filter(x=>x!==label):[...mini,label])}>{label}</button>)}</div>
           <button className="link" onClick={()=>changeMini(mini.length===miniTopics.length?[]:miniTopics.map(t=>t.label))}>
             {mini.length===miniTopics.length?'Отключить все мини-тренировки':'Включить все мини-тренировки'}</button></details>
-          {drills.failed&&<p role="status">Прогресс мини-тренировок и местоимений пока сохранён только на устройстве. Повторите синхронизацию.</p>}
+          {drills.failed&&<p role="status">Словарик и прогресс мини-тренировок пока сохранены только на устройстве. Повторите синхронизацию.</p>}
           <Settings sync={userId ? async()=>{drills.retry();await cloud.sync()} : undefined} status={cloud.status} night={night} toggle={() => setNight(!night)} progress={raw}
             size={pool.length} current={s.deck[s.index]} sources={() => go('sources')}
             commit={p => {

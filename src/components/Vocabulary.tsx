@@ -1,0 +1,114 @@
+import {useEffect,useState} from 'react'
+import {Trash2} from 'lucide-react'
+import {dayDate,dayNumber} from '../engine/activity'
+import {entries,gradeWord,matchesWord,normalizeWord,validWord,vocabLabel,wordCard,type Lexicon,type WordCard} from '../engine/vocabulary'
+import {vocabEvent,vocabulary,saveWord} from '../sync/drills'
+
+export function useVocabulary(storage:string){
+  const [book,setBook]=useState(()=>vocabulary(storage))
+  useEffect(()=>{
+    const update=()=>setBook(vocabulary(storage))
+    update()
+    window.addEventListener(vocabEvent,update)
+    window.addEventListener('storage',update)
+    return ()=>{
+      window.removeEventListener(vocabEvent,update)
+      window.removeEventListener('storage',update)
+    }
+  },[storage])
+  return book
+}
+const date=(day:number)=>dayDate(day).toLocaleDateString('ru-RU',{day:'numeric',month:'long'})
+const failure='Не удалось сохранить слово. Проверьте свободное место на устройстве.'
+
+export function WordExercise({card,storage,change,advance}:{card:WordCard;storage:string;change:(card:WordCard)=>void;advance:()=>void}){
+  const [error,setError]=useState('')
+  const {word,pos,answer,checked}=card
+  const correct=matchesWord(card)
+  function check(){
+    if(checked)return advance()
+    if(!/^[а-яё]$/i.test(answer))return
+    const entry=vocabulary(storage)[card.id]
+    if(!entry?.due)return advance()
+    const result=gradeWord(card,entry,dayNumber(new Date()))
+    if(!saveWord(storage,card.id,result))return setError(failure)
+    setError('')
+    change({...card,checked:true,due:result.due})
+  }
+  return <article className="sheet exercise word-test">
+    <form onSubmit={e=>{e.preventDefault();check()}}>
+      <div className="question">
+        <div className="section-id">{vocabLabel} · вне ЕГЭ</div>
+        <h2>Вставьте пропущенную букву</h2>
+        <div className="word-gap" data-result={checked?(correct?'yes':'no'):undefined}>
+          {word.slice(0,pos)}<input aria-label="Пропущенная буква" placeholder="…" maxLength={1} value={answer}
+            autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} readOnly={checked}
+            onChange={e=>{const value=normalizeWord(e.target.value);if(/^[а-яё]?$/.test(value)){setError('');change({...card,answer:value})}else setError('Введите русскую букву.')}}/>{word.slice(pos+1)}
+        </div>
+        {error&&<p role="alert">{error}</p>}
+        {checked&&<div role="status"><b>{correct?'Верно!':'Правильное написание'} </b>
+          {word.slice(0,pos)}<strong>{word[pos]}</strong>{word.slice(pos+1)}
+          <p>{correct?'Следующее повторение — '+date(card.due!):'Повторим сегодня.'}</p></div>}
+      </div>
+      <div className="actions checking"><button className="primary check" disabled={!answer}>{checked?'Далее':'Проверить'}</button></div>
+    </form>
+  </article>
+}
+
+export function Vocabulary({storage,book}:{storage:string;book:Lexicon}){
+  const [text,setText]=useState(''),[pos,setPos]=useState(-1)
+  const [message,setMessage]=useState(''),[remove,setRemove]=useState('')
+  const [run,setRun]=useState<string[]>([])
+  const [active,setActive]=useState<WordCard>()
+  const word=normalizeWord(text)
+  const cards=entries(book)
+  const today=dayNumber(new Date())
+  const due=cards.filter(c=>book[c.id].due<=today)
+  function start(list:string[]){
+    const ids=list.filter(id=>book[id]?.due)
+    setActive(ids.length?wordCard(ids[0]):undefined)
+    setRun(ids.slice(1))
+    setMessage('')
+  }
+  function add(){
+    const id=word+':'+pos
+    if(!wordCard(id))return
+    if(book[id]?.due)return setMessage('Это слово с таким пропуском уже есть.')
+    if(!saveWord(storage,id,{level:-1,due:today}))return setMessage(failure)
+    setMessage('Добавлено слово «'+word+'».')
+    setText('');setPos(-1)
+  }
+  if(active&&book[active.id]?.due)return <div className="vocab-scroll">
+    <button className="link" onClick={()=>start([])}>← К словарю</button>
+    <WordExercise key={active.id} card={active} storage={storage} change={setActive} advance={()=>start(run)}/>
+  </div>
+  return <div className="vocab-scroll">
+    <section className="sheet block">
+      <h2>Мой словарик</h2>
+      <p>Слов с пропусками — {cards.length} · Пора повторить — {due.length}</p>
+      {!!cards.length&&<button className="primary" onClick={()=>start((due.length?due:cards).map(c=>c.id))}>{due.length?'Повторить сегодня':'Потренироваться ещё'}</button>}
+      <form className="word-add" onSubmit={e=>{e.preventDefault();add()}}>
+        <label>Новое слово<input value={text} placeholder="Например, винегрет" maxLength={64} autoComplete="off" autoCorrect="off" spellCheck={false}
+          onChange={e=>{setText(e.target.value);setPos(-1);setMessage('')}}/></label>
+        {word&&!validWord(word)?<small>Введите одно слово русскими буквами. Можно с дефисом.</small>:<>
+          <small>Нажмите на букву, которую хотите скрыть.</small>
+          {word&&<div className="word-letters">{[...word].map((c,i)=>c==='-'?<span key={i}>-</span>:
+            <button type="button" className="chip" aria-label={c+' · позиция '+(i+1)} key={i} aria-pressed={i===pos} onClick={()=>{setPos(i);setMessage('')}}>{c}</button>)}</div>}
+          {pos>=0&&<button className="secondary" type="submit">Добавить · {word.slice(0,pos)}_{word.slice(pos+1)}</button>}
+        </>}
+        {message&&<p role="status">{message}</p>}
+      </form>
+      <small> {cards.some(c=>!book[c.id].synced)?'Изменения ожидают синхронизации.':'Слова и интервалы синхронизируются с аккаунтом.'} Результаты не влияют на баллы ЕГЭ.</small>
+    </section>
+    {!!cards.length&&<section className="sheet block"><h3>Слова</h3>
+      {cards.map(c=><div className="word-row" key={c.id}>
+        <button onClick={()=>start([c.id])}><span>{c.word.slice(0,c.pos)}<strong>{c.word[c.pos]}</strong>{c.word.slice(c.pos+1)}</span>
+        <small>{book[c.id].due<=today?'Сегодня':date(book[c.id].due)}</small></button>
+        {remove===c.id?<><button className="link" onClick={()=>{
+          if(!saveWord(storage,c.id,{level:-1,due:0}))setMessage(failure)
+          setRemove('')
+        }}>Удалить</button><button className="link" onClick={()=>setRemove('')}>Отмена</button></>:
+        <button className="icon" aria-label={'Удалить '+c.word} onClick={()=>setRemove(c.id)}><Trash2/></button>}
+      </div>)}</section>}
+  </div>
+}
