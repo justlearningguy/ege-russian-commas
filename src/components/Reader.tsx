@@ -29,7 +29,7 @@ export default function Reader({q,close,check,unknown,draft,change,editor,disabl
   },[q.id])
   function go(right:boolean){
     const el=rail.current!
-    el.scrollTo({left:right?el.clientWidth:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})
+    el.scrollTo({left:right?el.clientWidth:0,behavior:document.documentElement.dataset.motion==='off'||matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})
   }
   return <dialog ref={dialog} className="reader" lang="ru" aria-label="Полноэкранное чтение" onCancel={close}
     onKeyDown={e=>{if(e.target instanceof HTMLInputElement || (e.target instanceof Element&&e.target.closest("[data-slot]")))return

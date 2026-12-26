@@ -1,8 +1,9 @@
 import {paperPool,paperReview,passageLength} from './paper.ts'
-import type {Attempt,Exercise,Task} from './model.ts'
+import {titles,type Attempt,type Exercise,type Task} from './model.ts'
 import type {Memory} from './pronouns.ts'
 export const microLabel='Быстрые задания'
 export const microTasks:Task[]=[8,9,10,11,12,13,14,15,22]
+export const fragmentTopic=(task:Task)=>'№'+task+' · '+titles[task]
 export const microSuffix='.quick'
 export const fragments=paperPool.flatMap(q=>{
   if(!microTasks.includes(q.taskNumber)||q.taskNumber===15&&(!q.paper?.body||passageLength(q)||q.paper.body.length>500))return []

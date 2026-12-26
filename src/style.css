@@ -1101,10 +1101,10 @@ code {
 .activity-info svg { width:16px; height:16px }
 .activity-info[aria-expanded=true] { color:var(--purple-strong); background:var(--tint) }
 .activity > small:not([hidden]) { display:block; color:var(--muted); line-height:1.6; margin-top:8px }
-.activity h2 { display:flex; gap:7px; align-items:center }
+.activity h2 { flex-basis:100%; display:flex; gap:7px; align-items:center }
 .lit { color:#d86824; fill:#f8ad54 }
 @media(prefers-reduced-motion:no-preference) {
-  .lit { animation:ignite .48s ease-out; transform-origin:center bottom }
+  .lit { animation:ignite .2s ease-out; transform-origin:center bottom }
   @keyframes ignite { 0% {transform:scale(.78)} 50% {transform:scale(1.18) rotate(8deg)} }
 }
 .activity-head, .calendar-nav { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px }
@@ -1297,27 +1297,17 @@ main.training-page {
   mask-image:linear-gradient(black 0%,black 48%,transparent 100%);
   pointer-events:none;
 }
-.celebration { position:fixed; inset:0; z-index:110; pointer-events:none; overflow:hidden }
-.celebration i { position:absolute; top:52%; width:8px; height:13px; border-radius:2px; opacity:0 }
 @media (prefers-reduced-motion:no-preference) {
-  .celebration i { animation-name:burst; animation-fill-mode:both }
-  @keyframes burst {
-    0% { opacity:0; transform:translate(0,0) rotate(0); animation-timing-function:ease-out }
-    8% { opacity:1 }
-    40% { transform:translate(calc(var(--dx)*.6),var(--dy)) rotate(calc(var(--turn)*.4)); animation-timing-function:ease-in }
-    76% { opacity:1 }
-    100% { transform:translate(var(--dx),52vh) rotate(var(--turn)); opacity:0 }
-  }
   .reveal .success-edge path {
     stroke-dasharray:1 1;
-    animation:correct-edge 1.35s cubic-bezier(.38,0,.32,1) both;
+    animation:correct-edge .28s cubic-bezier(.38,0,.32,1) both;
   }
   @keyframes correct-edge {
     from { stroke-dashoffset:1; opacity:0 }
     20% { opacity:1 }
     to { stroke-dashoffset:0; opacity:1 }
   }
-  .hint, .feedback { animation:show-note .24s ease-out }
+  .hint, .feedback { animation:show-note .14s ease-out }
   @keyframes show-note { from { opacity:0; transform:translateY(6px) } }
   .check { transition:transform .18s ease,background-color .18s ease }
   .check:active { transform:scale(.96) }
@@ -1485,7 +1475,8 @@ details[open] > summary::after { transform:translateY(-20%) rotate(225deg) }
 }
 .login .primary:hover { color:white }
 [data-theme='night'] .login .primary:hover { color:var(--bg) }
-.account { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:16px; padding:16px }
+.game-summary, .auto-prefs, .account { margin-bottom:16px }
+.account { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:16px }
 .account div { flex:1; min-width:120px; overflow-wrap:anywhere }
 .account p { font-size:.9rem }
 .account [role=alert], .login [role=alert] { color:var(--red); flex-basis:100% }
@@ -1614,3 +1605,24 @@ dialog.reader[open] {position:fixed;inset:0;margin:0;padding:env(safe-area-inset
 .word-gap[data-result=no] input {color:var(--red)}
 .word-context,.word-test .word-context {color:var(--muted);font-weight:400;overflow-wrap:anywhere}
 .word-test .word-context {margin:-18px 0 20px}
+.auto-prefs .chip, .auto-prefs .link {
+  max-width:100%;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  height:auto;
+  padding-block:8px;
+}
+
+.day .goal-check {
+  position:absolute; right:-2px; top:-4px; width:15px; height:15px;
+  padding:2px; stroke-width:3; background:var(--green); color:var(--paper);
+  border-radius:50%; box-shadow:0 0 0 2px var(--paper);
+}
+.full-review > summary {min-height:44px}
+.full-review:not([open]) {margin-bottom:0}
+html[data-motion=off] *, html[data-motion=off] *::before, html[data-motion=off] *::after {
+  transition:none!important;
+  animation:none!important;
+  scroll-behavior:auto!important;
+}
+html[data-motion=off] button:active {transform:none!important}

@@ -40,3 +40,11 @@ test('Проверка и замена ключа, отказ API, удален�
   session.clear()
   assert.equal(session.connected,false)
 })
+test('Хранилище отличает новый вход от обновления токена',async()=>{
+  const {loginScope}=await import('../engine/geminiVault.ts')
+  const token=(id,n)=>'x.'+Buffer.from(JSON.stringify({session_id:id,exp:n})).toString('base64url')+'.x'
+  assert.equal(loginScope('A',token('one',1)),loginScope('A',token('one',2)))
+  assert.notEqual(loginScope('A',token('one',1)),loginScope('A',token('two',1)))
+  assert.notEqual(loginScope('A',token('one',1)),loginScope('B',token('one',1)))
+  assert.equal(loginScope('A','bad'),undefined)
+})

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { ChevronLeft, ChevronRight, Flame, Info } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Flame, Info } from 'lucide-react'
 import { calendar, dayDate, type Activity } from '../engine/activity'
 import { plural } from '../engine/model'
 
@@ -46,10 +46,12 @@ export function ActivityPanel({daily}: {daily: Activity}) {
       {['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=><small key={d}>{d}</small>)}
       {dates.map((d,i) => {
         const n = count(d)
-        const text = formatDay(d) + ' · ' + (d > today ? 'впереди' : amount(n) + (practiced(d) && !n ? ' · было занятие' : ''))
-        return <div className="day" key={d} style={{gridColumnStart:i===0?offset+1:undefined}}
+        const complete=daily.goalsDone(d)
+        const text = formatDay(d) + ' · ' + (d > today ? 'впереди' : amount(n) + (practiced(d) && !n ? ' · было занятие' : '')) + (complete?' · Все цели дня выполнены':'')
+        return <div className="day"  key={d} style={{gridColumnStart:i===0?offset+1:undefined}}
           role="img" title={text} aria-label={text} aria-current={d===today?'date':undefined}>
           {practiced(d) && <i style={{opacity:.08+.18*n/max}}/>}
+          {complete&&<Check className="goal-check" aria-hidden="true"/>}
           <small>{dayDate(d).getDate()}</small>
           <strong>{d>today?'–':n}</strong>
         </div>
@@ -66,6 +68,6 @@ export function ActivityPanel({daily}: {daily: Activity}) {
       </div>
       {end<today && <button className="link" onClick={()=>setCursor(undefined)}>К сегодняшнему дню</button>}
     </div>
-    <small id={infoId} hidden={!showInfo}>«Проверки» включают все попытки. «С первого раза» учитывает только верные первые ответы. В режиме «Решено» каждая карточка с верным последним ответом учитывается один раз в день первого верного решения. Если при повторении допустить ошибку, карточка временно выпадет из прогресса и календаря. После исправления она вернётся на исходную дату. Подсветка и серия дней учитывают любое занятие с проверкой ответа, включая ошибки и повторы. В №8 и №22 пять соответствий считаются одним заданием. Даты местные.</small>
+    <small id={infoId} hidden={!showInfo}>Галочка отмечает выполнение всех целей дня. «Проверки» включают все попытки. «С первого раза» учитывает только верные первые ответы. В режиме «Решено» каждая карточка с верным последним ответом учитывается один раз в день первого верного решения. Если при повторении допустить ошибку, карточка временно выпадет из прогресса и календаря. После исправления она вернётся на исходную дату. Подсветка и серия дней учитывают любое занятие с проверкой ответа, включая ошибки и повторы. В №8 и №22 пять соответствий считаются одним заданием. Даты местные.</small>
   </section>
 }

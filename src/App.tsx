@@ -1,7 +1,7 @@
 import {GeminiProvider} from './components/Gemini'
-import {GameContext,GameHub,GameSummary,type Tab} from './components/Game'
-import {journey,challengeDeck} from './engine/game'
-import {microLabel} from './engine/micro'
+import {GameHub,GameSummary,type Tab} from './components/Game'
+import {journey,challengeDeck,recordGoalCompletion} from './engine/game'
+import {fragmentTopic,microTasks} from './engine/micro'
 import {vocabLabel} from './engine/vocabulary'
 import {miniTopics,pronounLabel} from './engine/mini'
 import {useDrillSync} from './sync/drills'
@@ -62,14 +62,20 @@ function buildSession(pool: Exercise[], p: Progress & {skips?:string[]}, mode: M
     frames: {},
   }
 }
-export default function App({ email,userId }: { email:string; userId?:string }) {
+export default function App({ email,userId,scope }: { email:string; userId?:string;scope?:string }) {
   const cloud = useProgress(userId)
   if (!cloud.ready) return <p className="auth-loading" role="status">Восстанавливаем прогресс…</p>
-  return <GeminiProvider key={userId}><Workspace email={email} cloud={cloud} userId={userId} /></GeminiProvider>
+  return <GeminiProvider key={scope??userId} scope={scope}><Workspace email={email} cloud={cloud} userId={userId} /></GeminiProvider>
 }
 function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<typeof useProgress>; userId?:string }) {
   const {data:raw,warning} = cloud
   const [page, setPage] = useState(currentPage)
+  const [motion,setMotion]=useState(()=>read('zap.motion',true))
+  const [confidence,setConfidence]=useState(()=>read('zap.confidence',false))
+  useEffect(()=>{
+    document.documentElement.dataset.motion=motion?'on':'off'
+    write('zap.motion',motion)
+  },[motion])
   const [night, setNight] = useState(() => read(keys.theme, false))
   const [today, setToday] = useState(() => dayNumber(new Date()))
   useEffect(() => {
@@ -118,16 +124,27 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     if(!current||next.includes(current.taskNumber))setSession({...fresh,serial:s.serial+1})
     else setSession({...s,deck:reconcileDeck(s,fresh.deck,true)})
   }
-  const miniKey=modeKey+'.autoMini'
-  const [mini,setMini]=useState(()=>read<string[]>(miniKey,miniTopics.map(t=>t.label)
-    .filter(label=>label!==pronounLabel||read(pronounKey+'.enabled',true))))
-  const [quick,setQuick]=useState(()=>read(modeKey+'.quick',true))
+  const miniKey=modeKey+'.miniTopics'
+  const labels=miniTopics.map(t=>t.label)
+  const fragments=microTasks.map(fragmentTopic)
+  const options=[...labels,...fragments]
+  const [mini,setMini]=useState(()=>read<string[]>(miniKey,[
+    ...read<string[]>(modeKey+'.autoMini',labels.filter(label=>label!==pronounLabel||read(pronounKey+'.enabled',true))),
+    ...(read(modeKey+'.quick',true)?fragments:[])
+  ]).filter(x=>options.includes(x)))
+  const quick=useMemo(()=>microTasks.filter(n=>mini.includes(fragmentTopic(n))),[mini])
+  const short=useMemo(()=>mini.filter(x=>!x.startsWith('№')),[mini])
   const [wordAuto,setWordAuto]=useState(()=>read(modeKey+'.wordAuto',true))
   function changeMini(next:string[],words=wordAuto){
     write(miniKey,next)
     setMini(next)
-    setSession(prev=>({...prev,bonus:prev.bonus&&(prev.quizzes?.[prev.index]?.topic===microLabel?quick:prev.quizzes?.[prev.index]?.topic===vocabLabel?words:next.includes(prev.quizzes?.[prev.index]?.topic??'')),bonusStart:prev.index,
-      quizzes:Object.fromEntries(Object.entries(prev.quizzes??{}).filter(([i,c])=>Number(i)<prev.index||(c.topic===microLabel?quick:c.topic===vocabLabel?words:next.includes(c.topic))))}))
+    const enabled=(c:NonNullable<Session['quizzes']>[number])=>
+      'micro' in c?next.includes(fragmentTopic(c.task)):c.topic===vocabLabel?words:next.includes(c.topic)
+    setSession(prev=>{
+      const current=prev.quizzes?.[prev.index]
+      return {...prev,bonus:prev.bonus&&!!current&&enabled(current),bonusStart:prev.index,
+        quizzes:Object.fromEntries(Object.entries(prev.quizzes??{}).filter(([,c])=>enabled(c)))}
+    })
   }
   const [s, setSession] = useState(() => {
     const saved = read<unknown>(modeKey, 'auto')
@@ -186,8 +203,14 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     if(s.deck[s.index])go('trainer')
     else start('auto')
   }
-  function practice(mode:Mode,tag=''){
+  function practice(mode:Mode,tag='',ids?:Set<string>){
     setPanel(undefined)
+    if(ids){
+      const deck=tracked.filter(q=>ids.has(q.id))
+      setSession({...buildSession([],progress,mode),deck,serial:s.serial+1})
+      go('trainer')
+      return
+    }
     start(mode,tag)
     if(typeof mode!=='number')return
     const deck=tracked.filter(q=>q.taskNumber===mode&&(!tag||q.ruleTags.includes(tag)))
@@ -224,13 +247,13 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           </div>
         </div>}
         {warning && <p role="alert">{warning}</p>}
-        <GameContext.Provider value={{game,open:setPanel,paused:!!panel}}>
         <div className="trainer-root" hidden={page !== 'trainer'}>
           <Trainer
             pronounKey={pronounKey}
             wordAuto={wordAuto}
-            autoMini={mini}
+            autoMini={short}
             quickAuto={quick}
+            askConfidence={confidence}
             retryTrial={deck=>setSession({...buildSession([],progress,'mistakes'),deck,serial:s.serial+1})}
             exitTrial={()=>{
               const prev=s.returnTo
@@ -240,7 +263,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             }}
             today={daily.count(today)} practiced={daily.practiced(today)}
             state={s}
-            visible={page === 'trainer'}
+            visible={page === 'trainer' && !panel}
             update={(p) => setSession((prev) => ({ ...prev, ...p }))}
             pool={s.mode==='auto'?autoPool:pool}
             progress={progress}
@@ -249,7 +272,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             save={save}
             start={start}
             remember={ids => commit(raw,ids)}
-            record={(a,ids) => commit({ ...raw, history: [...raw.history, a] },ids)}
+            record={(a,ids) => commit({ ...raw, history: [...raw.history, recordGoalCompletion(progress.history,a)] },ids)}
             openSettings={()=>go('settings')} openStats={() => go('stats')}
             showTheory={(tag) => {
               setTheory(byTag.get(tag)!.task)
@@ -257,8 +280,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             }}
           />
         </div>
-        </GameContext.Provider>
-        {panel&&<GameHub tab={panel} close={()=>setPanel(undefined)} game={game} storage={pronounKey} days={daily.best}
+        {panel&&<GameHub tab={panel} close={()=>setPanel(undefined)} game={game}
           history={progress.history} pool={tracked} start={practice} resume={resumeTraining} trial={launchTrial}/>}
         {page === 'theory' && (
           <Suspense fallback={<p>Загружаем теорию…</p>}><Theory key={theory}
@@ -273,8 +295,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           /></Suspense>
         )}
         {page === 'stats' && <>
-          <Account email={email} flush={cloud.flush} />
-          <GameSummary game={game} open={setPanel} history={progress.history}/>
+          <GameSummary start={practice} game={game} open={setPanel} history={progress.history}/>
           <Stats daily={daily} progress={progress} start={start} />
           <details className="sheet block all-progress" open={totalOpen} onToggle={e=>{
             setTotalOpen(e.currentTarget.open)
@@ -293,7 +314,9 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           }} />
         )}
         {page === 'settings' && (
-          <><details className="sheet block auto-prefs"><summary>Номера в «Авто» · {26-excluded.length} из 26</summary>
+          <>
+          <Account email={email} flush={cloud.flush} />
+          <details className="sheet block auto-prefs"><summary>Номера в «Авто» · {26-excluded.length} из 26</summary>
           <p>Выберите номера для ленты на этом устройстве. Вручную доступны все задания.</p>
           <div className="buttons">{ALL_TASKS.map(t=><button className="chip" key={t} title={titles[t]} aria-pressed={!excluded.includes(t)}
             disabled={excluded.length===25&&!excluded.includes(t)}
@@ -304,19 +327,16 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             setWordAuto(!wordAuto)
             changeMini(mini,!wordAuto)
           }}><BookOpen/><span>Мой словарик<small>Показывать слова, которые пора повторить</small></span><i aria-hidden="true"/></button>
-          <button role="switch" className="setting" aria-checked={quick} onClick={()=>{
-            write(modeKey+'.quick',!quick);setQuick(!quick)
-            if(quick&&s.quizzes)setSession({...s,bonus:s.bonus&&s.quizzes[s.index]?.topic!==microLabel,
-              quizzes:Object.fromEntries(Object.entries(s.quizzes).filter(([,quiz])=>quiz.topic!==microLabel))})
-          }}><PencilLine/><span>Блиц<small>Один фрагмент из №8, 9–15 или 22. По мере освоения появляется реже. Вне статистики ЕГЭ.</small></span><i aria-hidden="true"/></button>
-          <h3>Мини-тренировки · {mini.length} из {miniTopics.length}</h3>
+          <h3>Мини-тренировки · {mini.length} из {options.length}</h3>
           <p>Темы чередуются между заданиями ЕГЭ. Ошибки и повторения получают приоритет. Мини-тренировки не влияют на прогноз и статистику ЕГЭ.</p>
-          <div className="buttons">{miniTopics.map(({label})=><button className="chip" key={label} aria-pressed={mini.includes(label)}
+          <div className="buttons">{options.map(label=><button className="chip" key={label} aria-pressed={mini.includes(label)}
             onClick={()=>changeMini(mini.includes(label)?mini.filter(x=>x!==label):[...mini,label])}>{label}</button>)}</div>
-          <button className="link" onClick={()=>changeMini(mini.length===miniTopics.length?[]:miniTopics.map(t=>t.label))}>
-            {mini.length===miniTopics.length?'Отключить все мини-тренировки':'Включить все мини-тренировки'}</button></details>
+          <button className="link" onClick={()=>changeMini(mini.length===options.length?[]:options)}>
+            {mini.length===options.length?'Отключить все мини-тренировки':'Включить все мини-тренировки'}</button></details>
           {drills.failed&&<p role="status">Словарик и прогресс мини-тренировок пока сохранены только на устройстве. Повторите синхронизацию.</p>}
-          <Settings sync={userId ? async()=>{drills.retry();await cloud.sync()} : undefined} status={cloud.status} night={night} toggle={() => setNight(!night)} progress={raw}
+          <Settings motion={motion} toggleMotion={()=>setMotion(!motion)}
+            confidence={confidence} toggleConfidence={()=>{write('zap.confidence',!confidence);setConfidence(!confidence)}}
+            sync={userId ? async()=>{drills.retry();await cloud.sync()} : undefined} status={cloud.status} night={night} toggle={() => setNight(!night)} progress={raw}
             size={pool.length} sources={() => go('sources')}
             commit={p => {
               commit(p)

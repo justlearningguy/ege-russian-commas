@@ -1,3 +1,4 @@
+import {saveGemini,loadGemini,eraseGemini} from './geminiVault.ts'
 import {stressNote,pairMeaning,editExample} from './wordNotes.ts'
 import type {Exercise} from './model.ts'
 import {solution} from './training.ts'
@@ -49,13 +50,35 @@ export async function ask(key:string,context:string,messages:Message[],controlle
 // Created per authenticated workspace. The credential never enters React state or progress.
 export class GeminiSession{
   #key=''
+  #revision=0
+  constructor(privateScope?:string){this.#scope=privateScope}
+  #scope?:string
+  async restore(){
+    const version=this.#revision
+    if(!this.#scope)return
+    const key=await loadGemini(this.#scope)
+    if(version===this.#revision)this.#key=key
+  }
   get connected(){return !!this.#key}
-  clear(){this.#key=''}
+  clear(){this.#revision++;this.#key=''}
+  async remove(){
+    this.clear()
+    if(this.#scope)await eraseGemini()
+  }
   async connect(value:string,controller:AbortController){
     const key=value.trim()||this.#key
     if(!key||/[^!-~]/.test(key))return 'Проверьте формат ключа.'
     const result=await ask(key,'',[{role:'user',text:'Ответь OK'}],controller)
-    if(result.text&&!controller.signal.aborted)this.#key=key
+    if(result.text&&!controller.signal.aborted){
+      this.#revision++
+      this.#key=key
+      if(!this.#scope)return 'Подключено только до перезагрузки. Хранилище недоступно.'
+      try{await saveGemini(this.#scope,key)}
+      catch{
+        await eraseGemini().catch(()=>{})
+        return 'Подключено только до перезагрузки. Хранилище недоступно.'
+      }
+    }
     return result.error
   }
   send(context:string,messages:Message[],controller:AbortController){

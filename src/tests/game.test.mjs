@@ -12,18 +12,13 @@ function answer(id,d=0,correct=true,extra={}){
   return {task:9,uid:crypto.randomUUID(),tags:['p9-root'],id:'test'+id,date:+dayDate(day+d),
     seconds:30,correct,mistakes:correct?[]:[{tag:'p9-root',kind:'missing'}],...extra}
 }
-test('Одна карточка не даёт опыт за повтор сразу после проверки',()=>{
+test('Повторный ответ не дублирует цель дня и проверку недели',()=>{
   const h=[answer(1)]
   const g=journey(h,day)
-  assert.equal(g.xp,10)
-  assert.equal(journey([...h,answer(1)],day).xp,g.xp)
-  assert.equal(journey([...h,answer(1)],day).combo,1)
-  assert.equal(journey([...h,answer(2,0,false)],day).combo,0)
-  assert.equal(journey([answer(1,0,false),answer(1)],day).reward.amount,1)
-  assert.equal(journey([answer(1,0,false),answer(1,1)],day+1).reward.amount,45)
-  const chain=Array.from({length:20},(_,i)=>answer(i))
-  assert.equal(journey(chain,day).best,20)
-  assert.ok(journey(chain,day).level>1)
+  const twice=journey([...h,answer(1)],day)
+  assert.deepEqual(twice.quests,g.quests)
+  assert.equal(twice.weekly[0].checks,1)
+  assert.equal(twice.weekly[0].newWins,1)
 })
 test('Цели опираются на вчерашние ошибки и сохраняются до смены дня',()=>{
   const h=[answer(1,0,false)]
@@ -113,4 +108,54 @@ test('Блиц оставляет место новым мини-трениро�
   assert.equal(quickTurn([],12,['Наречия',...recent],true,true),true)
   const skilled=Array.from({length:20},(_,i)=>answer(i))
   assert.equal(quickTurn(skilled,12,['Наречия',...recent],true,true),false)
+})
+test('Итоги отделяют новые карточки от повторов и предлагают только оставшиеся ошибки недели',()=>{
+  const history=[answer(1,-7,false),answer(1,-6),answer(2,-6,false),answer(2,-6),answer(3,-1,false),answer(4),answer(4)]
+  const game=journey(history,day)
+  const [week,prev]=game.weekly
+  assert.equal(week.newCards,3)
+  assert.equal(week.newWins,1)
+  assert.equal(week.days.size,3)
+  assert.equal(prev.newCards,1)
+  assert.deepEqual(report(history,game).focus,[9,new Set(['test3'])])
+})
+test('Ближайший прирост прогноза входит в три цели дня. Повтор не заменяет новое решение',()=>{
+  const h=[answer(1),answer(2),answer(3),answer(4),answer(5,0,false,{task:10})]
+  const goals=(extra=[])=>journey([...h,...extra],day+1).quests
+  assert.equal(goals().length,3)
+  assert.equal(goals()[1].task,9)
+  assert.equal(goals()[1].goal,1)
+  assert.equal(goals([answer(1,1)])[1].count,0)
+  assert.equal(goals([answer(6,1,false),answer(6,1)])[1].count,0)
+  const done=goals([answer(6,1)])[1]
+  assert.equal(done.task,9)
+  assert.equal(done.count,1)
+})
+
+test('Галочка ставится в момент выполнения всех целей и не восстанавливается из старой истории',async()=>{
+  const {recordGoalCompletion}=await import('../engine/game.ts')
+  const {activity}=await import('../engine/activity.ts')
+  const task=journey([],day).quests[1].task
+  const h=builtIn.filter(q=>q.taskNumber===task&&q.key!=='pending').slice(0,5)
+    .map(q=>answer(q.id,0,true,{task,id:q.id,tags:q.ruleTags}))
+  assert.equal(activity(h,day+1).goalsDone(day),false)
+  assert.ok(journey(h,day).quests.every(q=>q.count===q.goal))
+  const live=[]
+  for(const a of h)live.push(recordGoalCompletion(live,a))
+  assert.equal(live.filter(a=>a.goalsWon).length,1)
+  assert.ok(live.at(-1).goalsWon)
+  const synced=await unpack(await pack(live))
+  validateProgress({history:synced,saved:[]})
+  assert.equal(activity(synced,day+1).goalsDone(day),true)
+  assert.equal(activity(synced,day+1).goalsDone(day+1),false)
+  assert.equal(recordGoalCompletion(h,answer('more')).goalsWon,undefined)
+})
+test('Для всех заданий доступно краткое объяснение',async()=>{
+  const {briefExplanation}=await import('../engine/brief.ts')
+  for(const q of builtIn){
+    for(const correct of [false,true]){
+      const note=briefExplanation(q,correct?q.answers:[],correct?q.paper?.keys[0]??'':'',correct)
+      assert.ok(note&&!note.includes('undefined')&&!note.includes('§'),q.id)
+    }
+  }
 })

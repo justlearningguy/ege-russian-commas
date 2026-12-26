@@ -67,6 +67,7 @@ export interface Exercise {
   key: 'school' | 'official' | 'text' | 'pending' | 'reshu' | 'wordlist'
 }
 export interface Attempt {
+  goalsWon?:true
   confidence?: 'sure'|'unsure'
   hintUsed?: boolean
   trial?: {id:string;block:number}

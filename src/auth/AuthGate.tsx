@@ -1,3 +1,4 @@
+import {eraseGemini,loginScope} from '../engine/geminiVault'
 import { Activity, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { ArrowUpRight, Feather, QrCode, LogOut, Send, UserRound } from 'lucide-react'
@@ -66,12 +67,12 @@ function Login() {
   </>
 }
 
-type GateProps = { children: (email: string, userId?:string) => ReactNode }
+type GateProps = { children: (email: string, userId?:string, scope?:string) => ReactNode }
 
 // Only the local Vite dev server can render the app without a Supabase session.
 export const AuthGate = import.meta.env.DEV && __DEV_SERVER__ &&
   ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
-  ? ({ children }: GateProps) => children('developer@localhost')
+  ? ({ children }: GateProps) => children('developer@localhost',undefined,'local')
   : TelegramGate
 
 function TelegramGate({children}: GateProps) {
@@ -90,7 +91,7 @@ function TelegramGate({children}: GateProps) {
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
   useEffect(() => subscribe(next => {
-    if (!next) { setChecked(null); setError('') }
+    if (!next) { void eraseGemini().catch(()=>{}); setChecked(null); setError('') }
     setSession(next)
   }), [])
   const token = session?.access_token
@@ -101,7 +102,7 @@ function TelegramGate({children}: GateProps) {
       recover:recoverSession,
       verify:identity,
       changed:next=>{
-        if(!next)setChecked(null)
+        if(!next){void eraseGemini().catch(()=>{});setChecked(null)}
         setSession(next)
       },
       verified:(email,until)=>setChecked({id:session.user.id,email,until}),
@@ -128,7 +129,7 @@ function TelegramGate({children}: GateProps) {
   const unlocked=until>Date.now()
   return <>
     {sameUser&&<Activity mode={unlocked?'visible':'hidden'}>
-      {children(checked.email,checked.id)}
+      {children(checked.email,checked.id,loginScope(checked.id,session.access_token))}
       {unlocked&&scan && <PairDialog key={scan+checked.id} email={checked.email} initial={scan} close={clearScan} />}
     </Activity>}
     {!unlocked&&<main className="auth-screen">
@@ -137,7 +138,7 @@ function TelegramGate({children}: GateProps) {
       <Feather aria-hidden />
       <h1 id="login-title">RusEGE</h1>
       {session === null && scan ? <>
-        <p>В этом браузере нет открытой сессии. Если вы вошли в приложении, откройте там «Профиль» → «Вход на другом устройстве» и введите код.</p>
+        <p>В этом браузере нет открытой сессии. Если вы вошли в приложении, откройте там «Настройки» → «Вход на другом устройстве» и введите код.</p>
         <strong className="pair-code">{displayCode(scan)}</strong>
         <button className="secondary" onClick={clearScan}>Перейти ко входу</button>
       </> : session === null ? <Login /> : error ? <>

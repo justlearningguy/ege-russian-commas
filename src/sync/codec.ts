@@ -4,7 +4,7 @@ export const blockSize = 128
 
 // Intern repeated card metadata. UUIDs are stored as 16 raw bytes, outside the
 // gzip stream. Nonstandard IDs from old JSON exports are preserved verbatim.
-type Card = [string, Attempt['task'], string[], string[]?, Pick<Attempt,'confidence'|'hintUsed'|'trial'>?]
+type Card = [string, Attempt['task'], string[], string[]?, Pick<Attempt,'confidence'|'hintUsed'|'trial'|'goalsWon'>?]
 type Row = [number, number, number, boolean, Attempt['mistakes'], string?]
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
 export async function pack(history: Attempt[]) {
@@ -12,9 +12,9 @@ export async function pack(history: Attempt[]) {
   const ids: number[] = []
   const indexes = new Map<string, number>()
   let date = 0
-  const rows = history.map(({id, task, tags, facets, confidence, hintUsed, trial, uid, seconds, date: time, correct, mistakes}) => {
+  const rows = history.map(({id, task, tags, facets, confidence, hintUsed, trial, goalsWon, uid, seconds, date: time, correct, mistakes}) => {
     const card: Card = facets?[id,task,tags,facets]:[id, task, tags]
-    if(confidence||hintUsed!==undefined||trial)card[4]={confidence,hintUsed,trial}
+    if(confidence||hintUsed!==undefined||trial||goalsWon)card[4]={confidence,hintUsed,trial,goalsWon}
     const key = JSON.stringify(card)
     if (!indexes.has(key)) indexes.set(key, cards.push(card)-1)
     const row: Row = [indexes.get(key)!, time-date, seconds, correct, mistakes]

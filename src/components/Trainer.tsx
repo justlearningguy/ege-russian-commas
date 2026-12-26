@@ -1,10 +1,10 @@
 import {GeminiChat} from './Gemini'
 import {contextFor} from '../engine/gemini'
 import {TaskInfo} from './Settings'
-import {GameContext,QuickCard,Reward,TrialEnd} from './Game'
-import {blocks,ranks,rating} from '../engine/game'
-import {useContext} from 'react'
-import {microSuffix,microLabel,quickPick,quickTurn,type Micro} from '../engine/micro'
+import {QuickCard,TrialEnd} from './Game'
+import {blocks} from '../engine/game'
+import {briefExplanation} from '../engine/brief'
+import {microTasks,fragmentTopic,microSuffix,microLabel,quickPick,quickTurn,type Micro} from '../engine/micro'
 import {Vocabulary,WordExercise,useVocabulary} from './Vocabulary'
 import {autoWord,vocabLabel,type WordCard,type Lexicon} from '../engine/vocabulary'
 import {correctPulse} from '../engine/haptics'
@@ -29,7 +29,6 @@ import { Feed, instruction } from './Feed'
 import { SuccessEdge } from './SuccessEdge'
 import { WordAnswer } from './Paronyms'
 import { StressEditor } from './Stress'
-import { Confetti } from './Confetti'
 import { frameKey, moveCard, sessionSummary, type FeedState } from '../engine/feed'
 import { recommend } from '../engine/recommendation'
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react'
@@ -66,7 +65,8 @@ interface Props {
   retryTrial:(failed:Exercise[])=>void
   openSettings:()=>void
   exitTrial:()=>void
-  quickAuto:boolean
+  askConfidence:boolean
+  quickAuto:Exercise['taskNumber'][]
   wordAuto:boolean
   autoMini:string[]
   pronounKey:string
@@ -86,9 +86,10 @@ interface Props {
   openStats: () => void
   visible: boolean
 }
+const miniOptions=[...miniTopics.map(t=>t.label),...microTasks.map(fragmentTopic)].map(label=>({value:label,label}))
 export function Trainer(props:Props) {
   const topicKey=props.pronounKey+'.topic'
-  const [topic,setTopic]=useState(()=>miniTopics.find(t=>t.label===read<string>(topicKey,''))?.label??pronounLabel)
+  const [topic,setTopic]=useState(()=>miniOptions.find(t=>t.label===read<string>(topicKey,''))?.label??pronounLabel)
   const {mode}=props.state
   const book=useVocabulary(props.pronounKey)
   useEffect(()=>{
@@ -100,21 +101,29 @@ export function Trainer(props:Props) {
   </>
   if(mode!=='mini'&&mode!=='pronouns')return <ExamTrainer {...props} book={book}/>
   const current=mode==='pronouns'?pronounLabel:topic
-  return <PronounPractice {...props} key={current} topic={current} choose={label=>{
+  return <MiniPractice {...props} key={current} topic={current} choose={label=>{
     write(topicKey,label)
     setTopic(label)
     if(mode==='pronouns')props.update({mode:'mini'})
-  }} pronounKey={props.pronounKey+suffixFor(current)}/>
+  }}/>
 }
 
-function PronounPractice({visible,pronounKey,counts,today,practiced,start,openStats,topic,choose}:Props&{topic?:string;choose?:(s:string)=>void}){
+function MiniPractice({pool,progress,visible,pronounKey,counts,today,practiced,start,openStats,topic,choose}:Props&{topic?:string;choose?:(s:string)=>void}){
+  const task=microTasks.find(n=>fragmentTopic(n)===topic)
+  const store=pronounKey+(task?microSuffix:suffixFor(topic??pronounLabel))
   const bank=bankFor(topic??'')
-  const memory=()=>read<Memory>(pronounKey,{schedule:{}})
+  const memory=()=>read<Memory>(store,{schedule:{}})
   const day=()=>dayNumber(new Date())
-  const [cards,setCards]=useState(()=>[generate(memory(),day(),undefined,false,bank)])
+  function make(previous?:Quiz|Micro){
+    if(!task)return generate(memory(),day(),previous&&'target' in previous?previous.target:undefined,false,bank)
+    const m=memory()
+    if(previous&&'micro' in previous)m.previous=[previous.id,...m.previous??[]]
+    return quickPick(m,day(),pool.filter(q=>q.taskNumber===task),progress.history,true)!
+  }
+  const [cards,setCards]=useState<(Quiz|Micro)[]>(()=>[make()])
   const [index,setIndex]=useState(0)
   const card=cards[index]
-  const next=useMemo(()=>cards[index+1]??generate(memory(),day(),card.target,false,bank),[index,cards.length,card.target,card.checked])
+  const next=useMemo(()=>cards[index+1]??make(card),[index,cards.length,card.checked])
   const move=(direction:-1|1)=>{
     if(index+direction<0)return
     if(direction===1 && !cards[index+1])setCards([...cards,next])
@@ -131,15 +140,16 @@ function PronounPractice({visible,pronounKey,counts,today,practiced,start,openSt
     window.addEventListener('keydown',navigate)
     return ()=>window.removeEventListener('keydown',navigate)
   })
-  const render=(q:Quiz)=><Pronouns topic={topic} quiz={q} advance={()=>move(1)} change={updated=>{
+  const render=(q:Quiz|Micro)=>'micro' in q?<QuickCard storage={pronounKey} card={q} next={()=>move(1)}
+    change={updated=>setCards(cards.map((entry,i)=>i===index?updated:entry))}/>:<Pronouns topic={topic} quiz={q} advance={()=>move(1)} change={updated=>{
     if(q!==card||card.checked)return
-    if(updated.checked)recordDrill(pronounKey,updated,memory(),day())
+    if(updated.checked)recordDrill(store,updated,memory(),day())
     setCards(cards.map((entry,i)=>i===index?updated:entry))
   }}/>
   return <>
     {visible&&<div className="practice-toolbar">
       <TaskFilters practiced={practiced} today={today} openStats={openStats} mode={topic?'mini':'pronouns'} tag="" counts={counts} change={start}/>
-      {topic&&choose&&<Dropdown label="Тема" value={topic} options={miniTopics.map(t=>({value:t.label,label:t.label}))} change={choose}/>}
+      {topic&&choose&&<Dropdown label="Тема" value={topic} options={miniOptions} change={choose}/>}
       <div className="desktop-only card-movement" role="group" aria-label="Переход между заданиями">
         <button className="icon" disabled={!index} aria-label="Предыдущее задание" onClick={()=>move(-1)}><ChevronUp/></button>
         <button className="icon" aria-label="Следующее задание" onClick={()=>move(1)}><ChevronDown/></button>
@@ -152,7 +162,7 @@ function PronounPractice({visible,pronounKey,counts,today,practiced,start,openSt
 }
 
 function ExamTrainer({
-  state: s, quickAuto,exitTrial,retryTrial,openSettings, autoMini, pronounKey,book,wordAuto,
+  state: s, askConfidence, quickAuto,exitTrial,retryTrial,openSettings, autoMini, pronounKey,book,wordAuto,
   counts, pool, progress, today, practiced,
   update,
   saved,
@@ -165,8 +175,7 @@ function ExamTrainer({
 }: Props & {book:Lexicon}) {
   const { mode, tag, deck, index, result, selected } = s
   const q = result && deck[index] ? matchingVariant(deck[index], selected) : deck[index]
-  const hub=useContext(GameContext)
-  const enabled = (autoMini.length>0||wordAuto||quickAuto) && mode==='auto'
+  const enabled = (autoMini.length>0||wordAuto||quickAuto.length>0) && mode==='auto'
   const bonus = enabled && !!s.bonus
   const quizzes=s.quizzes??{}
   const memory=(label:string)=>read<Memory>(pronounKey+suffixFor(label),{schedule:{}})
@@ -180,8 +189,8 @@ function ExamTrainer({
     const recent=read<string[]>(recentKey,[])
     const word=wordAuto?autoWord(book,day,distance()+1,recent,read(pronounKey+'.lastWord','')):undefined
     const mini=nextMini(autoMini,memory,day,distance()+1,recent.filter(t=>t!==vocabLabel&&t!==microLabel))
-    if(!word&&quickAuto&&quickTurn(progress.history,distance()+1,recent.filter(t=>t!==vocabLabel),!!autoMini.length,!!mini)){
-      const fragment=quickPick(read(pronounKey+microSuffix,{schedule:{}}),day,pool.filter(item=>item.id!==q.id&&item.id!==deck[index+1]?.id),progress.history)
+    if(!word&&quickAuto.length&&quickTurn(progress.history,distance()+1,recent.filter(t=>t!==vocabLabel),!!autoMini.length,!!mini)){
+      const fragment=quickPick(read(pronounKey+microSuffix,{schedule:{}}),day,pool.filter(item=>quickAuto.includes(item.taskNumber)&&item.id!==q.id&&item.id!==deck[index+1]?.id),progress.history)
       if(fragment)return fragment
     }
     return word??mini
@@ -205,7 +214,7 @@ function ExamTrainer({
   const launch = useRef(0)
   const [passageState,setPassageState]=useState<'idle'|'ready'|'failed'>('idle')
   const waiting=!!q&&!!passageLength(q)
-  const running = !hub?.paused && !waiting && !bonus && !!q && !result && visible && inView
+  const running = !waiting && !bonus && !!q && !result && visible && inView
   useEffect(() => {
     const change = () => setInView(!document.hidden)
     document.addEventListener('visibilitychange', change)
@@ -363,10 +372,8 @@ function ExamTrainer({
     const result = current ? s.result : frame?.result ?? null
     const q = result ? matchingVariant(item, selected) : item
     const fresh = active && !!result && result.uid === justChecked
-    const restored = !!result && !fresh
     // A hint must not identify the answer to the first letter of task 22.
     const primary = byTag.get(result?.mistakes[0]?.tag || tag || q.ruleTags[0])
-    const skill=primary&&hub&&result?rating(hub.game.rules.get(primary.id),hub.game.today):undefined
     const word = q.grammar ?? q.paronym
     const answerLabel = q.paper ? 'Ответ' : word ? (q.grammar ? 'Строка ' : 'Предложение ') + q.answers[0]+' · '+word.word.toLowerCase()+' →'
       : q.lexical ? (q.lexical.replace ? 'Замена' : 'Убрать')
@@ -389,7 +396,6 @@ function ExamTrainer({
     return (
         <>
           {full&&<Suspense fallback={<p>Открываем текст…</p>}><Reader q={q} draft={draft} change={draft=>update({draft})} editor={editor} disabled={disabled} close={()=>setReading(false)} check={()=>submit()} unknown={()=>submit(true)}/></Suspense>}
-          {fresh && result.correct && <Confetti />}
           <article className="sheet exercise" data-reviewed={!!result}
             data-split={!!(q.paper?.left || (q.paper?.body && q.taskNumber!==15))}>
             <div className={'question' + (result?.correct ? ' success' : '') + (fresh ? ' reveal' : '')}>
@@ -439,7 +445,6 @@ function ExamTrainer({
                 <h3>
                   {result.correct ? <CheckCircle2 /> : <CircleX />}
                   {result.correct ? 'Верно!' : 'Есть ошибки'}
-                  {fresh&&<Reward attempt={result}/>}
                 </h3>
                 {!result.correct && !q.stress && !written && (
                   <div className="legend">
@@ -449,71 +454,70 @@ function ExamTrainer({
                     )}
                   </div>
                 )}
-                {!result.correct && !q.stress && !written && (
-                  <Correction deck={upcoming} index={slot} selected={selected}
-                    showTheory={showTheory}
-                    practice={s.trial||!canReorder ? undefined : reordered => move(1, reordered)}
-                  />
-                )}
-                <p className="answer">
-                  <b>{answerLabel}</b> {solution(q)}
-                </p>
-                {q.positions && (
-                  <p>
-                    {q.key === 'official' ? 'Ответ в КИМ' : 'Номера позиций'} —{' '}
-                    {q.alternative ? '1 или 2' : q.answers
-                      .map((n) => q.positions!.indexOf(n) + 1)
-                      .sort()
-                      .join('')}
-                  </p>
-                )}
-                {q.key!=='pending'&&primary&&active&&!!skill?.rank&&<p>{primary.title} · {ranks[skill.rank]}
-                  {result.confidence==='sure'&&!result.correct?' · Вернёмся к этому правилу раньше':skill.risk>=2?' · Пора повторить':''}</p>}
-                {result.facets?.some(t=>t.startsWith('!')&&!t.includes('«'))&&<p>Проверьте в разборе {result.facets.filter(t=>t.startsWith('!')&&!t.includes('«')).map(t=>t.split(' · ')[1]).join(', ')}.</p>}
-                {q.paper && <PaperReview item={q} draft={draft} />}
-                {q.stress && <p>{stressNote(q,selected)}</p>}
-                {q.paronym && <>
-                  <p><b>{q.paronym.word.toLowerCase()} → {q.paronym.keys[0]}</b>. {pairMeaning(q)}</p>
-                  <div className="illustration">{q.explanation}</div>
-                </>}
-                {(q.lexical || q.grammar) && <>
-                  <p>{q.explanation}</p>
-                  <div className="illustration"><b>После правки</b> · {editExample(q)}</div>
-                </>}
-                {!written && !q.stress && !q.explanation.startsWith('Границы в тексте') &&
-                  (result.correct || (q.taskNumber !== 21 && !q.alternative)) && <p>{readingNotes[q.id] ?? q.explanation}</p>}
-                {(q.commaSlots || q.steps || q.reasons) && (
-                  <details className="breakdown" key={q.id} open={restored || !result.correct}>
-                    <summary>{q.choices ? 'Разбор каждого предложения' : 'Разбор по позициям'}</summary>
-                    {breakdown(q).map(row => (
-                      <section key={row.number}>
-                        <strong>{row.number}. {row.verdict}</strong>
-                        <div className="illustration">{row.quote}</div>
-                        <p>{row.reason}</p>
-                      </section>
-                    ))}
-                  </details>
-                )}
-                <Suspense fallback={null}><Workshop task={q.taskNumber} compact /></Suspense>
-                {(result.correct || q.stress || written) && <>
-                {!q.stress && !written && q.ruleTags.length === 1 && q.taskNumber !== 21 && <p>{primary?.summary}</p>}
-                <div className="links">
-                  {q.ruleTags.map(
-                    (t) => (
-                      <button className="link" key={t} onClick={() => showTheory(t)}>
-                        <BookOpen />
-                        {topic(t)}
-                      </button>
-                    ),
+                <p className="answer"><b>{answerLabel}</b> {solution(q)}</p>
+                <p className="brief-rule">{briefExplanation(q,selected,draft,result.correct)}</p>
+                <details className="breakdown full-review" key={result.uid}>
+                  <summary>Подробный разбор</summary>
+                  {!result.correct && !q.stress && !written && (
+                    <Correction deck={upcoming} index={slot} selected={selected}
+                      showTheory={showTheory}
+                      practice={s.trial||!canReorder ? undefined : reordered => move(1, reordered)}
+                    />
                   )}
-                </div>
-                </>}
+                  {q.positions && (
+                    <p>
+                      {q.key === 'official' ? 'Ответ в КИМ' : 'Номера позиций'} —{' '}
+                      {q.alternative ? '1 или 2' : q.answers
+                        .map((n) => q.positions!.indexOf(n) + 1)
+                        .sort()
+                        .join('')}
+                    </p>
+                  )}
+                  {result.facets?.some(t=>t.startsWith('!')&&!t.includes('«'))&&<p>Проверьте в разборе {result.facets.filter(t=>t.startsWith('!')&&!t.includes('«')).map(t=>t.split(' · ')[1]).join(', ')}.</p>}
+                  {q.paper && <PaperReview item={q} draft={draft} />}
+                  {q.stress && <p>{stressNote(q,selected)}</p>}
+                  {q.paronym && <>
+                    <p><b>{q.paronym.word.toLowerCase()} → {q.paronym.keys[0]}</b>. {pairMeaning(q)}</p>
+                    <div className="illustration">{q.explanation}</div>
+                  </>}
+                  {(q.lexical || q.grammar) && <>
+                    <p>{q.explanation}</p>
+                    <div className="illustration"><b>После правки</b> · {editExample(q)}</div>
+                  </>}
+                  {!written && !q.stress && !q.explanation.startsWith('Границы в тексте') &&
+                    (result.correct || (q.taskNumber !== 21 && !q.alternative)) && <p>{readingNotes[q.id] ?? q.explanation}</p>}
+                  {(q.commaSlots || q.steps || q.reasons) && (
+                    <div className="breakdown">
+                      {breakdown(q).map(row => (
+                        <section key={row.number}>
+                          <strong>{row.number}. {row.verdict}</strong>
+                          <div className="illustration">{row.quote}</div>
+                          <p>{row.reason}</p>
+                        </section>
+                      ))}
+                    </div>
+                  )}
+                  <Suspense fallback={null}><Workshop task={q.taskNumber} compact /></Suspense>
+                  {(result.correct || q.stress || written) && <>
+                  {!q.stress && !written && q.ruleTags.length === 1 && q.taskNumber !== 21 && <p>{primary?.summary}</p>}
+                  <div className="links">
+                    {q.ruleTags.map(
+                      (t) => (
+                        <button className="link" key={t} onClick={() => showTheory(t)}>
+                          <BookOpen />
+                          {topic(t)}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                  </>}
+                </details>
                 {active&&visible&&!result.correct&&q.key!=='pending'&&<GeminiChat key={result.uid} settings={openSettings}
                   context={()=>contextFor(q,instruction(q),draft,selected,primary?.summary??'')}/>}
               </div>
             )}
             <div className={'actions' + (!result ? ' checking' : '')}>
-              {!result&&!s.trial&&(slot%3===0||s.confidence)&&<div className="certainty" role="group" aria-label="Оценка уверенности по желанию">
+              {!result&&askConfidence&&!s.trial&&(slot%3===0||s.confidence)&&<div className="certainty" role="group" aria-label="Оценка уверенности по желанию">
                 {(['sure','unsure'] as const).map(value=><button key={value} aria-pressed={active&&s.confidence===value}
                   onClick={()=>update({confidence:s.confidence===value?undefined:value})}>{value==='sure'?'Уверен':'Сомневаюсь'}</button>)}
               </div>}

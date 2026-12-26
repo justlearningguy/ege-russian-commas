@@ -6,13 +6,14 @@ import { AuthGate } from './auth/AuthGate'
 
 const App = lazy(() => import('./App'))
 try {
+  if(localStorage.getItem('zap.motion')==='false')document.documentElement.dataset.motion='off'
   document.documentElement.dataset.theme = localStorage.getItem('zap.theme') === 'true' ? 'night' : 'day'
 } catch { /* Use the default theme if storage is disabled. */ }
 
 createRoot(document.getElementById('root')!).render(
-  <AuthGate>{(email,userId) => (
+  <AuthGate>{(email,userId,scope) => (
     <Suspense fallback={<p className="auth-loading" role="status">Загружаем тренажёр…</p>}>
-      <App key={userId ?? email} email={email} userId={userId} />
+      <App key={userId ?? email} email={email} userId={userId} scope={scope} />
     </Suspense>
   )}</AuthGate>
 )

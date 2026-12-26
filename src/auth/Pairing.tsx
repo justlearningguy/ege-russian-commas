@@ -31,8 +31,8 @@ export function ShowQr({close}:{close:()=>void}) {
         level="M" marginSize={4} title="QR-код для входа в RusEGE" /></div>
       <strong className="pair-code">{displayCode(phase.code)}</strong>
       <Countdown until={phase.until} />
-      <details className="pair-manual"><summary>Ввести код через профиль</summary>
-        <p>На другом устройстве откройте «Профиль» → «Вход на другом устройстве» и введите этот код.</p>
+      <details className="pair-manual"><summary>Ввести код через настройки</summary>
+        <p>На другом устройстве откройте «Настройки» → «Вход на другом устройстве» и введите этот код.</p>
       </details>
     </> : phase.step==='failed' ? <>
       <p role="alert">{phase.message}</p>

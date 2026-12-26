@@ -51,14 +51,22 @@ export function outlook(history:Attempt[]){
   for(const a of [...history].sort((a,b)=>a.date-b.date)){
     if(seen.has(a.id))continue
     seen.add(a.id)
-    const w=windows.get(a.task)??[]
-    w.push(pointsFor(a))
-    if(w.length>size)w.shift()
-    windows.set(a.task,w)
+    addFirstAnswer(windows,a)
   }
+  return windowOutlook(windows)
+}
+
+export function addFirstAnswer(windows:Map<Task,number[]>,a:Attempt){
+  const w=windows.get(a.task)??[]
+  w.push(pointsFor(a))
+  if(w.length>size)w.shift()
+  windows.set(a.task,w)
+}
+
+export function windowOutlook(windows:Map<Task,number[]>){
   const incomplete=ALL_TASKS.filter(t=>(windows.get(t)?.length??0)<size)
   const gains=ALL_TASKS.flatMap(task=>{
-    const w=windows.get(task)
+    const w=windows.get(task)?.slice()
     if(!w||contribution(task,w))return []
     const gain=maximum(task)
     for(let steps=1;steps<=size;steps++){

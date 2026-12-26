@@ -1,9 +1,8 @@
 import {ALL_TASKS, type Attempt,type Exercise,type Task} from './model.ts'
 import {dayNumber} from './activity.ts'
 import {builtIn} from './storage.ts'
-import {forecast} from './forecast.ts'
+import {forecast,addFirstAnswer,windowOutlook} from './forecast.ts'
 
-export const ranks=['Не изучено','Знакомство','Понимание','Владение','Мастерство','Закреплено']
 export const blocks=[
   {name:'Язык и речь',tasks:ALL_TASKS.slice(0,8)},
   {name:'Орфография',tasks:ALL_TASKS.slice(8,15)},
@@ -61,21 +60,25 @@ function observe(s:Skill,a:Attempt,ok:boolean,day:number){
   if(a.seconds>0)s.avg=s.avg?s.avg*.8+Math.min(s.avg*3,a.seconds)*.2:a.seconds
   s.last=day
   const rank=rating(s,day).rank
-  const award=(Number(s.high<3&&rank>=3)*25+Number(s.high<5&&rank===5)*50)
   s.high=Math.max(rank,s.high)
-  return award
 }
-type Quest={text:string;goal:number;count:number;task?:Task;errors?:boolean}
-function goals(tasks:Map<Task,Skill>,day:number,errors:number):Quest[]{
+const bankIds=new Set(builtIn.filter(q=>q.key!=='pending').map(q=>q.id))
+const totals=new Map(ALL_TASKS.map(n=>[n,builtIn.filter(q=>q.taskNumber===n&&bankIds.has(q.id)).length]))
+type Quest={fresh?:boolean;text:string;goal:number;count:number;task?:Task;errors?:boolean}
+function goals(tasks:Map<Task,Skill>,day:number,errors:number,windows:Map<Task,number[]>,remaining:Map<Task,number>):Quest[]{
   const order=ALL_TASKS.map((_,i)=>ALL_TASKS[(day+i)%26])
   function priority(n:Task){
     const r=rating(tasks.get(n),day)
     return !r.n?1:2*(1-r.rate)+.3*r.risk
   }
-  const task=order.map(task=>({task,score:priority(task)})).reduce((a,b)=>a.score>=b.score?a:b).task
+  // One of the three goals uses the closest reachable forecast improvement.
+  // Limit the daily step to three new cards, even for a longer recovery.
+  const near=windowOutlook(windows).gains.find(g=>(remaining.get(g.task)??0)>=g.steps)
+  const task=near?.task??order.map(task=>({task,score:priority(task)})).reduce((a,b)=>a.score>=b.score?a:b).task
   return [
     {text:'Разобрать разные задания',goal:tasks.size<4?5:12,count:0},
-    {text:'Верно решить №'+task,task,goal:2,count:0},
+    near?{text:'№'+task+' · Новые задания с первого раза',task,goal:Math.min(3,near.steps),count:0,fresh:true}:
+      {text:'Верно решить №'+task,task,goal:2,count:0},
     errors?{text:'Исправить прежние ошибки',goal:Math.min(3,errors),count:0,errors:true}:
       {text:'Ответить верно без подсказки',goal:3,count:0}
   ]
@@ -92,43 +95,39 @@ export function journey(history:Attempt[],today:number){
 }
 function calculate(history:Attempt[],today:number){
   const tasks=new Map<Task,Skill>(),rules=new Map<string,Skill>()
+  const windows=new Map<Task,number[]>(),remaining=new Map(totals)
   const previous=new Map<string,Attempt>(),wrong=new Set<string>(),fixed=new Set<string>()
   const challenges=new Map<string,{block:number;wins:number;seen:Set<string>}>()
   const passed=new Set<number>()
   const solvedTasks=new Set<Task>()
-  const weekly=[0,0].map(()=>({checks:0,wins:0,fixes:0,mastered:0,byTask:new Map<Task,boolean[]>()}))
-  let day=-1,quests:Quest[]=[],xp=0,combo=0,best=0,longRecall=false
-  let reward={uid:'',amount:0,quests:0,rank:0}
+  const weekly=[0,0].map(()=>({checks:0,wins:0,fixes:0,newCards:0,newWins:0,days:new Set<number>(),byTask:new Map<Task,boolean[]>()}))
+  let day=-1,quests:Quest[]=[]
   const seen=new Set<string>(),won=new Set<string>()
   const oldErrors=new Set<string>()
   function reset(d:number){
     day=d;seen.clear();won.clear()
     oldErrors.clear()
     for(const id of wrong)oldErrors.add(id)
-    quests=goals(tasks,d,oldErrors.size)
+    quests=goals(tasks,d,oldErrors.size,windows,remaining)
   }
   for(const a of history){
     const d=dayNumber(new Date(a.date))
     if(day!==d)reset(d)
     const week=weekly[Math.floor((today-d)/7)]
     const prev=previous.get(a.id),first=!seen.has(a.id)
+    if(!prev){
+      addFirstAnswer(windows,a)
+      if(bankIds.has(a.id))remaining.set(a.task,(remaining.get(a.task)??0)-1)
+    }
     const win=a.correct&&!won.has(a.id)
     const repair=win&&wrong.has(a.id)
-    const before=xp
-    if(!a.correct)combo=0
     if(win){
       solvedTasks.add(a.task)
-      if(first){
-        combo++
-        best=Math.max(best,combo)
-        if(combo%5===0)xp+=5
-      }
-      const gap=prev?d-dayNumber(new Date(prev.date)):0
-      if(a.task===4&&prev?.correct&&gap>=30&&!a.hintUsed)longRecall=true
-      xp+=!first?1:a.hintUsed?5:repair?15:!prev?10:gap>=1?12:1
       won.add(a.id)
     }
     if(week&&first){
+      week.days.add(d)
+      if(!prev){week.newCards++;week.newWins+=Number(a.correct)}
       week.checks++
       week.wins+=Number(a.correct)
       const results=week.byTask.get(a.task)??[]
@@ -141,23 +140,19 @@ function calculate(history:Attempt[],today:number){
     }
     if(!a.correct)wrong.add(a.id)
     else wrong.delete(a.id)
-    let completed=0
     quests.forEach((q,i)=>{
       if(q.count>=q.goal)return
-      const qualifies=i===0?first:q.task?win&&a.task===q.task:q.errors?repair&&oldErrors.has(a.id):win&&!a.hintUsed&&first
-      if(qualifies&&++q.count===q.goal){xp+=30;completed++}
+      const qualifies=i===0?first:q.task?win&&a.task===q.task&&(!q.fresh||!prev):q.errors?repair&&oldErrors.has(a.id):win&&!a.hintUsed&&first
+      if(qualifies)q.count++
     })
     const state=tasks.get(a.task)??blank()
-    const old=state.high
     observe(state,a,a.correct,d)
     tasks.set(a.task,state)
     for(const tag of new Set(a.tags)){
       const failed=a.mistakes.some(m=>m.tag===tag)
       if(!failed&&a.mistakes.some(m=>m.tag==='outside'))continue
       const skill=rules.get(tag)??blank(supply.get(tag))
-      const prior=skill.high
-      xp+=observe(skill,a,!failed,d)
-      if(week&&prior<3&&skill.high>=3)week.mastered++
+      observe(skill,a,!failed,d)
       rules.set(tag,skill)
     }
     if(a.trial){
@@ -170,11 +165,16 @@ function calculate(history:Attempt[],today:number){
         if(run.seen.size===blocks[block].tasks.length*(block===4?1:2)&&run.wins>=target(block))passed.add(block)
       }
     }
-    reward={uid:a.uid,amount:xp-before,quests:completed,rank:state.high>old?state.high:0}
     previous.set(a.id,a);seen.add(a.id)
   }
   if(day!==today)reset(today)
-  return {length:history.length,tasks,rules,quests,xp,level:1+Math.floor(xp/250),reward,combo,best,weekly,passed,solvedTasks,longRecall,fixes:fixed.size,today}
+  return {length:history.length,tasks,rules,quests,weekly,passed,solvedTasks,fixes:fixed.size,today}
+}
+// Only a live answer can earn a calendar mark. Never infer it on import or reload.
+export function recordGoalCompletion(history:Attempt[],a:Attempt){
+  const today=dayNumber(new Date(a.date))
+  if(journey(history,today).quests.every(q=>q.count===q.goal))return a
+  return journey([...history,a],today).quests.every(q=>q.count===q.goal)?{...a,goalsWon:true as const}:a
 }
 export type Journey=ReturnType<typeof journey>
 export function report(history:Attempt[],game:Journey){
@@ -188,5 +188,15 @@ export function report(history:Attempt[],game:Journey){
     const delta=Math.round(100*(rate(row)-rate(old)))
     return delta>0?[{task,delta}]:[]
   }).sort((a,b)=>b.delta-a.delta)[0]
-  return {scores,gain}
+  const pending=new Map<Task,Set<string>>()
+  for(const a of history){
+    const age=game.today-dayNumber(new Date(a.date))
+    if(age<0||age>=7)continue
+    const set=pending.get(a.task)??new Set<string>()
+    if(a.correct)set.delete(a.id)
+    else set.add(a.id)
+    pending.set(a.task,set)
+  }
+  const focus=[...pending].filter(([,ids])=>ids.size).sort((a,b)=>b[1].size-a[1].size)[0]
+  return {scores,gain,focus}
 }

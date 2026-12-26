@@ -1,4 +1,3 @@
-import {GameButton} from './Game'
 import { Dropdown } from './Dropdown'
 import { Flame } from 'lucide-react'
 import type { Mode, Task } from '../engine/model'
@@ -52,7 +51,6 @@ export function TaskFilters(props: Props) {
         aria-label={'Решено сегодня — ' + props.today + '. Открыть профиль'} title="Решено сегодня">
         <Flame key={props.today} className={props.practiced ? 'lit' : ''} />{props.today}<span className="desktop-only">сегодня</span>
       </button>}
-      {!props.theory&&<GameButton/>}
     </div>
   )
 }

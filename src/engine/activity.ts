@@ -13,6 +13,7 @@ export function activity(history: Attempt[], today = dayNumber(new Date()), pool
   const attempts=new Map<number,number>(),firstRight=new Map<number,number>()
   const seen=new Set<string>()
   const practice = new Set<number>()
+  const goals = new Set<number>()
   const firstSuccess = new Map<string,number>()
   const solved = new Set<string>()
   for (const a of history) {
@@ -23,6 +24,7 @@ export function activity(history: Attempt[], today = dayNumber(new Date()), pool
     if(a.correct&&!seen.has(a.id))firstRight.set(day,(firstRight.get(day)??0)+1)
     seen.add(a.id)
     practice.add(day)
+    if(a.goalsWon)goals.add(day)
     if (a.correct) {
       if (!firstSuccess.has(a.id)) firstSuccess.set(a.id,day)
       solved.add(a.id)
@@ -42,7 +44,7 @@ export function activity(history: Attempt[], today = dayNumber(new Date()), pool
     best = Math.max(run,best)
   })
   const current = (days.at(-1) ?? -Infinity) >= today-1 ? run : 0
-  return {attempts:(d:number)=>attempts.get(d)??0,firstRight:(d:number)=>firstRight.get(d)??0,count,practiced,today,current,best,first:days[0] ?? today}
+  return {goalsDone:(d:number)=>goals.has(d),attempts:(d:number)=>attempts.get(d)??0,firstRight:(d:number)=>firstRight.get(d)??0,count,practiced,today,current,best,first:days[0] ?? today}
 }
 export type Activity = ReturnType<typeof activity>
 export function calendar(anchor:number, month:boolean) {

@@ -2,7 +2,7 @@ import {GeminiSettings} from './Gemini'
 import {Info,X} from 'lucide-react'
 import {useRef,useState} from 'react'
 import {vibrationEnabled,vibrationKey} from '../engine/haptics'
-import { Vibrate, Database, Download, Moon, Sun, ChevronRight } from 'lucide-react'
+import { Sparkles, MessageCircleQuestion, Vibrate, Database, Download, Moon, Sun, ChevronRight } from 'lucide-react'
 import { type Exercise, type Progress, plural } from '../engine/model'
 import { download, mergeProgress, write } from '../engine/storage'
 import { UploadFile, SourceNote } from './Sources'
@@ -17,6 +17,10 @@ const keyTitle = {
 }
 
 interface Props {
+  motion:boolean
+  toggleMotion:()=>void
+  confidence:boolean
+  toggleConfidence:()=>void
   sync?: () => Promise<void>
   status: string
   night: boolean
@@ -27,7 +31,7 @@ interface Props {
   sources: () => void
 }
 
-export function Settings({sync,status,night, toggle, progress, commit, size, sources}: Props) {
+export function Settings({motion,toggleMotion,confidence,toggleConfidence,sync,status,night, toggle, progress, commit, size, sources}: Props) {
   const [vibration,setVibration]=useState(vibrationEnabled)
   return (
     <div className="stack">
@@ -36,6 +40,12 @@ export function Settings({sync,status,night, toggle, progress, commit, size, sou
           {night ? <Moon /> : <Sun />}
           <span>Тёмная тема</span>
           <i aria-hidden="true" />
+        </button>
+        <button className="setting" role="switch" aria-checked={motion} onClick={toggleMotion}>
+          <Sparkles/><span>Анимации</span><i aria-hidden="true"/>
+        </button>
+        <button className="setting" role="switch" aria-checked={confidence} onClick={toggleConfidence}>
+          <MessageCircleQuestion/><span>Оценка уверенности<small>Иногда показывать «Уверен» и «Сомневаюсь» перед проверкой</small></span><i aria-hidden="true"/>
         </button>
         <button className="setting" role="switch" aria-checked={vibration} onClick={()=>{
           if(write(vibrationKey,!vibration))setVibration(!vibration)

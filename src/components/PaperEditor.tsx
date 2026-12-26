@@ -110,8 +110,7 @@ export function PaperReview({item,draft}:{item:Exercise;draft:string}){
       'Ваш ответ — '+draft.split('').map((digit,i)=>labels[i]+' → '+digit).join(', ') :
       'Ваш ответ — '+draft.split('').join(', ')}</p>}
     {single&&rows.length>1&&<p>{byTag.get(item.ruleTags[0])?.summary}</p>}
-    <details className="breakdown" open>
-      <summary>Разбор задания</summary>
+    <div className="breakdown">
       {[...rows].sort((a,b)=>Number(!!b.wrong)-Number(!!a.wrong)).map(row=>
         <section key={row.title}>
           <strong className={row.wrong?'paper-error':''}>{row.title}{row.wrong ? ' · '+(row.problem??'ошибка') : ''}</strong>
@@ -122,6 +121,6 @@ export function PaperReview({item,draft}:{item:Exercise;draft:string}){
             {row.notes.map((note,i)=><p key={i}>{note}</p>)}
           </details>}
         </section>)}
-    </details>
+    </div>
   </>
 }

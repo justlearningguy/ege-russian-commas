@@ -3,11 +3,16 @@ import {Send,Sparkles,X} from 'lucide-react'
 import {GeminiSession,type Message} from '../engine/gemini'
 import './gemini.css'
 
-const Session=createContext<GeminiSession|null>(null)
-export function GeminiProvider({children}:{children:ReactNode}){
-  const [session]=useState(()=>new GeminiSession())
-  useEffect(()=>()=>session.clear(),[session])
-  return <Session.Provider value={session}>{children}</Session.Provider>
+const Session=createContext<{session:GeminiSession;warning?:string}|null>(null)
+export function GeminiProvider({children,scope}:{children:ReactNode;scope?:string}){
+  const [session]=useState(()=>new GeminiSession(scope))
+  const [warning,setWarning]=useState<string>()
+  useEffect(()=>{
+    let live=true
+    session.restore().then(()=>{if(live)setWarning('')},()=>{if(live)setWarning('Не удалось прочитать ключ на устройстве.')})
+    return ()=>{live=false;session.clear()}
+  },[session])
+  return <Session.Provider value={{session,warning}}>{children}</Session.Provider>
 }
 function useRequest(){
   const current=useRef<AbortController | undefined>(undefined)
@@ -27,14 +32,14 @@ function useRequest(){
   }}
 }
 export function GeminiSettings(){
-  const session=useContext(Session)!
+  const {session,warning}=useContext(Session)!
   const input=useRef<HTMLInputElement>(null)
   const [status,setStatus]=useState('')
   const request=useRequest()
   return <section className="sheet block gemini">
     <h2>Gemini · {session.connected?'ключ подключён':'ИИ-помощник'}</h2>
     <p>Gemini 3.1 Flash-Lite объясняет ошибки по запросу. В Google уходят текущее задание, ваш ответ, разбор и последние реплики. Расходуется квота вашего ключа.</p>
-    <p>Ключ хранится в памяти до перезагрузки страницы или выхода из аккаунта. Проверка отправляет короткий тестовый запрос.</p>
+    <p>Ключ сохраняется на этом устройстве в зашифрованном виде до выхода из аккаунта или удаления. Проверка отправляет короткий запрос.</p>
     <form onSubmit={e=>{
       e.preventDefault()
       const field=input.current!
@@ -44,7 +49,7 @@ export function GeminiSettings(){
         const error=await session.connect(field.value,c)
         return ()=>{
           field.value=''
-          setStatus(error?error+(session.connected?' Прежний ключ сохранён.':''):'Подключение проверено.')
+          setStatus(error?error+(session.connected&&!error.startsWith('Подключено')?' Прежний ключ сохранён.':''):'Подключение проверено.')
         }
       })
     }}>
@@ -52,14 +57,18 @@ export function GeminiSettings(){
         maxLength={256} aria-label="API-ключ Gemini" placeholder={session.connected?'Новый API-ключ для замены':'API-ключ Gemini'}/>
       <div className="buttons"><button className="secondary" disabled={request.busy}>{request.busy?'Проверяем…':session.connected?'Проверить или заменить':'Проверить и подключить'}</button>
       {session.connected&&<button className="link" type="button" disabled={request.busy} onClick={()=>{
-        session.clear();input.current!.value='';setStatus('Ключ удалён.')
+        input.current!.value=''
+        void request.run(async()=>{
+          try{await session.remove();return ()=>setStatus('Ключ удалён.')}
+          catch{return ()=>setStatus('Не удалось удалить ключ с устройства. Очистите данные сайта.')}
+        })
       }}>Удалить ключ</button>}</div>
     </form>
-    <small role="status">{status}</small>
+    <small role="status">{status||warning}</small>
   </section>
 }
 export function GeminiChat({context,settings}:{context:()=>string;settings:()=>void}){
-  const session=useContext(Session)!
+  const {session}=useContext(Session)!
   const [open,setOpen]=useState(false)
   const [messages,setMessages]=useState<Message[]>([])
   const [error,setError]=useState('')
