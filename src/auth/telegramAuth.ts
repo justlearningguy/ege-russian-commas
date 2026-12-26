@@ -183,5 +183,5 @@ export async function syncDrills(userId:string,rows:unknown[]){
   if(error||session?.user.id!==userId)throw Error('Session changed')
   const result=await client.rpc('sync_drills',{p_user:userId,p_rows:rows})
   if(result.error||!Array.isArray(result.data))throw Error('Drill sync failed')
-  return result.data as [string,number,number,number][]
+  return result.data as [string,number,number,number,import('../engine/vocabulary').Details?][]
 }

@@ -1,4 +1,6 @@
-import {vocabSuffix,wordCard,type Lexicon} from '../engine/vocabulary'
+import {correctPulse} from '../engine/haptics'
+import {matches} from '../engine/pronouns'
+import {vocabSuffix,storedCard,type Details,type Lexicon} from '../engine/vocabulary'
 import type {Interval} from '../engine/repetition'
 import {useEffect,useState} from 'react'
 import {syncDrills} from '../auth/telegramAuth'
@@ -8,6 +10,7 @@ import {grade,type Quiz,type Memory} from '../engine/pronouns'
 
 const event='drill-update'
 export function recordDrill(key:string,q:Quiz,memory:Memory,day:number){
+  correctPulse(q.items.every((_,i)=>matches(q,i)))
   const next=grade(q,memory,day)
   for(const [id,row] of Object.entries(next.schedule)){
     if(memory.schedule[id]!==row)row.stamp=Math.max(Date.now(),(memory.schedule[id]?.stamp??0)+1)
@@ -19,9 +22,9 @@ export function vocabulary(key:string){
   return read<Lexicon>(key+vocabSuffix,{})
 }
 // due=0 is a deletion marker. Older offline devices cannot resurrect a removed word.
-export function saveWord(key:string,id:string,value:Interval){
+export function saveWord(key:string,id:string,value:Interval,details?:Details){
   const book=vocabulary(key)
-  book[id]={...value,synced:false,stamp:Math.max(Date.now(),(book[id]?.stamp??0)+1)}
+  book[id]={...value,details:value.due?(details??book[id]?.details):undefined,synced:false,stamp:Math.max(Date.now(),(book[id]?.stamp??0)+1)}
   if(!write(key+vocabSuffix,book))return false
   window.dispatchEvent(new Event(vocabEvent))
   window.dispatchEvent(new Event(event))
@@ -38,16 +41,17 @@ async function exchange(userId:string,key:string){
   }
   const prefix=vocabSuffix+'|'
   for(const [id,row] of Object.entries(vocabulary(key))){
-    if(!row.synced&&wordCard(id))rows.push({item:prefix+id,level:row.level,due:row.due,stamp:row.stamp})
+    if(!row.synced)rows.push({item:prefix+id,details:row.details??null,level:row.level,due:row.due,stamp:row.stamp})
   }
-  const incoming=new Map((await syncDrills(userId,rows)).map(([item,level,due,stamp])=>[item,{level,due,stamp,synced:true}]))
+  const incoming=new Map((await syncDrills(userId,rows)).map(([item,level,due,stamp,details])=>[item,{level,due,stamp,synced:true,...(details?{details}:{})}]))
   const book=vocabulary(key)
   let updated=false
   for(const [item,row] of incoming){
     if(!item.startsWith(prefix))continue
     const id=item.slice(prefix.length)
-    if(!wordCard(id))continue
+    if(!/^[а-яё-]+:\d+$|^[a-f0-9-]{36}$/.test(id)||row.due&&!storedCard(id,row))continue
     const old=book[id]
+    if(old?.details&&row.stamp===old.stamp&&!row.details)throw Error('Update drill schema')
     if(!old||row.stamp>old.stamp||(row.stamp===old.stamp&&!old.synced)){
       book[id]=row
       updated=true

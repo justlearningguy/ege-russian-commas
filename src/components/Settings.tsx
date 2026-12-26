@@ -1,6 +1,8 @@
-import { Database, Download, Moon, Sun, ChevronRight } from 'lucide-react'
+import {useState} from 'react'
+import {vibrationEnabled,vibrationKey} from '../engine/haptics'
+import { Vibrate, Database, Download, Moon, Sun, ChevronRight } from 'lucide-react'
 import { type Exercise, type Progress, plural } from '../engine/model'
-import { download, mergeProgress } from '../engine/storage'
+import { download, mergeProgress, write } from '../engine/storage'
 import { UploadFile, SourceNote } from './Sources'
 
 const keyTitle = {
@@ -25,6 +27,7 @@ interface Props {
 }
 
 export function Settings({sync,status,night, toggle, progress, commit, current, size, sources}: Props) {
+  const [vibration,setVibration]=useState(vibrationEnabled)
   return (
     <div className="stack">
       <section className="sheet block preferences">
@@ -32,6 +35,11 @@ export function Settings({sync,status,night, toggle, progress, commit, current, 
           {night ? <Moon /> : <Sun />}
           <span>Тёмная тема</span>
           <i aria-hidden="true" />
+        </button>
+        <button className="setting" role="switch" aria-checked={vibration} onClick={()=>{
+          if(write(vibrationKey,!vibration))setVibration(!vibration)
+        }}>
+          <Vibrate/><span>Вибрация при верном ответе<small>На устройствах с поддержкой вибрации</small></span><i aria-hidden="true"/>
         </button>
         <button className="setting" onClick={sources}>
           <Database />

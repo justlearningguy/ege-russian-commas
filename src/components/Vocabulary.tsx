@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react'
-import {Trash2} from 'lucide-react'
+import {correctPulse} from '../engine/haptics'
+import {Pencil,Trash2} from 'lucide-react'
 import {dayDate,dayNumber} from '../engine/activity'
 import {entries,gradeWord,matchesWord,normalizeWord,validWord,vocabLabel,wordCard,type Lexicon,type WordCard} from '../engine/vocabulary'
 import {vocabEvent,vocabulary,saveWord} from '../sync/drills'
@@ -32,6 +33,7 @@ export function WordExercise({card,storage,change,advance}:{card:WordCard;storag
     if(!entry?.due)return advance()
     const result=gradeWord(card,entry,dayNumber(new Date()))
     if(!saveWord(storage,card.id,result))return setError(failure)
+    correctPulse(correct)
     setError('')
     change({...card,checked:true,due:result.due})
   }
@@ -45,6 +47,7 @@ export function WordExercise({card,storage,change,advance}:{card:WordCard;storag
             autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} readOnly={checked}
             onChange={e=>{const value=normalizeWord(e.target.value);if(/^[а-яё]?$/.test(value)){setError('');change({...card,answer:value})}else setError('Введите русскую букву.')}}/>{word.slice(pos+1)}
         </div>
+        {card.context&&<p className="word-context">{card.context}</p>}
         {error&&<p role="alert">{error}</p>}
         {checked&&<div role="status"><b>{correct?'Верно!':'Правильное написание'} </b>
           {word.slice(0,pos)}<strong>{word[pos]}</strong>{word.slice(pos+1)}
@@ -57,6 +60,9 @@ export function WordExercise({card,storage,change,advance}:{card:WordCard;storag
 
 export function Vocabulary({storage,book}:{storage:string;book:Lexicon}){
   const [text,setText]=useState(''),[pos,setPos]=useState(-1)
+  const [editing,setEditing]=useState('')
+  const [context,setContext]=useState('')
+  function clear(){setEditing('');setContext('');setText('');setPos(-1);setMessage('')}
   const [message,setMessage]=useState(''),[remove,setRemove]=useState('')
   const [run,setRun]=useState<string[]>([])
   const [active,setActive]=useState<WordCard>()
@@ -66,17 +72,20 @@ export function Vocabulary({storage,book}:{storage:string;book:Lexicon}){
   const due=cards.filter(c=>book[c.id].due<=today)
   function start(list:string[]){
     const ids=list.filter(id=>book[id]?.due)
-    setActive(ids.length?wordCard(ids[0]):undefined)
+    setActive(cards.find(c=>c.id===ids[0]))
     setRun(ids.slice(1))
     setMessage('')
   }
   function add(){
-    const id=word+':'+pos
-    if(!wordCard(id))return
-    if(book[id]?.due)return setMessage('Это слово с таким пропуском уже есть.')
-    if(!saveWord(storage,id,{level:-1,due:today}))return setMessage(failure)
-    setMessage('Добавлено слово «'+word+'».')
-    setText('');setPos(-1)
+    const base=word+':'+pos
+    if(!wordCard(base))return
+    if(cards.some(c=>c.word===word&&c.pos===pos&&c.id!==editing))return setMessage('Это слово с таким пропуском уже есть.')
+    if(editing&&!book[editing]?.due)return setMessage('Запись уже удалена.')
+    const id=editing||(book[base]?.due?crypto.randomUUID():base)
+    const schedule=editing?book[id]:{level:-1,due:today}
+    if(!saveWord(storage,id,schedule,{word,pos,context:context.trim()}))return setMessage(failure)
+    clear()
+    setMessage((editing?'Изменено':'Добавлено')+' слово «'+word+'».')
   }
   if(active&&book[active.id]?.due)return <div className="vocab-scroll">
     <button className="link" onClick={()=>start([])}>← К словарю</button>
@@ -88,13 +97,15 @@ export function Vocabulary({storage,book}:{storage:string;book:Lexicon}){
       <p>Слов с пропусками — {cards.length} · Пора повторить — {due.length}</p>
       {!!cards.length&&<button className="primary" onClick={()=>start((due.length?due:cards).map(c=>c.id))}>{due.length?'Повторить сегодня':'Потренироваться ещё'}</button>}
       <form className="word-add" onSubmit={e=>{e.preventDefault();add()}}>
-        <label>Новое слово<input value={text} placeholder="Например, винегрет" maxLength={64} autoComplete="off" autoCorrect="off" spellCheck={false}
+        <label>{editing?'Изменить слово':'Новое слово'}<input name="word" value={text} placeholder="Например, винегрет" maxLength={64} autoComplete="off" autoCorrect="off" spellCheck={false}
           onChange={e=>{setText(e.target.value);setPos(-1);setMessage('')}}/></label>
+        <label>Контекст (необязательно)<input value={context} maxLength={180} placeholder="Например, к условиям" onChange={e=>setContext(e.target.value)}/></label>
+        {editing&&<button type="button" className="link" onClick={clear}>Отмена</button>}
         {word&&!validWord(word)?<small>Введите одно слово русскими буквами. Можно с дефисом.</small>:<>
           <small>Нажмите на букву, которую хотите скрыть.</small>
           {word&&<div className="word-letters">{[...word].map((c,i)=>c==='-'?<span key={i}>-</span>:
             <button type="button" className="chip" aria-label={c+' · позиция '+(i+1)} key={i} aria-pressed={i===pos} onClick={()=>{setPos(i);setMessage('')}}>{c}</button>)}</div>}
-          {pos>=0&&<button className="secondary" type="submit">Добавить · {word.slice(0,pos)}_{word.slice(pos+1)}</button>}
+          {pos>=0&&<button className="secondary" type="submit">{editing?'Сохранить':'Добавить'} · {word.slice(0,pos)}_{word.slice(pos+1)}</button>}
         </>}
         {message&&<p role="status">{message}</p>}
       </form>
@@ -103,7 +114,12 @@ export function Vocabulary({storage,book}:{storage:string;book:Lexicon}){
     {!!cards.length&&<section className="sheet block"><h3>Слова</h3>
       {cards.map(c=><div className="word-row" key={c.id}>
         <button onClick={()=>start([c.id])}><span>{c.word.slice(0,c.pos)}<strong>{c.word[c.pos]}</strong>{c.word.slice(c.pos+1)}</span>
+        {c.context&&<small className="word-context">{c.context}</small>}
         <small>{book[c.id].due<=today?'Сегодня':date(book[c.id].due)}</small></button>
+        <button className="icon" aria-label={'Изменить '+c.word} onClick={e=>{
+          setEditing(c.id);setText(c.word);setPos(c.pos);setContext(c.context??'');setMessage('');setRemove('')
+          e.currentTarget.closest('.vocab-scroll')?.querySelector<HTMLInputElement>('[name=word]')?.focus()
+        }}><Pencil/></button>
         {remove===c.id?<><button className="link" onClick={()=>{
           if(!saveWord(storage,c.id,{level:-1,due:0}))setMessage(failure)
           setRemove('')

@@ -2,9 +2,10 @@ import {nextInterval,type Interval} from './repetition.ts'
 
 export const vocabLabel='Мой словарик'
 export const vocabSuffix='.words'
-export type Entry=Interval & {stamp:number;synced?:boolean}
+export type Details={word:string;pos:number;context:string}
+export type Entry=Interval & {stamp:number;synced?:boolean;details?:Details}
 export type Lexicon=Record<string,Entry>
-export type WordCard={topic:typeof vocabLabel;id:string;word:string;pos:number;answer:string;checked:boolean;due?:number}
+export type WordCard={topic:typeof vocabLabel;id:string;context?:string;word:string;pos:number;answer:string;checked:boolean;due?:number}
 export function normalizeWord(text:string){
   return text.normalize('NFC').trim().toLowerCase()
 }
@@ -17,8 +18,15 @@ export function wordCard(id:string):WordCard|undefined{
   if(!validWord(word)||!Number.isInteger(pos)||!word[pos]||word[pos]==='-'||id!==word+':'+pos)return
   return {topic:vocabLabel,id,word,pos,answer:'',checked:false}
 }
+export function storedCard(id:string,entry:Entry){
+  const data=entry.details
+  if(!data)return wordCard(id)
+  const card=wordCard(data.word+':'+data.pos)
+  if(!card||typeof data.context!=='string'||data.context.length>180)return
+  return {...card,id,context:data.context}
+}
 export function entries(book:Lexicon){
-  return Object.keys(book).flatMap(id=>book[id].due>0?wordCard(id)??[]:[])
+  return Object.keys(book).flatMap(id=>book[id].due>0?storedCard(id,book[id])??[]:[])
     .sort((a,b)=>book[a.id].due-book[b.id].due||book[a.id].stamp-book[b.id].stamp)
 }
 export function matchesWord(card:WordCard){

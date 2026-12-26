@@ -1,5 +1,6 @@
 import {Vocabulary,WordExercise,useVocabulary} from './Vocabulary'
 import {autoWord,vocabLabel,type WordCard,type Lexicon} from '../engine/vocabulary'
+import {correctPulse} from '../engine/haptics'
 import {recordDrill} from '../sync/drills'
 import {observations,reasonFor,adjustSkips,learning,statusFor} from '../engine/learning'
 import {miniTopics,bankFor,nextMini,suffixFor,pronounLabel,type MiniCard} from '../engine/mini'
@@ -289,6 +290,7 @@ function ExamTrainer({
       seconds: Math.floor(activeTime() / 1000),
     }
     if(mode==='auto')write(skipKey,adjustSkips(read(skipKey,{}),q,false))
+    correctPulse(correct)
     setJustChecked(attempt.uid)
     update({ result: attempt })
     setWhy(false)
