@@ -1,3 +1,4 @@
+import {journey,rating} from './game.ts'
 import {learning,load,topics,type Skips} from './learning.ts'
 import {dayNumber} from './activity.ts'
 
@@ -167,12 +168,20 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
   const mastery=learning(history)
   const today=dayNumber(new Date(now))
   const states = skills(history,now)
+  const memory=journey(history,today).rules
+  for(const [tag,state] of states){
+    const last=history.findLast(a=>a.tags.includes(tag))
+    const risk=rating(memory.get(tag),today).risk
+    if(last?.confidence==='sure'&&last.mistakes.some(m=>m.tag===tag))state.priority+=8
+    if(last?.confidence==='unsure'||last?.hintUsed)state.due+=4
+    if(risk>=2)state.due+=risk*2
+  }
   const varied=!pivot && candidates.length>=30
   const seed=turn+'-'+(history.at(-1)?.uid??'start')
   const tilt=new Map(ALL_TASKS.map(t=>[t,varied?draw(seed+'-'+t)*3:0]))
   const previous=current??retryPool.find(q=>q.id===history.at(-1)?.id)??skipped.at(-1)
   const lastLong=previous?load(previous)>.58:false
-  const dueRule=(tag:string)=>(mastery.get(tag)?.interval?.due??Infinity)<=today
+  const dueRule=(tag:string)=>(memory.get(tag)?.due??mastery.get(tag)?.interval?.due??Infinity)<=today
   const last = history.at(-1)
   const reviewTurn = (history.length + 1) % 7 === 0
   const recent = history.slice(-3)

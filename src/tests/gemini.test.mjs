@@ -1,0 +1,42 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {builtIn} from '../engine/storage.ts'
+import {contextFor,GeminiSession,payload} from '../engine/gemini.ts'
+
+test('Gemini получает текущую карточку и максимум пять реплик',()=>{
+  for(const q of builtIn){
+    const data=JSON.parse(contextFor(q,'Условие','',[],''))
+    assert.equal(data.номер,q.taskNumber)
+    assert.ok(data.ключ&&data.разбор.trim(),q.id)
+    assert.equal(data.history,undefined)
+    assert.equal(data.reference,undefined)
+  }
+  const body=payload('Задание',Array.from({length:11},(_,i)=>({role:i%2?'model':'user',text:String(i)})))
+  assert.equal(body.contents.length,5)
+  assert.equal(body.contents[0].parts.at(-1).text,'6')
+  assert.equal(body.contents.at(-1).parts[0].text,'10')
+})
+test('Проверка и замена ключа, отказ API, удаление и отсутствие секрета в URL и теле',async t=>{
+  const session=new GeminiSession()
+  const key=crypto.randomUUID()
+  let status=200
+  const calls=[]
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    calls.push({url,...opts})
+    return Response.json({candidates:[{content:{parts:[{text:'OK'}]}}]},{status})
+  })
+  assert.equal(session.connected,false)
+  assert.equal(calls.length,0)
+  await session.connect(key,new AbortController())
+  assert.equal(session.connected,true)
+  assert.ok(!JSON.stringify(session).includes(key))
+  status=403
+  assert.ok(await session.connect(crypto.randomUUID(),new AbortController()))
+  status=429
+  const response=await session.send('Данные',[{role:'user',text:'Вопрос'}],new AbortController())
+  assert.match(response.error,/Лимит/)
+  assert.equal(calls.at(-1).headers['x-goog-api-key'],key)
+  assert.ok(calls.every(c=>!c.url.includes(key)&&!c.body.includes(key)))
+  session.clear()
+  assert.equal(session.connected,false)
+})

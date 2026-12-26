@@ -1,12 +1,19 @@
+import {GeminiChat} from './Gemini'
+import {contextFor} from '../engine/gemini'
+import {TaskInfo} from './Settings'
+import {GameContext,QuickCard,Reward,TrialEnd} from './Game'
+import {blocks,ranks,rating} from '../engine/game'
+import {useContext} from 'react'
+import {microSuffix,microLabel,quickPick,quickTurn,type Micro} from '../engine/micro'
 import {Vocabulary,WordExercise,useVocabulary} from './Vocabulary'
 import {autoWord,vocabLabel,type WordCard,type Lexicon} from '../engine/vocabulary'
 import {correctPulse} from '../engine/haptics'
 import {recordDrill} from '../sync/drills'
-import {observations,reasonFor,adjustSkips,learning,statusFor} from '../engine/learning'
+import {observations,reasonFor,adjustSkips} from '../engine/learning'
 import {miniTopics,bankFor,nextMini,suffixFor,pronounLabel,type MiniCard} from '../engine/mini'
 import {Dropdown} from './Dropdown'
 import {lazy,Suspense} from 'react'
-import {Maximize2,Info} from 'lucide-react'
+import {Maximize2} from 'lucide-react'
 const Reader=lazy(()=>import('./Reader'))
 import { Pronouns } from './Pronouns'
 import { generate,type Memory,type Quiz } from '../engine/pronouns'
@@ -44,9 +51,11 @@ import { breakdown, readingNotes } from '../engine/explanations'
 import { Correction } from './Correction'
 
 export interface Session extends FeedState {
+  trial?:Attempt['trial']
+  returnTo?:Session
   bonus?:boolean
   bonusStart?:number
-  quizzes?:Record<number,MiniCard|WordCard>
+  quizzes?:Record<number,MiniCard|WordCard|Micro>
   skips: Exercise[]
   mode: Mode
   tag: string
@@ -54,6 +63,10 @@ export interface Session extends FeedState {
   limit?: number
 }
 interface Props {
+  retryTrial:(failed:Exercise[])=>void
+  openSettings:()=>void
+  exitTrial:()=>void
+  quickAuto:boolean
   wordAuto:boolean
   autoMini:string[]
   pronounKey:string
@@ -139,7 +152,7 @@ function PronounPractice({visible,pronounKey,counts,today,practiced,start,openSt
 }
 
 function ExamTrainer({
-  state: s, autoMini, pronounKey,book,wordAuto,
+  state: s, quickAuto,exitTrial,retryTrial,openSettings, autoMini, pronounKey,book,wordAuto,
   counts, pool, progress, today, practiced,
   update,
   saved,
@@ -152,7 +165,8 @@ function ExamTrainer({
 }: Props & {book:Lexicon}) {
   const { mode, tag, deck, index, result, selected } = s
   const q = result && deck[index] ? matchingVariant(deck[index], selected) : deck[index]
-  const enabled = (autoMini.length>0||wordAuto) && mode==='auto'
+  const hub=useContext(GameContext)
+  const enabled = (autoMini.length>0||wordAuto||quickAuto) && mode==='auto'
   const bonus = enabled && !!s.bonus
   const quizzes=s.quizzes??{}
   const memory=(label:string)=>read<Memory>(pronounKey+suffixFor(label),{schedule:{}})
@@ -165,12 +179,16 @@ function ExamTrainer({
     if(!enabled || !q || index<(s.bonusStart??0) || s.quizzes?.[index] || s.frames[frameKey(deck[index+1])])return
     const recent=read<string[]>(recentKey,[])
     const word=wordAuto?autoWord(book,day,distance()+1,recent,read(pronounKey+'.lastWord','')):undefined
-    return word??nextMini(autoMini,memory,day,distance()+1,recent.filter(t=>t!==vocabLabel))
-  },[index,enabled,autoMini,book,wordAuto,day,pronounKey,s.frames,s.quizzes,s.bonusStart,deck])
+    const mini=nextMini(autoMini,memory,day,distance()+1,recent.filter(t=>t!==vocabLabel&&t!==microLabel))
+    if(!word&&quickAuto&&quickTurn(progress.history,distance()+1,recent.filter(t=>t!==vocabLabel),!!autoMini.length,!!mini)){
+      const fragment=quickPick(read(pronounKey+microSuffix,{schedule:{}}),day,pool.filter(item=>item.id!==q.id&&item.id!==deck[index+1]?.id),progress.history)
+      if(fragment)return fragment
+    }
+    return word??mini
+  },[index,enabled,quickAuto,progress.history,pool,autoMini,book,wordAuto,day,pronounKey,s.frames,s.quizzes,s.bonusStart,deck])
   const quiz=enabled ? quizzes[index]??preview : undefined
   const earlier=enabled ? quizzes[index-1] : undefined
   const [reading,setReading]=useState(false)
-  const [why,setWhy]=useState(false)
   const [hint, setHint] = useState(false)
   const feedback = useRef<HTMLDivElement>(null)
   const [justChecked, setJustChecked] = useState('')
@@ -187,7 +205,7 @@ function ExamTrainer({
   const launch = useRef(0)
   const [passageState,setPassageState]=useState<'idle'|'ready'|'failed'>('idle')
   const waiting=!!q&&!!passageLength(q)
-  const running = !waiting && !bonus && !!q && !result && visible && inView
+  const running = !hub?.paused && !waiting && !bonus && !!q && !result && visible && inView
   useEffect(() => {
     const change = () => setInView(!document.hidden)
     document.addEventListener('visibilitychange', change)
@@ -196,7 +214,6 @@ function ExamTrainer({
   const banked = useRef(0)
   useLayoutEffect(() => {
     banked.current = q ? s.frames[frameKey(deck[index])]?.elapsed ?? 0 : 0
-    setWhy(false)
     setReading(false)
     setHint(false)
     setJustChecked('')
@@ -228,6 +245,7 @@ function ExamTrainer({
     return ()=>{cancelled=true}
   },[needsText,passageState])
   const move = (direction: -1 | 1, queue = direction === 1 ? upcoming : deck) => {
+    if(s.trial&&(direction===-1||!result))return
     if (bonus && !q) {
       const kept={...quizzes}
       delete kept[index]
@@ -249,7 +267,7 @@ function ExamTrainer({
       write(spacingKey,Math.min(30,distance()+1))
     }
     const next={...change,bonus:direction===-1 && !!earlier}
-    if (direction === 1 && mode === 'auto' && !result) {
+    if (direction === 1 && mode === 'auto' && !result && !bonus) {
       write(skipKey,adjustSkips(read(skipKey,{}),q,true))
       remember(skips.map(item => item.id))
       update({...next, skips})
@@ -279,6 +297,9 @@ function ExamTrainer({
     const {correct,mistakes}=unknown ? {correct:false,mistakes:q.ruleTags.map(tag=>({tag,kind:'missing' as const}))}:compare(q,selected,s.draft)
     if(unknown)update({draft:'',selected:[]})
     const attempt: Attempt = {
+      ...(s.trial?{trial:s.trial}:{}),
+      ...(!unknown&&s.confidence?{confidence:s.confidence}:{}),
+      ...(s.hintUsed?{hintUsed:true}:{}),
       uid: crypto.randomUUID(),
       date: Date.now(),
       task: q.taskNumber,
@@ -293,7 +314,6 @@ function ExamTrainer({
     correctPulse(correct)
     setJustChecked(attempt.uid)
     update({ result: attempt })
-    setWhy(false)
     setReading(false)
     setHint(false)
     if(q.key!=='pending')record(attempt)
@@ -318,7 +338,9 @@ function ExamTrainer({
     ? deck.length ? 'Тренировка завершена' : 'Нет сохранённых заданий'
     : mode === 'mistakes' ? errors ? 'Тренировка завершена' : 'Нет заданий с ошибками'
     : more ? 'Тренировка завершена' : 'В этой подборке нет новых заданий'
-  function renderQuiz(card:MiniCard|WordCard) {
+  function renderQuiz(card:MiniCard|WordCard|Micro) {
+    if('micro' in card)return <QuickCard card={card} storage={pronounKey} next={()=>move(1)}
+      change={updated=>update({quizzes:{...quizzes,[index]:updated}})}/>
     if('word' in card)return <WordExercise storage={pronounKey} card={card} advance={()=>move(1)}
       change={updated=>update({quizzes:{...quizzes,[index]:updated}})}/>
     return <Pronouns topic={card.topic} quiz={card} advance={()=>move(1)} change={updated=>{
@@ -344,6 +366,7 @@ function ExamTrainer({
     const restored = !!result && !fresh
     // A hint must not identify the answer to the first letter of task 22.
     const primary = byTag.get(result?.mistakes[0]?.tag || tag || q.ruleTags[0])
+    const skill=primary&&hub&&result?rating(hub.game.rules.get(primary.id),hub.game.today):undefined
     const word = q.grammar ?? q.paronym
     const answerLabel = q.paper ? 'Ответ' : word ? (q.grammar ? 'Строка ' : 'Предложение ') + q.answers[0]+' · '+word.word.toLowerCase()+' →'
       : q.lexical ? (q.lexical.replace ? 'Замена' : 'Убрать')
@@ -375,12 +398,12 @@ function ExamTrainer({
                 <div className="section-id">Задание №{q.taskNumber}</div>
                 <h2>{tag ? topic(tag) : titles[q.taskNumber]}</h2>
                 <div className="q-tools">
-                  {!result&&mode==='auto'&&<button className="icon" aria-label="Почему это задание" aria-expanded={why} onClick={()=>setWhy(!why)}><Info/></button>}
+                  <TaskInfo q={q} why={mode==='auto'?()=>reasonFor(q,progress.history):undefined}/>
                   {!result&&!q.stress&&<button className="icon" title="На весь экран" aria-label="На весь экран" onClick={()=>setReading(true)}><Maximize2/></button>}
-                  {!result && <button className="icon hint-icon"
+                  {!result && !s.trial && <button className="icon hint-icon"
                     title={hint ? 'Скрыть подсказку' : 'Подсказка'}
                     aria-label={hint ? 'Скрыть подсказку' : 'Подсказка'} aria-expanded={hint}
-                    onClick={() => setHint(!hint)}><Lightbulb /></button>}
+                    onClick={() => {update({hintUsed:true});setHint(!hint)}}><Lightbulb /></button>}
                   <button
                     className="icon"
                     aria-label={saved.includes(q.id) ? 'Убрать из сохранённых' : 'Сохранить задание'}
@@ -391,7 +414,6 @@ function ExamTrainer({
                   </button>
                 </div>
               </div>
-                {active&&why&&!result&&<div className="hint" role="status">{reasonFor(q,progress.history)}</div>}
                 {active && hint && !result && (
                   <div className="hint" role="status">
                     <strong>{q.taskNumber===22 ? 'Как определить приём' : primary?.title}</strong>
@@ -417,6 +439,7 @@ function ExamTrainer({
                 <h3>
                   {result.correct ? <CheckCircle2 /> : <CircleX />}
                   {result.correct ? 'Верно!' : 'Есть ошибки'}
+                  {fresh&&<Reward attempt={result}/>}
                 </h3>
                 {!result.correct && !q.stress && !written && (
                   <div className="legend">
@@ -429,7 +452,7 @@ function ExamTrainer({
                 {!result.correct && !q.stress && !written && (
                   <Correction deck={upcoming} index={slot} selected={selected}
                     showTheory={showTheory}
-                    practice={!canReorder ? undefined : reordered => move(1, reordered)}
+                    practice={s.trial||!canReorder ? undefined : reordered => move(1, reordered)}
                   />
                 )}
                 <p className="answer">
@@ -444,7 +467,8 @@ function ExamTrainer({
                       .join('')}
                   </p>
                 )}
-                {q.key!=='pending'&&primary&&active&&learning(progress.history).has(primary.id)&&<p>{primary.title} · {statusFor(learning(progress.history).get(primary.id)!)}</p>}
+                {q.key!=='pending'&&primary&&active&&!!skill?.rank&&<p>{primary.title} · {ranks[skill.rank]}
+                  {result.confidence==='sure'&&!result.correct?' · Вернёмся к этому правилу раньше':skill.risk>=2?' · Пора повторить':''}</p>}
                 {result.facets?.some(t=>t.startsWith('!')&&!t.includes('«'))&&<p>Проверьте в разборе {result.facets.filter(t=>t.startsWith('!')&&!t.includes('«')).map(t=>t.split(' · ')[1]).join(', ')}.</p>}
                 {q.paper && <PaperReview item={q} draft={draft} />}
                 {q.stress && <p>{stressNote(q,selected)}</p>}
@@ -484,14 +508,20 @@ function ExamTrainer({
                   )}
                 </div>
                 </>}
+                {active&&visible&&!result.correct&&q.key!=='pending'&&<GeminiChat key={result.uid} settings={openSettings}
+                  context={()=>contextFor(q,instruction(q),draft,selected,primary?.summary??'')}/>}
               </div>
             )}
             <div className={'actions' + (!result ? ' checking' : '')}>
-              {result && (
-                <button className="plain" onClick={() => {
+              {!result&&!s.trial&&(slot%3===0||s.confidence)&&<div className="certainty" role="group" aria-label="Оценка уверенности по желанию">
+                {(['sure','unsure'] as const).map(value=><button key={value} aria-pressed={active&&s.confidence===value}
+                  onClick={()=>update({confidence:s.confidence===value?undefined:value})}>{value==='sure'?'Уверен':'Сомневаюсь'}</button>)}
+              </div>}
+              {result && !s.trial && (
+                <button className="plain"  onClick={() => {
                   const frames = {...s.frames}
                   delete frames[frameKey(item)]
-                  update({frames, draft:'', result:null, selected:[], serial:s.serial+1})
+                  update({frames, draft:'', confidence:undefined,hintUsed:false,result:null, selected:[], serial:s.serial+1})
                 }}><RotateCcw />Повторить</button>
               )}
               {!result&&<button className="plain" onClick={()=>submit(true)}>Не знаю</button>}
@@ -510,7 +540,9 @@ function ExamTrainer({
   }
   return (
     <>
-      {visible && <div className="practice-toolbar">
+      {s.trial&&<div className="trial-line"><b>{blocks[s.trial.block].name}</b><progress aria-label="Прогресс испытания" max={deck.length} value={index+Number(!!result)}/><span>{Math.min(index+1,deck.length)}/{deck.length}</span>
+        <button className="link" onClick={exitTrial}>{q?'Выйти':'Назад'}</button></div>}
+      {visible && !s.trial && <div className="practice-toolbar">
         <TaskFilters practiced={practiced} today={today} openStats={openStats} mode={mode} tag={tag} counts={counts} change={start} />
         <div className="desktop-only card-movement" role="group" aria-label="Переход между заданиями">
           <button className="icon" disabled={index===0 && !bonus} aria-label="Предыдущее задание"
@@ -522,7 +554,7 @@ function ExamTrainer({
       <div className="coverage">
         {s.review && <span>Повторение</span>}
       </div>
-      {special && !!q && (
+      {!s.trial && special && !!q && (
         <div className="run">
           <b>{title}</b>
           <progress value={index + (result ? 1 : 0)} max={deck.length} aria-label="Прогресс" />
@@ -532,9 +564,9 @@ function ExamTrainer({
         </div>
       )}
       <Feed serial={s.serial*2+Number(bonus)} visible={visible} move={move}
-        previous={bonus?renderCard(index):earlier?renderQuiz(earlier):index > 0 && renderCard(index-1)}
-        following={!bonus && quiz?renderQuiz(quiz):bonus&&!q?renderCard(index):q && renderCard(index+1)}>
-      {bonus && quiz ? renderQuiz(quiz) : !q ? (
+        previous={s.trial?false:bonus?renderCard(index):earlier?renderQuiz(earlier):index > 0 && renderCard(index-1)}
+        following={s.trial&&!result?false:!bonus && quiz?renderQuiz(quiz):bonus&&!q?renderCard(index):q && renderCard(index+1)}>
+      {s.trial&&!q?<TrialEnd session={s} exit={exitTrial} retry={retryTrial}/>:bonus && quiz ? renderQuiz(quiz) : !q ? (
         <section className="sheet empty">
           {mode === 'saved' ? <Bookmark /> : <ListChecks />}
           <h2>{heading}</h2>

@@ -1,3 +1,5 @@
+import {fragments,microSuffix,type Micro} from '../engine/micro'
+import {nextInterval} from '../engine/repetition'
 import {correctPulse} from '../engine/haptics'
 import {matches} from '../engine/pronouns'
 import {vocabSuffix,storedCard,type Details,type Lexicon} from '../engine/vocabulary'
@@ -30,7 +32,18 @@ export function saveWord(key:string,id:string,value:Interval,details?:Details){
   window.dispatchEvent(new Event(event))
   return true
 }
-const groups=miniTopics.map(t=>({suffix:suffixFor(t.label),bank:t.bank}))
+export function recordQuick(key:string,q:Micro,day:number){
+  const correct=q.pick===q.answer
+  correctPulse(correct)
+  const storage=key+microSuffix
+  const m=read<Memory>(storage,{schedule:{}})
+  const prev=m.schedule[q.id]
+  const result=correct?nextInterval(prev,day):{level:-1,due:day}
+  m.schedule[q.id]={...result,synced:false,stamp:Math.max(Date.now(),(prev?.stamp??0)+1)}
+  m.previous=[q.id,...m.previous??[]].slice(0,5)
+  if(write(storage,m))window.dispatchEvent(new Event(event))
+}
+const groups=[...miniTopics.map(t=>({suffix:suffixFor(t.label),bank:t.bank})),{suffix:microSuffix,bank:fragments}]
 async function exchange(userId:string,key:string){
   const rows=[]
   for(const {suffix} of groups){

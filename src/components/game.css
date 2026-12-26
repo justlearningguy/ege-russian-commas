@@ -1,0 +1,142 @@
+.inkling { width:56px;height:56px;flex:none;color:var(--purple-strong);overflow:visible }
+.game-button { width:44px;height:44px;flex:none;position:relative;border-radius:50% }
+.game-button .inkling {width:39px;height:39px}
+.game-button b {position:absolute;bottom:0;right:-1px;border-radius:12px;color:var(--paper);background:var(--purple-strong);font-size:11px;line-height:16px;min-width:16px;padding:0 4px}
+.game-button:active {transform:scale(.93)}
+.game-hub {border:0;outline:none;background:transparent;padding:0;position:fixed;inset:0;margin:auto;
+  width:min(540px,100vw - 32px);max-width:100%;max-height:100dvh;overflow:hidden;color:var(--ink);border-radius:26px}
+.game-hub::backdrop {background:#16132c66}
+.game-shell {display:flex;flex-direction:column;max-height:calc(100dvh - 48px);background:var(--paper);overflow:hidden}
+.game-shell header,.game-shell nav,.game-summary>button,.boss-pick,.quest,.trial-line,.skill summary,.skill button,.award-grid>div {
+  display:flex;align-items:center;gap:12px;text-align:left
+}
+.game-shell header {padding:14px 18px 10px;background:var(--tint)}
+.game-shell header>div {flex:1;font-size:1.05rem}
+.game-shell .icon {height:44px;width:44px;background:var(--paper);border-radius:50%}
+.game-shell nav {margin:12px 16px 0;gap:4px;padding:4px;background:var(--bg);border-radius:15px}
+.game-shell nav button,.quick-filter button,.game-shortcuts button,.risk button,.certainty button {
+  min-height:44px;flex:1;font-size:.89rem;font-weight:560;border-radius:12px;padding:6px;color:var(--regular)
+}
+.game-shell nav button[aria-pressed=true] {background:var(--paper);box-shadow:0 1px 5px #241e4617;color:var(--purple-strong)}
+.game-scroll {padding:18px 20px;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.game-scroll h2 {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:1.1rem}
+.game-summary small,.game-hub small {display:block;font-size:.81rem;color:var(--muted);line-height:1.4;font-weight:450;margin-top:3px}
+.game-summary progress,.game-hub progress {display:block;height:6px;width:100%;margin-top:8px;border:0;accent-color:var(--purple);border-radius:6px}
+.game-shell header progress {height:8px;max-width:265px}
+.game-shell .quest progress {height:4px}
+.game-summary>button,.boss-pick,.quest,.skill button {width:100%;padding:12px 0;font-size:.96rem;line-height:1.35}
+.game-summary>button {padding:0;font-weight:600}
+.game-summary span,.quest span,.boss-pick span,.skill span,.award-grid span {flex:1;min-width:0}
+.game-shell svg:not(.inkling),.game-summary svg:not(.inkling){width:20px;height:20px;flex:none}
+.quest {justify-content:flex-start;gap:9px}
+.quest i,.award-grid>div>svg:first-child {display:grid;place-items:center;width:36px;height:36px;background:var(--tint);border-radius:13px;color:var(--purple-strong);flex:none}
+.quest b {font-size:.86rem;font-variant-numeric:tabular-nums}
+.quest:disabled {opacity:1;color:var(--green)}
+.quest:disabled i {background:var(--mint);color:var(--green)}
+.quest:disabled progress::-webkit-progress-value {background:var(--green)}
+.game-shortcuts {display:flex;gap:10px;margin:12px 0 16px}
+.game-shortcuts button {background:var(--tint);color:var(--purple-strong);gap:7px;min-height:48px}
+.game-shortcuts button:first-child {background:var(--purple-strong);color:var(--paper)}
+.game-week,.game-info,.skill,.boss-pick,.award-grid>div {border-top:1px solid var(--line)}
+.game-week summary,.game-info summary {padding:14px 0;cursor:pointer;color:var(--regular);font-size:.92rem;font-weight:550}
+.game-week>div {display:grid;grid-template-columns:1fr auto auto;gap:10px 16px;font-size:.88rem;padding-bottom:10px}
+.game-week b {text-align:right}
+.game-week b:nth-child(3n){color:var(--purple-strong)}
+.game-week p,.game-info p,.game-scroll>p {color:var(--regular);margin:0 0 12px;font-size:.92rem}
+.game-week small {margin-bottom:12px}
+.game-back {min-height:54px;color:var(--purple-strong);font-weight:600;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.game-scroll .risk,.quick-filter {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.risk button,.quick-filter button {background:var(--bg);padding:9px;line-height:1.2}
+.risk button {justify-content:space-between;text-align:left}
+.risk button::before,.skill small::before{content:'';background:var(--dot);border-radius:50%;display:inline-block;width:8px;height:8px;flex:none;margin-right:6px}
+.risk b{margin-left:auto}
+.game-map [data-risk="1"]::before {background:var(--green)}
+.game-map [data-risk="2"]::before {background:#d9922a}
+.game-map [data-risk="3"]::before {background:var(--red)}
+.risk button[aria-pressed=true],.quick-filter button[aria-pressed=true],.certainty button[aria-pressed=true] {background:var(--tint);color:var(--purple-strong);box-shadow:inset 0 0 0 1px var(--purple)}
+.skill summary{cursor:pointer;padding:13px 0;font-size:.93rem}
+.skill summary b{min-width:38px;color:var(--purple-strong)}
+.skill summary::-webkit-details-marker {display:none}
+.skill[open] summary svg {transform:rotate(90deg)}
+.skill button {padding:12px;background:var(--bg);border-radius:14px;margin:0 0 8px}
+.skill button progress {height:4px}
+.award-grid>div {padding:13px 0}
+.award-grid>div:first-child {border:0}
+.award-grid>div>svg:first-child {width:44px!important;height:44px!important;padding:10px;background:var(--bg);color:var(--quiet)}
+.award-grid>div[data-earned=true]>svg:first-child {color:#714213;background:#ffe29a;transform:rotate(-8deg)}
+.award-grid>div>svg:last-child {color:var(--quiet)}
+.award-grid>div[data-earned=true]>svg:last-child {color:var(--green)}
+.boss-pick {min-height:72px;font-weight:600}
+.boss-pick svg {color:var(--purple-strong)}
+.trial-line {min-height:48px;font-size:.9rem;gap:8px}
+.trial-line progress {min-width:25px;flex:1;height:6px}
+.trial-end .inkling {width:94px;height:94px}
+.quick-filter {grid-template-columns:repeat(5,1fr);gap:6px}
+.quick-filter button {padding:4px}
+.game-hub .quick {border:0;box-shadow:none;padding:0}
+.game-hub .quick .question {padding:2px 0}
+.quick .section-id {display:flex;align-items:center;gap:4px;font-size:.83rem;color:var(--purple-strong);margin-bottom:12px}
+.quick h2 {font-size:1.12rem;margin-bottom:12px}
+.quick-options {display:grid;gap:8px;margin:16px 0}
+.quick-options button {text-align:left;justify-content:space-between;line-height:1.35;min-height:48px;padding:12px 14px;background:var(--bg);border:1px solid var(--line);border-radius:14px}
+.quick-options button:disabled {opacity:1}
+.quick-options .right {color:var(--green);background:var(--mint);border-color:var(--green)}
+.quick-options .miss {color:var(--red);background:var(--pink);border-color:var(--red)}
+.quick [role=status] p {white-space:pre-line;font-size:.94rem;margin-top:6px;color:var(--regular)}
+.feedback h3:has(.earned) {flex-wrap:wrap}
+.earned,.earned span,.earned b {display:inline-flex;align-items:center;flex-wrap:wrap;gap:5px;font-size:.83rem;color:var(--purple-strong);font-weight:600}
+.earned span {margin-left:6px}
+.earned svg {width:16px;height:16px}
+.earned b {background:var(--tint);padding:4px 8px;border-radius:10px}
+.earned.milestone b {background:#ffdf88;color:#6c3900}
+.certainty {display:flex;gap:6px;justify-content:center;flex:0 0 100%}
+.certainty button {flex:0 1 138px;color:var(--muted);font-size:.82rem;background:var(--bg)}
+@keyframes pop-in {0%{opacity:0;transform:translateY(6px) scale(.91)}70%{transform:translateY(-2px) scale(1.04)}100%{opacity:1;transform:none}}
+@keyframes pop-hop {0%,100%{transform:none}35%{transform:translateY(-6px) rotate(6deg)}75%{transform:translateY(1px) scale(1.04,.94)}}
+@keyframes slide-in {from{transform:translateY(32px);opacity:.35}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:no-preference){
+ .game-hub[open] {animation:slide-in .23s ease-out}
+ .inkling .hop {transform-origin:center bottom;animation:pop-hop .58s ease-out}
+ .earned,.quick [role=status],.award-grid [data-earned=true]>svg:first-child,.quick-options .right {animation:pop-in .32s ease-out}
+ .earned.milestone {animation:pop-hop .56s ease-out}
+ .skill[open] button {animation:slide-in .18s ease-out}
+ .game-shell button:active {transform:scale(.975)}
+}
+@media(max-width:600px){
+ .game-hub {margin:auto 0 0;width:100%;border-radius:24px 24px 0 0}
+ .game-shell {max-height:calc(100dvh - max(env(safe-area-inset-top),12px))}
+ .game-scroll {padding:14px 16px}
+ .game-shell header {padding:8px 15px}
+ .game-shell nav {margin:10px 12px 0}
+ .game-shell nav button {font-size:.86rem}
+ .trainer-root .task-filters:has(.game-button){gap:4px;align-items:center}
+ .trainer-root .task-filters:has(.game-button) .task-dropdown {padding-inline:7px;gap:3px}
+ .trainer-root .daily-count {min-width:38px}
+}
+@media(max-height:500px){
+ .game-shell {max-height:98dvh}
+ .game-shell header {padding:3px 14px}
+ .game-shell header .inkling{height:38px}
+ .game-shell nav {margin-top:3px}
+ .game-back {min-height:42px}
+}
+/* The task and rule menus must shrink before the two fixed touch targets. */
+.trainer-root .task-filters .task-dropdown {flex-shrink:1}
+.trainer-root .task-filters .task-dropdown ~ .task-dropdown {flex:1 1 0;max-width:430px}
+.trainer-root .task-filters .task-dropdown svg {flex:none}
+@media(max-width:600px){
+ .trainer-root .task-filters:has(.game-button) .task-dropdown:first-child:not(:has(+ .filter-current + .daily-count)) {width:clamp(110px,34%,140px)}
+ .trainer-root .task-filters .task-dropdown:first-child span {letter-spacing:-.02em}
+ .trainer-root .task-filters .task-dropdown ~ .task-dropdown {max-width:none}
+ .trainer-root .task-filters .daily-count {gap:2px}
+ .trainer-root .task-filters .game-button {width:44px}
+ .exercise .actions.checking:has(.certainty) {display:grid;grid-template-columns:1fr 1fr auto;gap:6px}
+ .exercise .certainty {display:contents}
+ .exercise .certainty button {font-size:.78rem;padding:5px}
+ .exercise .actions.checking:has(.certainty) .plain {min-width:60px}
+ .exercise .actions.checking:has(.certainty) .check {grid-column:1/-1;justify-self:center}
+}
+@media(max-width:360px){
+ .trainer-root .task-filters:has(.game-button) .task-dropdown {padding-inline:5px;font-size:.73rem}
+ .trainer-root .task-filters:has(.game-button) .task-dropdown:first-child:not(:has(+ .filter-current + .daily-count)) {width:105px}
+}

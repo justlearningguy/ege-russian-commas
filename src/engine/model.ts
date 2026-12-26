@@ -67,6 +67,9 @@ export interface Exercise {
   key: 'school' | 'official' | 'text' | 'pending' | 'reshu' | 'wordlist'
 }
 export interface Attempt {
+  confidence?: 'sure'|'unsure'
+  hintUsed?: boolean
+  trial?: {id:string;block:number}
   facets?: string[]
   uid: string
   id: string

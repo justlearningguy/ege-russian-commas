@@ -1,3 +1,7 @@
+import {GeminiProvider} from './components/Gemini'
+import {GameContext,GameHub,GameSummary,type Tab} from './components/Game'
+import {journey,challengeDeck} from './engine/game'
+import {microLabel} from './engine/micro'
 import {vocabLabel} from './engine/vocabulary'
 import {miniTopics,pronounLabel} from './engine/mini'
 import {useDrillSync} from './sync/drills'
@@ -61,7 +65,7 @@ function buildSession(pool: Exercise[], p: Progress & {skips?:string[]}, mode: M
 export default function App({ email,userId }: { email:string; userId?:string }) {
   const cloud = useProgress(userId)
   if (!cloud.ready) return <p className="auth-loading" role="status">Восстанавливаем прогресс…</p>
-  return <Workspace email={email} cloud={cloud} userId={userId} />
+  return <GeminiProvider key={userId}><Workspace email={email} cloud={cloud} userId={userId} /></GeminiProvider>
 }
 function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<typeof useProgress>; userId?:string }) {
   const {data:raw,warning} = cloud
@@ -94,6 +98,8 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     return {...raw,history:raw.history.filter(a=>!pending.has(a.id))}
   },[pool,raw])
   const daily = useMemo(() => activity(progress.history,today,tracked), [progress.history,today,tracked])
+  const game=useMemo(()=>journey(progress.history,today),[progress.history,today])
+  const [panel,setPanel]=useState<Tab>()
   const modeKey = 'zap.trainer.mode.' + (userId ?? 'local')
   const pronounKey = 'zap.pronouns.' + (userId ?? 'local')
   const drills=useDrillSync(pronounKey,userId)
@@ -115,12 +121,13 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   const miniKey=modeKey+'.autoMini'
   const [mini,setMini]=useState(()=>read<string[]>(miniKey,miniTopics.map(t=>t.label)
     .filter(label=>label!==pronounLabel||read(pronounKey+'.enabled',true))))
+  const [quick,setQuick]=useState(()=>read(modeKey+'.quick',true))
   const [wordAuto,setWordAuto]=useState(()=>read(modeKey+'.wordAuto',true))
   function changeMini(next:string[],words=wordAuto){
     write(miniKey,next)
     setMini(next)
-    setSession(prev=>({...prev,bonus:prev.bonus&&(prev.quizzes?.[prev.index]?.topic===vocabLabel?words:next.includes(prev.quizzes?.[prev.index]?.topic??'')),bonusStart:prev.index,
-      quizzes:Object.fromEntries(Object.entries(prev.quizzes??{}).filter(([i,c])=>Number(i)<prev.index||(c.topic===vocabLabel?words:next.includes(c.topic))))}))
+    setSession(prev=>({...prev,bonus:prev.bonus&&(prev.quizzes?.[prev.index]?.topic===microLabel?quick:prev.quizzes?.[prev.index]?.topic===vocabLabel?words:next.includes(prev.quizzes?.[prev.index]?.topic??'')),bonusStart:prev.index,
+      quizzes:Object.fromEntries(Object.entries(prev.quizzes??{}).filter(([i,c])=>Number(i)<prev.index||(c.topic===microLabel?quick:c.topic===vocabLabel?words:next.includes(c.topic))))}))
   }
   const [s, setSession] = useState(() => {
     const saved = read<unknown>(modeKey, 'auto')
@@ -128,13 +135,14 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
       ? saved : pool.find(q => q.taskNumber === saved)?.taskNumber ?? 'auto'
     return session(pool, progress, mode)
   })
-  useEffect(() => { write(modeKey, s.mode) }, [modeKey, s.mode])
+  useEffect(() => { if(!s.trial)write(modeKey, s.mode) }, [modeKey, s.mode,s.trial])
   const lastUpdate = useRef(cloud.remoteUpdate)
   useEffect(() => {
     if (lastUpdate.current === cloud.remoteUpdate) return
     lastUpdate.current = cloud.remoteUpdate
     // A slow restore should not replace a draft or remove previous cards.
     setSession(prev => {
+      if(prev.trial)return prev
       const fresh = session(pool,progress,prev.mode,prev.tag,prev.limit,prev.review)
       if (!prev.bonus && !prev.index && !prev.draft && !prev.selected.length && !prev.result && !Object.keys(prev.frames).length)
         return {...fresh,serial:prev.serial+1}
@@ -167,6 +175,27 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     if (typeof mode === 'number' || mode==='pronouns') setTheory(mode)
     go('trainer')
   }
+  function launchTrial(block:number){
+    const deck=challengeDeck(tracked,progress.history,block)
+    setPanel(undefined)
+    setSession({...buildSession([],progress,'saved'),deck,trial:{block,id:crypto.randomUUID()},returnTo:s.returnTo??s,serial:s.serial+1})
+    go('trainer')
+  }
+  function resumeTraining(){
+    setPanel(undefined)
+    if(s.deck[s.index])go('trainer')
+    else start('auto')
+  }
+  function practice(mode:Mode,tag=''){
+    setPanel(undefined)
+    start(mode,tag)
+    if(typeof mode!=='number')return
+    const deck=tracked.filter(q=>q.taskNumber===mode&&(!tag||q.ruleTags.includes(tag)))
+    const last=new Map(progress.history.map(a=>[a.id,a]))
+    const priority=(q:Exercise)=>last.get(q.id)?.correct===false?0:!last.has(q.id)?1:2
+    deck.sort((a,b)=>priority(a)-priority(b)||(last.get(a.id)?.date??0)-(last.get(b.id)?.date??0))
+    if(deck.length)setSession({...buildSession([],progress,mode,tag),deck,serial:s.serial+1})
+  }
   const commit = (next:Progress, skips?:string[]) => {
     cloud.commit(next,skips)
     setToday(dayNumber(new Date()))
@@ -179,6 +208,8 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   const saved = page === 'saved' ? makeDeck(pool, 'saved', '', progress) : []
   const counts = useMemo(() => coverage(tracked,progress.history), [progress.history,tracked])
   const solved = counts.reduce((total, t) => total + t.solved, 0)
+  const totalKey=modeKey+'.allProgress'
+  const [totalOpen,setTotalOpen]=useState(()=>read(totalKey,true))
   const active = page === 'sources' ? 'settings' : page
   return (
     <>
@@ -193,11 +224,20 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           </div>
         </div>}
         {warning && <p role="alert">{warning}</p>}
+        <GameContext.Provider value={{game,open:setPanel,paused:!!panel}}>
         <div className="trainer-root" hidden={page !== 'trainer'}>
           <Trainer
             pronounKey={pronounKey}
             wordAuto={wordAuto}
             autoMini={mini}
+            quickAuto={quick}
+            retryTrial={deck=>setSession({...buildSession([],progress,'mistakes'),deck,serial:s.serial+1})}
+            exitTrial={()=>{
+              const prev=s.returnTo
+              if(!prev)return start('auto')
+              const deck=prev.mode==='auto'?reconcileDeck(prev,makeDeck(autoPool,'auto','',progress),true):prev.deck
+              setSession({...prev,deck,serial:s.serial+1})
+            }}
             today={daily.count(today)} practiced={daily.practiced(today)}
             state={s}
             visible={page === 'trainer'}
@@ -210,13 +250,16 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             start={start}
             remember={ids => commit(raw,ids)}
             record={(a,ids) => commit({ ...raw, history: [...raw.history, a] },ids)}
-            openStats={() => go('stats')}
+            openSettings={()=>go('settings')} openStats={() => go('stats')}
             showTheory={(tag) => {
               setTheory(byTag.get(tag)!.task)
               go('theory', tag)
             }}
           />
         </div>
+        </GameContext.Provider>
+        {panel&&<GameHub tab={panel} close={()=>setPanel(undefined)} game={game} storage={pronounKey} days={daily.best}
+          history={progress.history} pool={tracked} start={practice} resume={resumeTraining} trial={launchTrial}/>}
         {page === 'theory' && (
           <Suspense fallback={<p>Загружаем теорию…</p>}><Theory key={theory}
             task={theory}
@@ -231,12 +274,16 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
         )}
         {page === 'stats' && <>
           <Account email={email} flush={cloud.flush} />
+          <GameSummary game={game} open={setPanel} history={progress.history}/>
           <Stats daily={daily} progress={progress} start={start} />
-          <section className="sheet block all-progress">
-            <h2>Прогресс за всё время</h2>
+          <details className="sheet block all-progress" open={totalOpen} onToggle={e=>{
+            setTotalOpen(e.currentTarget.open)
+            write(totalKey,e.currentTarget.open)
+          }}>
+            <summary>Прогресс за всё время</summary>
             <div>{counts.map(t => <span key={t.task}><b>№{t.task}</b> {t.solved}/{t.total}</span>)}</div>
             <p className="profile-total">Решено {solved} из {tracked.length} заданий</p>
-          </section>
+          </details>
         </>}
         {page === 'saved' && (
           <Saved items={saved} remove={save} practice={(index) => {
@@ -257,6 +304,11 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             setWordAuto(!wordAuto)
             changeMini(mini,!wordAuto)
           }}><BookOpen/><span>Мой словарик<small>Показывать слова, которые пора повторить</small></span><i aria-hidden="true"/></button>
+          <button role="switch" className="setting" aria-checked={quick} onClick={()=>{
+            write(modeKey+'.quick',!quick);setQuick(!quick)
+            if(quick&&s.quizzes)setSession({...s,bonus:s.bonus&&s.quizzes[s.index]?.topic!==microLabel,
+              quizzes:Object.fromEntries(Object.entries(s.quizzes).filter(([,quiz])=>quiz.topic!==microLabel))})
+          }}><PencilLine/><span>Блиц<small>Один фрагмент из №8, 9–15 или 22. По мере освоения появляется реже. Вне статистики ЕГЭ.</small></span><i aria-hidden="true"/></button>
           <h3>Мини-тренировки · {mini.length} из {miniTopics.length}</h3>
           <p>Темы чередуются между заданиями ЕГЭ. Ошибки и повторения получают приоритет. Мини-тренировки не влияют на прогноз и статистику ЕГЭ.</p>
           <div className="buttons">{miniTopics.map(({label})=><button className="chip" key={label} aria-pressed={mini.includes(label)}
@@ -265,7 +317,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             {mini.length===miniTopics.length?'Отключить все мини-тренировки':'Включить все мини-тренировки'}</button></details>
           {drills.failed&&<p role="status">Словарик и прогресс мини-тренировок пока сохранены только на устройстве. Повторите синхронизацию.</p>}
           <Settings sync={userId ? async()=>{drills.retry();await cloud.sync()} : undefined} status={cloud.status} night={night} toggle={() => setNight(!night)} progress={raw}
-            size={pool.length} current={s.deck[s.index]} sources={() => go('sources')}
+            size={pool.length} sources={() => go('sources')}
             commit={p => {
               commit(p)
               setSession({...session(pool, {...p,skips:progress.skips}, s.mode, s.tag, s.limit), serial:s.serial + 1})
@@ -303,7 +355,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           </a>
         ))}
       </nav>
-      {(page==='trainer'||page==='theory') && <TaskRail counts={counts} theory={page==='theory'}
+      {(page==='trainer'&&!s.trial||page==='theory') && <TaskRail counts={counts} theory={page==='theory'}
         mode={page==='theory'?theory:s.mode} choose={mode=>{
           if(page==='theory' && (typeof mode==='number'||mode==='pronouns')){
             setFocus('')

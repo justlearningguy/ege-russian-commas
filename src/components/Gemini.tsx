@@ -1,0 +1,112 @@
+import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from 'react'
+import {Send,Sparkles,X} from 'lucide-react'
+import {GeminiSession,type Message} from '../engine/gemini'
+import './gemini.css'
+
+const Session=createContext<GeminiSession|null>(null)
+export function GeminiProvider({children}:{children:ReactNode}){
+  const [session]=useState(()=>new GeminiSession())
+  useEffect(()=>()=>session.clear(),[session])
+  return <Session.Provider value={session}>{children}</Session.Provider>
+}
+function useRequest(){
+  const current=useRef<AbortController | undefined>(undefined)
+  const [busy,setBusy]=useState(false)
+  function cancel(){current.current?.abort();current.current=undefined}
+  useEffect(()=>cancel,[])
+  return {busy,cancel,run:async(job:(c:AbortController)=>Promise<()=>void>)=>{
+    if(current.current)return
+    const controller=new AbortController()
+    current.current=controller
+    setBusy(true)
+    const finish=await job(controller)
+    if(current.current!==controller)return
+    current.current=undefined
+    setBusy(false)
+    finish()
+  }}
+}
+export function GeminiSettings(){
+  const session=useContext(Session)!
+  const input=useRef<HTMLInputElement>(null)
+  const [status,setStatus]=useState('')
+  const request=useRequest()
+  return <section className="sheet block gemini">
+    <h2>Gemini · {session.connected?'ключ подключён':'ИИ-помощник'}</h2>
+    <p>Gemini 3.1 Flash-Lite объясняет ошибки по запросу. В Google уходят текущее задание, ваш ответ, разбор и последние реплики. Расходуется квота вашего ключа.</p>
+    <p>Ключ хранится в памяти до перезагрузки страницы или выхода из аккаунта. Проверка отправляет короткий тестовый запрос.</p>
+    <form onSubmit={e=>{
+      e.preventDefault()
+      const field=input.current!
+      if(!session.connected&&!field.value.trim()){setStatus('Введите API-ключ.');return}
+      setStatus('')
+      void request.run(async c=>{
+        const error=await session.connect(field.value,c)
+        return ()=>{
+          field.value=''
+          setStatus(error?error+(session.connected?' Прежний ключ сохранён.':''):'Подключение проверено.')
+        }
+      })
+    }}>
+      <input type="password" autoComplete="new-password" ref={input} spellCheck={false} disabled={request.busy}
+        maxLength={256} aria-label="API-ключ Gemini" placeholder={session.connected?'Новый API-ключ для замены':'API-ключ Gemini'}/>
+      <div className="buttons"><button className="secondary" disabled={request.busy}>{request.busy?'Проверяем…':session.connected?'Проверить или заменить':'Проверить и подключить'}</button>
+      {session.connected&&<button className="link" type="button" disabled={request.busy} onClick={()=>{
+        session.clear();input.current!.value='';setStatus('Ключ удалён.')
+      }}>Удалить ключ</button>}</div>
+    </form>
+    <small role="status">{status}</small>
+  </section>
+}
+export function GeminiChat({context,settings}:{context:()=>string;settings:()=>void}){
+  const session=useContext(Session)!
+  const [open,setOpen]=useState(false)
+  const [messages,setMessages]=useState<Message[]>([])
+  const [error,setError]=useState('')
+  const field=useRef<HTMLInputElement>(null)
+  const root=useRef<HTMLDivElement>(null)
+  const request=useRequest()
+  useEffect(()=>{
+    if(!open||!root.current)return
+    const el=root.current,feed=el.closest('.exercise-feed')!
+    const bottom=feed.getBoundingClientRect().bottom
+    const diff=el.getBoundingClientRect().bottom-bottom+90
+    if(diff>0)feed.scrollBy({top:Math.min(diff,el.closest('.feed-slide')!.getBoundingClientRect().bottom-bottom),behavior:'instant'})
+  },[open,messages,error])
+  function send(next:Message[]){
+    if(request.busy||!session.connected)return
+    setError('')
+    setMessages(next)
+    void request.run(async c=>{
+      const result=await session.send(context(),next,c)
+      return ()=>result.error?setError(result.error):setMessages([...next,{role:'model' as const,text:result.text!}].slice(-8))
+    })
+  }
+  if(!open)return <button className="secondary ai-open" onClick={()=>{
+    setOpen(true)
+    if(!messages.length)send([{role:'user',text:'Объясни мою ошибку простыми словами.'}])
+  }}><Sparkles/>Объяснить иначе</button>
+  return <div className="gemini chat" ref={root} onKeyDown={e=>e.stopPropagation()}>
+    <header><b>Gemini</b><button className="icon" aria-label="Закрыть чат" onClick={()=>setOpen(false)}><X/></button></header>
+    {!session.connected?<><p>Для объяснения нужен ваш ключ Gemini.</p><button className="link" onClick={settings}>Подключить в настройках</button></>:<>
+      <small>ИИ может ошибаться. Не отправляйте личные данные.</small>
+      <div aria-live="polite">
+        {messages.slice(messages[0]?.role==='user'&&messages[0]?.text==='Объясни мою ошибку простыми словами.'?1:0).map((m,i)=>
+          <p className={m.role} key={i}>{m.text}</p>)}
+        {request.busy&&<p>Разбираю задание…</p>}
+        {error&&<><p>{error}</p><div className="buttons"><button className="link" onClick={()=>send(messages)}>Повторить запрос</button>
+          <button className="link" onClick={settings}>Настройки</button></div></>}
+      </div>
+      <form onSubmit={e=>{
+        e.preventDefault()
+        const text=field.current!.value.trim()
+        if(!text||request.busy||error)return
+        field.current!.value=''
+        send([...messages,{role:'user',text}])
+      }}>
+        <input ref={field} maxLength={600} autoComplete="off" placeholder="Уточните правило…" aria-label="Вопрос Gemini"/>
+        <button className="primary" disabled={request.busy||!!error} aria-label="Отправить вопрос"><Send/></button>
+      </form>
+    </>}
+  </div>
+}

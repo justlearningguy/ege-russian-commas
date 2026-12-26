@@ -4,6 +4,8 @@ export type Slide = Exercise & { retryKey?:string }
 export const frameKey = (q:Slide) => q?.retryKey ?? q?.id
 
 export interface Frame {
+  confidence?:Attempt['confidence']
+  hintUsed?:boolean
   draft?: string
   selected: number[]
   result: Attempt | null
@@ -11,6 +13,8 @@ export interface Frame {
 }
 
 export interface FeedState {
+  confidence?:Attempt['confidence']
+  hintUsed?:boolean
   frames: Record<string, Frame>
   index: number
   deck: Exercise[]
@@ -25,11 +29,12 @@ export function moveCard(s: FeedState, direction: -1 | 1, elapsed: number, deck 
   if (index < 0 || index > deck.length) return
   const from = s.deck[s.index]
   const frames = from
-    ? {...s.frames, [frameKey(from)]: {draft:s.draft, selected:s.selected, result:s.result, elapsed}}
+    ? {...s.frames, [frameKey(from)]: {confidence:s.confidence,hintUsed:s.hintUsed,draft:s.draft, selected:s.selected, result:s.result, elapsed}}
     : s.frames
   const frame = frames[frameKey(deck[index])]
   return {
     deck, index, frames, serial:s.serial+1,
+    confidence:frame?.confidence,hintUsed:frame?.hintUsed,
     draft:frame?.draft ?? '',
     selected:frame?.selected ?? [],
     result:frame?.result ?? null,

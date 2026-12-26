@@ -1,4 +1,6 @@
-import {useState} from 'react'
+import {GeminiSettings} from './Gemini'
+import {Info,X} from 'lucide-react'
+import {useRef,useState} from 'react'
 import {vibrationEnabled,vibrationKey} from '../engine/haptics'
 import { Vibrate, Database, Download, Moon, Sun, ChevronRight } from 'lucide-react'
 import { type Exercise, type Progress, plural } from '../engine/model'
@@ -21,12 +23,11 @@ interface Props {
   toggle: () => void
   progress: Progress
   commit: (p: Progress) => void
-  current?: Exercise
   size: number
   sources: () => void
 }
 
-export function Settings({sync,status,night, toggle, progress, commit, current, size, sources}: Props) {
+export function Settings({sync,status,night, toggle, progress, commit, size, sources}: Props) {
   const [vibration,setVibration]=useState(vibrationEnabled)
   return (
     <div className="stack">
@@ -55,13 +56,7 @@ export function Settings({sync,status,night, toggle, progress, commit, current, 
         <div className="buttons"><button className="secondary" disabled={status === 'Синхронизация…'}
           onClick={() => void sync()}>Синхронизировать сейчас</button></div>
       </section>}
-      {current && (
-        <section className="sheet block current-source">
-          <small>Текущее задание №{current.taskNumber}</small>
-          <h2>{keyTitle[current.key]}</h2>
-          <SourceNote q={current} />
-        </section>
-      )}
+      <GeminiSettings/>
       <section className="sheet block">
         <h2>Перенос прогресса</h2>
         <p>
@@ -85,4 +80,23 @@ export function Settings({sync,status,night, toggle, progress, commit, current, 
       </section>
     </div>
   )
+}
+
+export function TaskInfo({q,why}:{q:Exercise;why?:()=>string}){
+  const ref=useRef<HTMLDialogElement>(null)
+  const [reason,setReason]=useState('')
+  return <>
+    <button className="icon" aria-label="Информация о задании" onClick={()=>{
+      setReason(why?.()??'')
+      ref.current?.showModal()
+    }}><Info/></button>
+    <dialog className="current-source" aria-label="Информация о задании" ref={ref}
+      onKeyDown={e=>e.stopPropagation()} onClick={e=>{if(e.target===ref.current)ref.current.close()}}>
+      <button className="icon" aria-label="Закрыть" onClick={()=>ref.current?.close()}><X/></button>
+      <small>Текущее задание №{q.taskNumber}</small>
+      <h2>{keyTitle[q.key]}</h2>
+      <SourceNote q={q}/>
+      {reason&&<><h3>Почему это задание</h3><p>{reason}</p></>}
+    </dialog>
+  </>
 }

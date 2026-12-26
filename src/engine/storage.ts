@@ -206,6 +206,9 @@ export function validateProgress(data: unknown): Progress {
         strings(a.tags) &&
         a.tags.length &&
         a.tags.every((t) => byTag.get(t)?.task === a.task) &&
+        (a.confidence===undefined||a.confidence==='sure'||a.confidence==='unsure') &&
+        (a.hintUsed===undefined||typeof a.hintUsed==='boolean') &&
+        (a.trial===undefined||a.trial&&str(a.trial.id,100)&&Number.isInteger(a.trial.block)&&a.trial.block>=0&&a.trial.block<=4) &&
         (a.facets===undefined || (Array.isArray(a.facets)&&a.facets.length<=32&&a.facets.every(t=>typeof t==="string"&&t.length<160))) &&
         Array.isArray(a.mistakes) &&
         a.correct === !a.mistakes.length &&
