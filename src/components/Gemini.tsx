@@ -1,3 +1,4 @@
+import {read} from '../engine/storage'
 import {weeklyData} from '../engine/weekly'
 import type {Attempt} from '../engine/model'
 import {lazy,Suspense,createContext,useContext,useEffect,useRef,useState,type ReactNode} from 'react'
@@ -130,18 +131,18 @@ function Formatted({text}:{text:string}){
 }
 
 const reports=new WeakMap<GeminiSession,{data:string;answer:string}>()
-export function WeeklyAnalysis({history,today,settings}:{history:Attempt[];today:number;settings:()=>void}){
+export function WeeklyAnalysis({history,today,settings,storage}:{storage:string;history:Attempt[];today:number;settings:()=>void}){
   const {session}=useContext(Session)!
   const request=useRequest()
   const [error,setError]=useState('')
-  const data=weeklyData(history,today)
+  const data=weeklyData(history,today,read(storage+'.week',{}))
   const report=reports.get(session)
   const cached=report?.data===data?report.answer:undefined
   return <details className="sheet block gemini weekly">
     <summary>Персональный анализ недели</summary>
-    <p>Нужен ключ Gemini API. По кнопке отправим в Google сводку за последние 7 дней и точность за предыдущие 7 дней. В сводку не входят тексты заданий, ответы или данные аккаунта.</p>
+    <p>Нужен ключ Gemini API. По кнопке отправим в Google итоги за 7 дней, сравнение с прошлой неделей, темы ошибок, уверенные ошибки, повторы без подсказок через 3 дня и более, прогноз и возможности роста. Мини-тренировки учитываются на этом устройстве с момента обновления. В сводку не входят тексты заданий, ответы или данные аккаунта.</p>
     {!session.connected?<button className="link" onClick={settings}>Подключить Gemini в настройках</button>:
-      !data?<p>За неделю пока нет проверенных заданий ЕГЭ.</p>:
+      !data?<p>За неделю пока нет проверенных заданий.</p>:
       cached?<Formatted text={cached}/>:<button className="secondary" disabled={request.busy} onClick={()=>{
         setError('')
         void request.run(async c=>{

@@ -472,7 +472,7 @@ function ExamTrainer({
                 )}
                 <p className="answer"><b>{answerLabel}</b> {solution(q)}</p>
                 <p className="brief-rule">{briefExplanation(q,selected,draft,result.correct)}</p>
-                {!result.correct&&q.key!=='pending'&&<Recall key={result.uid} result={result}/>}
+                {!result.correct&&q.key!=='pending'&&<Recall key={result.uid} item={q} result={result}/>}
                 <details className="breakdown full-review" key={result.uid}>
                   <summary>Подробный разбор</summary>
                   {!result.correct && !q.stress && !written && (

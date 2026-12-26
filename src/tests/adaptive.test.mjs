@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {retention,hintStage,established,distinguish,prerequisite,shortCard} from '../engine/adaptive.ts'
-import {weeklyData} from '../engine/weekly.ts'
+import {weeklyData,addDrill} from '../engine/weekly.ts'
 import {recommend} from '../engine/recommendation.ts'
 import {builtIn} from '../engine/storage.ts'
 import {dayDate} from '../engine/activity.ts'
@@ -59,8 +59,8 @@ test('Сводка Gemini не содержит идентификаторов �
  assert.ok(!data.includes('secret'))
  const s=JSON.parse(data)
  assert.equal(s.проверок,2)
- assert.equal(s.поНомерам[18].новых,1)
- assert.equal(s.предыдущиеСемьДней.верноСразу,1)
+ assert.deepEqual(Object.entries(s).find(([k])=>k.startsWith('№'))[1][18],[0,1,1,1,2,1,0])
+ assert.deepEqual(s['повторы без помощи через 3+ дня [верно,всего]'],[1,1])
  assert.equal(weeklyData([],20013),'')
 })
 test('Полночь не превращает немедленный повтор в отложенное воспроизведение',()=>{
@@ -102,4 +102,30 @@ test('Короткая лента сохраняет ударения и вкл�
  assert.ok(brief.some(x=>x.taskNumber===17))
  assert.ok(brief.every(x=>!x.paper?.left&&x.taskNumber<21))
  assert.ok(!shortCard({taskNumber:10,paper:{opts:['я'.repeat(155),'а'.repeat(155)]}}))
+})
+
+import {pairs,stressPair} from '../engine/contrast.ts'
+import {byTag} from '../rules/index.ts'
+import {stressPool} from '../engine/stress.ts'
+test('Для каждого правила и каждой словарной формы есть два разных примера с вопросом и разбором',()=>{
+ for(const [tag,r] of byTag){
+   const all=r.task===4?stressPool.filter(q=>q.ruleTags.includes(tag)).map(stressPair):[pairs[tag]]
+   assert.ok(all.length,tag)
+   for(const p of all){
+     assert.ok(p?.length===4&&p.every(v=>v?.trim()),tag)
+     assert.notEqual(p[0],p[1],tag)
+   }
+ }
+})
+test('Сводка ограничивает темы, выделяет уверенные ошибки и отделяет мини от ЕГЭ',()=>{
+ const log=addDrill({},20000,'Союзы',true)
+ addDrill(log,20007,'Союзы',false)
+ assert.equal(log[20000],undefined)
+ const h=[...byTag.keys()].slice(0,14).map((tag,i)=>row(String(i),7,false,{confidence:'sure',mistakes:[{tag,kind:'missing'}]}))
+ const data=JSON.parse(weeklyData(h,20007,log))
+ assert.equal(Object.keys(data['темы ошибочных ответов']).length,10)
+ assert.equal(data.уверенныхОшибок,14)
+ assert.equal(data.проверок,14)
+ assert.deepEqual(data['мини на устройстве [верно,всего]'].Союзы,[0,1])
+ assert.ok(data['возможный рост [№,нужно новых верных подряд,+первичных]'].length)
 })

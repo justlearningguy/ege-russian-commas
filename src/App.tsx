@@ -305,7 +305,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           /></Suspense>
         )}
         {page === 'stats' && <>
-          <WeeklyAnalysis history={progress.history} today={today} settings={()=>go('settings')}/>
+          <WeeklyAnalysis storage={pronounKey} history={progress.history} today={today} settings={()=>go('settings')}/>
           <Stats daily={daily} progress={progress} start={start} />
           <details className="sheet block all-progress" open={totalOpen} onToggle={e=>{
             setTotalOpen(e.currentTarget.open)

@@ -1,3 +1,4 @@
+import {addDrill,type DrillCounts} from '../engine/weekly'
 import {fragments,microSuffix,type Micro} from '../engine/micro'
 import {nextInterval} from '../engine/repetition'
 import {correctPulse} from '../engine/haptics'
@@ -11,8 +12,15 @@ import {miniTopics,suffixFor} from '../engine/mini'
 import {grade,type Quiz,type Memory} from '../engine/pronouns'
 
 const event='drill-update'
+function countDrill(base:string,day:number,label:string,ok:boolean){
+  const key=base+'.week'
+  write(key,addDrill(read<DrillCounts>(key,{}),day,label,ok))
+}
 export function recordDrill(key:string,q:Quiz,memory:Memory,day:number){
-  correctPulse(q.items.every((_,i)=>matches(q,i)))
+  const correct=q.items.every((_,i)=>matches(q,i))
+  correctPulse(correct)
+  const [base,label='Разряды местоимений']=key.split('.mini.')
+  countDrill(base,day,label,correct)
   const next=grade(q,memory,day)
   for(const [id,row] of Object.entries(next.schedule)){
     if(memory.schedule[id]!==row)row.stamp=Math.max(Date.now(),(memory.schedule[id]?.stamp??0)+1)
@@ -35,6 +43,7 @@ export function saveWord(key:string,id:string,value:Interval,details?:Details){
 export function recordQuick(key:string,q:Micro,day:number){
   const correct=q.pick===q.answer
   correctPulse(correct)
+  countDrill(key,day,'№'+q.task,correct)
   const storage=key+microSuffix
   const m=read<Memory>(storage,{schedule:{}})
   const prev=m.schedule[q.id]
