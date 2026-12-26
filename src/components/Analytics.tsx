@@ -8,6 +8,7 @@ import {
   type Progress,
   type Mode,
   titles,
+  plural,
 } from '../engine/model'
 import { accuracy, streak } from '../engine/recommendation'
 import { ActivityPanel } from './ActivityPanel'
@@ -17,11 +18,12 @@ interface Actions {
   progress: Progress
   start: (mode: Mode, tag?: string, limit?: number, review?: boolean) => void
 }
+const period = 50
 const pct = (r: number) => Math.round(r * 100) + '%'
 export function Stats({ progress, start, daily }: Actions & { daily: Activity }) {
   const [expanded, setExpanded] = useState(() => read<boolean>(keys.statsExpanded, true))
   const [errorsOpen,setErrorsOpen] = useState(()=>read<boolean>(keys.errorsExpanded,true))
-  const [period, setPeriod] = useState(20)
+  const [extraOpen,setExtraOpen] = useState(()=>read<boolean>(keys.extraExpanded,false))
   const { history } = progress
   const recent = history.slice(-period)
   const first = firstAttempts(history, period)
@@ -51,35 +53,27 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
     <div className="stack profile-body">
       <ActivityPanel daily={daily} />
       <Forecast history={history} />
-      <div className="range">
-        <span>Последние попытки</span>
-        {[20, 50, 100].map((n) => (
-          <button key={n} className="chip" aria-pressed={period === n} onClick={() => setPeriod(n)}>
-            {n}
-          </button>
-        ))}
-      </div>
       <section className="sheet block accuracy-block">
-        <div className="metrics">
-          {[
-            ['Новых', first.length],
-            ['Точность', first.length ? pct(accuracy(first)) : '—'],
-            ['Верно подряд', streak(history)],
-          ].map(([name, v]) => (
-            <div key={name}>
-              <span>{name}</span>
-              <strong>{v}</strong>
-            </div>
-          ))}
-        </div>
-        <p>Точность по {first.length} первым ответам. За последние {recent.length} проверок исправлено карточек — {corrected.size}. Серия включает повторы.</p>
+        <h2 className="accuracy-title">Точность <strong>{first.length ? pct(accuracy(first)) : '—'}</strong></h2>
+        <p>{first.length ? `Верно с первой попытки — ${first.filter(a=>a.correct).length} из ${first.length}. ` : ''}Учитываем последние {period} разных заданий ЕГЭ.</p>
+        <details className="task-stats extra-stats" open={extraOpen} onToggle={e=>{
+          setExtraOpen(e.currentTarget.open)
+          write(keys.extraExpanded,e.currentTarget.open)
+        }}>
+          <summary>Дополнительные показатели</summary>
+          <div className="metrics">
+            <div>Верно подряд<strong>{streak(history)}</strong></div>
+            <div>Рекорд серии<strong>{plural(daily.best,['день','дня','дней'])}</strong></div>
+            <div>Исправлено<strong>{corrected.size}</strong></div>
+          </div>
+          <p>Серия верных ответов включает повторы. Исправленные задания считаем один раз за последние {period} проверок.</p>
+        </details>
         <details className="task-stats" open={expanded} onToggle={e => {
           const next = e.currentTarget.open
           setExpanded(next)
           write(keys.statsExpanded, next)
         }}>
         <summary>По заданиям</summary>
-        <p>Верно с первой попытки из числа впервые выполненных заданий. Учитываются до {period} последних разных заданий.</p>
         {ALL_TASKS.map((t) => {
           const a = first.filter((item) => item.task === t)
           const rows=detail===t?all.filter(x=>x.task===t):[]

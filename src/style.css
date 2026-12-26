@@ -147,7 +147,6 @@ svg {
 .key-help,
 .key-help > span,
 .heading,
-.range,
 .links,
 .rule-foot,
 .source-note,
@@ -651,19 +650,16 @@ small {
   gap: 10px;
   flex-wrap: wrap;
 }
-.range {
-  gap: 10px;
-}
-.range span {
-  margin-right: 6px;
-}
+.accuracy-title { display:flex; align-items:center; justify-content:space-between; gap:8px }
+.accuracy-title strong { font-size:1.5rem; font-variant-numeric:tabular-nums }
+.extra-stats + .task-stats { margin-top:10px }
 .metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   color: var(--muted);
   font-size: 0.95rem;
-  margin-bottom: 22px;
+  margin-block: 12px;
 }
 .metrics strong {
   font: 550 2rem var(--font);
@@ -1031,21 +1027,9 @@ code {
   .metrics strong {
     font-size: 1.65rem;
   }
-  .range {
-    font-size: 0.9rem;
-    gap: 6px;
-  }
-  .range span {
-    margin-right: auto;
-  }
   .source-note,
   small {
     font-size: 0.8rem;
-  }
-}
-@media (max-width: 398px) {
-  .range span {
-    max-width: 90px;
   }
 }
 @media (max-width: 355px) {
@@ -1110,7 +1094,7 @@ code {
 .activity-head, .calendar-nav { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px }
 .activity h2, .activity .buttons { margin:0 }
 .activity .chip { min-height:36px; font-size:.87rem; padding:0 12px }
-.daily-metrics { display:grid; grid-template-columns:repeat(3,1fr); color:var(--muted); font-size:.88rem; margin:24px 0 15px; gap:6px }
+.daily-metrics { display:grid; grid-template-columns:repeat(2,1fr); color:var(--muted); font-size:.88rem; margin:24px 0 15px; gap:6px }
 .daily-metrics strong { display:block; font-size:1.3rem; color:var(--ink); margin-top:5px }
 .calendar-nav b { text-transform:capitalize; font-weight:550 }
 .calendar-nav button:disabled { opacity:.3 }

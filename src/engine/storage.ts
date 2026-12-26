@@ -36,7 +36,7 @@ export function uniqueImports(extra: Exercise[]) {
     return true
   })
 }
-export const keys = { errorsExpanded: 'zap.errors.expanded', statsExpanded: 'zap.stats.expanded', autoSkips: 'zap.auto.skips', progress: 'zap.progress.v1', pool: 'zap.import.v1', theme: 'zap.theme' }
+export const keys = { extraExpanded: 'zap.stats.extra.expanded', errorsExpanded: 'zap.errors.expanded', statsExpanded: 'zap.stats.expanded', autoSkips: 'zap.auto.skips', progress: 'zap.progress.v1', pool: 'zap.import.v1', theme: 'zap.theme' }
 export function read<T>(key: string, fallback: T): T {
   try {
     return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback

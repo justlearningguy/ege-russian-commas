@@ -7,7 +7,7 @@ const formatDay = (day: number) => dayDate(day).toLocaleDateString('ru-RU', {day
 const days = (n:number) => plural(n,['день','дня','дней'])
 
 export function ActivityPanel({daily}: {daily: Activity}) {
-  const {today,current,best,first,practiced} = daily
+  const {today,current,first,practiced} = daily
   const [metric,setMetric]=useState<'count'|'attempts'|'firstRight'>('count')
   const count=daily[metric]
   const amount=(n:number)=>metric==='attempts'?plural(n,['проверка','проверки','проверок']):plural(n)
@@ -34,7 +34,6 @@ export function ActivityPanel({daily}: {daily: Activity}) {
     <div className="daily-metrics">
       <div>Сегодня<strong>{amount(count(today))}</strong></div>
       <div>Подряд<strong>{days(current)}</strong></div>
-      <div>Рекорд<strong>{days(best)}</strong></div>
     </div>
     {!practiced(today) && current > 0 && <p>Проверьте сегодня один ответ, чтобы продолжить серию.</p>}
     <div className="calendar-nav">
