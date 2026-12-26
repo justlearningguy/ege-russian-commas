@@ -1,3 +1,4 @@
+import {StudyNotes} from './StudyNotes'
 import { PronounGuide } from './PronounGuide'
 import { Workshop } from './Workshop'
 import { paperGuide } from '../rules/reshu'
@@ -66,6 +67,7 @@ export function Theory({
           <h2>{titles[task]}</h2>
           <p>{guide[task]}</p>
         </section>
+        <StudyNotes task={task}/>
         {task === 5 && <PairGuide tag={tag} start={start} />}
         {task === 4 && <StressDictionary tag={tag} start={start} />}
         {task === 18 && (!tag || tag === 'intro' || tag === 'false') && <IntroDictionary />}

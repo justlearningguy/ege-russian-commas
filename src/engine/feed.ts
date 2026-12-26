@@ -1,9 +1,11 @@
+import type {Second} from './practice.ts'
 import type { Attempt, Exercise } from './model.ts'
 
 export type Slide = Exercise & { retryKey?:string }
 export const frameKey = (q:Slide) => q?.retryKey ?? q?.id
 
 export interface Frame {
+  second?:Second
   confidence?:Attempt['confidence']
   hintUsed?:boolean
   draft?: string
@@ -13,6 +15,7 @@ export interface Frame {
 }
 
 export interface FeedState {
+  second?:Second
   confidence?:Attempt['confidence']
   hintUsed?:boolean
   frames: Record<string, Frame>
@@ -30,12 +33,12 @@ export function moveCard(s: FeedState, direction: -1 | 1, elapsed: number, deck 
   if (index < 0 || index > deck.length) return
   const from = s.deck[s.index]
   const frames = from
-    ? {...s.frames, [frameKey(from)]: {confidence:s.confidence,hintUsed:s.hintUsed,draft:s.draft, selected:s.selected, result:s.result, elapsed}}
+    ? {...s.frames, [frameKey(from)]: {second:s.second,confidence:s.confidence,hintUsed:s.hintUsed,draft:s.draft, selected:s.selected, result:s.result, elapsed}}
     : s.frames
   const frame = frames[frameKey(deck[index])]
   return {
     deck, index, frames, serial:s.serial+1,
-    confidence:frame?.confidence,hintUsed:frame?.hintUsed,
+    second:frame?.second,confidence:frame?.confidence,hintUsed:frame?.hintUsed,
     draft:frame?.draft ?? '',
     selected:frame?.selected ?? [],
     result:frame?.result ?? null,
@@ -55,6 +58,6 @@ export function reconcileDeck(s:FeedState, fresh:Exercise[], includeNew:boolean)
 }
 
 export function sessionSummary(deck: Exercise[], frames: Record<string, Frame>) {
-  const results = deck.map(q => frames[frameKey(q)]?.result).filter(Boolean)
-  return {score:results.filter(r=>r?.correct).length, skipped:deck.length-results.length}
+  const results = deck.map(q => frames[frameKey(q)]).filter(f=>f?.result)
+  return {score:results.filter(f=>!f.second&&f.result?.correct).length, skipped:deck.length-results.length}
 }

@@ -1,3 +1,4 @@
+import {correction} from './practice.ts'
 import type {Session} from '../components/Trainer'
 import {frameKey,type Frame,type Slide} from './feed.ts'
 import type {Attempt,Exercise,Mode} from './model.ts'
@@ -9,7 +10,7 @@ type Snapshot={
   trial?:Session['trial'];parent?:Snapshot;bonus?:boolean;quiz?:NonNullable<Session['quizzes']>[number]
 }
 function saveFrame(f:Frame):SavedFrame{
-  return {selected:f.selected,draft:f.draft,elapsed:f.elapsed,confidence:f.confidence,hintUsed:f.hintUsed,uid:f.result?.uid}
+  return {second:f.second,selected:f.selected,draft:f.draft,elapsed:f.elapsed,confidence:f.confidence,hintUsed:f.hintUsed,uid:f.result?.uid}
 }
 // Store identifiers rather than copies of exercises. Auto will rank the remaining
 // pool again on startup. Fixed sets (including tests) keep their exact order.
@@ -53,8 +54,13 @@ export function restore(raw:unknown,mode:Mode,pool:Exercise[],history:Attempt[],
       const result=saved.uid?attempts.get(saved.uid):null
       if(result&&result.id!==id||saved.uid&&!result||!Array.isArray(saved.selected)||
         !saved.selected.every(Number.isInteger)||typeof (saved.draft??'')!=='string')return
-      frames[key]={draft:saved.draft,selected:saved.selected,confidence:saved.confidence,
-        hintUsed:saved.hintUsed,elapsed:Math.max(0,Number(saved.elapsed)||0),result:result??null}
+      const second=saved.second
+      const original=second&&attempts.get(second.uid)
+      if(second&&(!original||original.id!==id||original.correct||!!second.done!==!!result||
+        (result&&result.uid!==second.uid)||!Array.isArray(second.selected)||
+        !second.selected.every(Number.isInteger)||typeof (second.draft??'')!=='string'))return
+      frames[key]={second,draft:saved.draft,selected:saved.selected,confidence:saved.confidence,
+        hintUsed:saved.hintUsed,elapsed:Math.max(0,Number(saved.elapsed)||0),result:second?.done&&original?correction(original,q,saved.selected,saved.draft):result??null}
     }
     const current=frames[frameKey(deck[s.index])]
     if(!current)return
@@ -63,6 +69,7 @@ export function restore(raw:unknown,mode:Mode,pool:Exercise[],history:Attempt[],
       deck.push(...fresh.deck.filter(q=>!used.has(q.id)))
     }
     if(s.trial&&deck.slice(0,s.index).some(q=>!frames[frameKey(q)]?.result))return
+    if(s.quiz&&'proof' in s.quiz&&(!items.has(s.quiz.id)||!Array.isArray(s.quiz.initial)||!Array.isArray(s.quiz.selected)))return
     return {...fresh,...current,frames,deck,index:s.index,trial:s.trial,returnTo:s.parent&&decode(s.parent,true),
       bonus:!!s.bonus&&!!s.quiz,quizzes:s.quiz?{[s.index]:s.quiz}:undefined}
   }

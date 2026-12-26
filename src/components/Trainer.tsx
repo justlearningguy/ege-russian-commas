@@ -1,3 +1,5 @@
+import {type Proof,proofLabel,proofCard,unchanged,oneError,correction} from '../engine/practice'
+import {ProofCard} from './ProofCard'
 import {GeminiChat} from './Gemini'
 import {contextFor} from '../engine/gemini'
 import {TaskInfo} from './Settings'
@@ -55,7 +57,7 @@ export interface Session extends FeedState {
   returnTo?:Session
   bonus?:boolean
   bonusStart?:number
-  quizzes?:Record<number,MiniCard|WordCard|Micro>
+  quizzes?:Record<number,MiniCard|WordCard|Micro|Proof>
   light?:boolean
   mode: Mode
   tag: string
@@ -86,7 +88,7 @@ interface Props {
   openStats: () => void
   visible: boolean
 }
-const miniOptions=[...miniTopics.map(t=>t.label),...microTasks.map(fragmentTopic)].map(label=>({value:label,label}))
+const miniOptions=[proofLabel,...miniTopics.map(t=>t.label),...microTasks.map(fragmentTopic)].map(label=>({value:label,label}))
 export function Trainer(props:Props) {
   const topicKey=props.pronounKey+'.topic'
   const [topic,setTopic]=useState(()=>miniOptions.find(t=>t.label===read<string>(topicKey,''))?.label??pronounLabel)
@@ -114,16 +116,19 @@ function MiniPractice({pool,progress,visible,pronounKey,counts,today,practiced,s
   const bank=bankFor(topic??'')
   const memory=()=>read<Memory>(store,{schedule:{}})
   const day=()=>dayNumber(new Date())
-  function make(previous?:Quiz|Micro){
+  function make(previous?:Quiz|Micro|Proof){
+    if(topic===proofLabel)return proofCard(pool,progress.history,previous&&'proof' in previous?[previous.id]:[])!
     if(!task)return generate(memory(),day(),previous&&'target' in previous?previous.target:undefined,false,bank)
     const m=memory()
     if(previous&&'micro' in previous)m.previous=[previous.id,...m.previous??[]]
     return quickPick(m,day(),pool.filter(q=>q.taskNumber===task),progress.history,true)!
   }
   const resumeKey=store+'.resume.'+topic
-  const [cards,setCards]=useState<(Quiz|Micro)[]>(()=>{
-    const saved=read<Quiz|Micro|null>(resumeKey,null)
+  const [cards,setCards]=useState<(Quiz|Micro|Proof)[]>(()=>{
+    const saved=read<Quiz|Micro|Proof|null>(resumeKey,null)
     if(saved&&typeof saved==='object'){
+      if('proof' in saved&&topic===proofLabel&&Array.isArray(saved.initial)&&Array.isArray(saved.selected)&&
+        pool.some(q=>q.id===saved.id&&q.origin!=='import'))return [saved]
       if('micro' in saved&&saved.task===task&&Array.isArray(saved.options))return [saved]
       if('items' in saved&&Array.isArray(saved.items)&&Array.isArray(saved.picks))return [saved]
     }
@@ -149,7 +154,8 @@ function MiniPractice({pool,progress,visible,pronounKey,counts,today,practiced,s
     window.addEventListener('keydown',navigate)
     return ()=>window.removeEventListener('keydown',navigate)
   })
-  const render=(q:Quiz|Micro)=>'micro' in q?<QuickCard storage={pronounKey} card={q} next={()=>move(1)}
+  const render=(q:Quiz|Micro|Proof)=>'proof' in q?<ProofCard card={q} active={visible&&q===card} storage={pronounKey} next={()=>move(1)}
+    change={updated=>setCards(cards.map((entry,i)=>i===index?updated:entry))}/>:'micro' in q?<QuickCard storage={pronounKey} card={q} next={()=>move(1)}
     change={updated=>setCards(cards.map((entry,i)=>i===index?updated:entry))}/>:<Pronouns topic={topic} quiz={q} advance={()=>move(1)} change={updated=>{
     if(q!==card||card.checked)return
     if(updated.checked)recordDrill(store,updated,memory(),day())
@@ -196,6 +202,10 @@ function ExamTrainer({
     if(!enabled || !q || !result || index<(s.bonusStart??0) || s.quizzes?.[index] || s.frames[frameKey(deck[index+1])])return
     const recent=read<string[]>(recentKey,[])
     const word=wordAuto?autoWord(book,day,distance()+1,recent,read(pronounKey+'.lastWord','')):undefined
+    if(!word&&autoMini.includes(proofLabel)&&distance()+1>=10&&(!recent.slice(0,3).includes(proofLabel)||distance()+1>=20)){
+      const proof=proofCard(pool,progress.history,[q.id,deck[index+1]?.id].filter(Boolean))
+      if(proof)return proof
+    }
     const mini=nextMini(autoMini,memory,day,distance()+1,recent.filter(t=>t!==vocabLabel&&t!==microLabel),prerequisite(progress.history))
     if(!word&&quickAuto.length&&quickTurn(progress.history,distance()+1,recent.filter(t=>t!==vocabLabel),!!autoMini.length,!!mini)){
       const fragment=quickPick(read(pronounKey+microSuffix,{schedule:{}}),day,pool.filter(item=>quickAuto.includes(item.taskNumber)&&item.id!==q.id&&item.id!==deck[index+1]?.id),progress.history)
@@ -315,8 +325,24 @@ function ExamTrainer({
       move(1)
       return
     }
-    if (!running || (!unknown && (incomplete(q,s.draft) || (q.stress && !selected.length) || ((q.paronym || q.lexical || q.grammar) && !s.draft?.trim())))) return
+    if (!running || (!unknown && (unchanged(s.second,selected,s.draft) || incomplete(q,s.draft) || (q.stress && !selected.length) || ((q.paronym || q.lexical || q.grammar) && !s.draft?.trim())))) return
     const {correct,mistakes}=unknown ? {correct:false,mistakes:q.ruleTags.map(tag=>({tag,kind:'missing' as const}))}:compare(q,selected,s.draft)
+    if(s.second){
+      const original=progress.history.find(a=>a.uid===s.second!.uid)
+      if(original){
+        setReading(false)
+        setHint(false)
+        if(unknown){
+          update({result:original,draft:s.second.draft,selected:s.second.selected,second:undefined})
+        }else{
+          const checked=correction(original,q,selected,s.draft)
+          correctPulse(checked.correct)
+          setJustChecked(original.uid)
+          update({result:checked,second:{...s.second,done:true}})
+        }
+        return
+      }
+    }
     if(unknown)update({draft:'',selected:[]})
     const attempt: Attempt = {
       ...(!unknown&&s.confidence?{confidence:s.confidence}:{}),
@@ -330,6 +356,12 @@ function ExamTrainer({
       correct,
       mistakes,
       seconds: Math.floor(activeTime() / 1000),
+    }
+    if(!correct&&!unknown&&q.key!=='pending'){
+      record(attempt)
+      setHint(false)
+      update({second:{uid:attempt.uid,selected:[...selected],draft:s.draft}})
+      return
     }
     correctPulse(correct)
     setJustChecked(attempt.uid)
@@ -358,7 +390,9 @@ function ExamTrainer({
     ? deck.length ? 'Тренировка завершена' : 'Нет сохранённых заданий'
     : mode === 'mistakes' ? errors ? 'Тренировка завершена' : 'Нет заданий с ошибками'
     : more ? 'Тренировка завершена' : 'В этой подборке нет новых заданий'
-  function renderQuiz(card:MiniCard|WordCard|Micro) {
+  function renderQuiz(card:MiniCard|WordCard|Micro|Proof) {
+    if('proof' in card)return <ProofCard card={card} active={visible&&bonus&&card===quiz} storage={pronounKey} next={()=>move(1)}
+      change={updated=>update({quizzes:{...quizzes,[index]:updated}})}/>
     if('micro' in card)return <QuickCard card={card} storage={pronounKey} next={()=>move(1)}
       change={updated=>update({quizzes:{...quizzes,[index]:updated}})}/>
     if('word' in card)return <WordExercise storage={pronounKey} card={card} advance={()=>move(1)}
@@ -382,6 +416,7 @@ function ExamTrainer({
     const selected = current ? s.selected : frame?.selected ?? []
     const result = current ? s.result : frame?.result ?? null
     const q = result ? matchingVariant(item, selected) : item
+    const second=current?s.second:frame?.second
     const fresh = active && !!result && result.uid === justChecked
     // A hint must not identify the answer to the first letter of task 22.
     const primary = byTag.get(result?.mistakes[0]?.tag || tag || q.ruleTags[0])
@@ -393,7 +428,7 @@ function ExamTrainer({
     const written = !!(q.paper || q.paronym || q.lexical || q.grammar)
     const Editor = q.stress ? StressEditor : SentenceEditor
     const full=active && visible && reading && !result
-    const disabled=!!q.stress && !selected.length || incomplete(q,draft) || written && !draft.trim()
+    const disabled=unchanged(second,selected,draft) || !!q.stress && !selected.length || incomplete(q,draft) || written && !draft.trim()
     const editor=q.paper ? <PaperEditor key={q.id} item={q} draft={draft} checked={!!result} submit={()=>submit()}
                     change={draft=>update({draft})}/> : written ? <WordAnswer item={q} draft={draft} change={draft=>update({draft})}
                     checked={!!result} submit={()=>submit()}/> : <Editor
@@ -407,7 +442,7 @@ function ExamTrainer({
                   />
     return (
         <>
-          {full&&<Suspense fallback={<p>Открываем текст…</p>}><Reader q={q} draft={draft} change={draft=>update({draft})} editor={editor} disabled={disabled} close={()=>setReading(false)} check={()=>submit()} unknown={()=>submit(true)}/></Suspense>}
+          {full&&<Suspense fallback={<p>Открываем текст…</p>}><Reader q={q} draft={draft} change={draft=>update({draft})} editor={editor} disabled={disabled} close={()=>setReading(false)} check={()=>submit()} unknown={()=>submit(true)} second={!!second}/></Suspense>}
           <article className="sheet exercise" data-reviewed={!!result}
             data-split={!!(q.paper?.left || (q.paper?.body && q.taskNumber!==15))}>
             <div className={'question' + (result?.correct ? ' success' : '') + (fresh ? ' reveal' : '')}>
@@ -470,8 +505,11 @@ function ExamTrainer({
                     )}
                   </div>
                 )}
+                {second?.done&&<p>Вторая попытка · в статистике сохранён первый ответ.</p>}
                 <p className="answer"><b>{answerLabel}</b> {solution(q)}</p>
-                <p className="brief-rule">{briefExplanation(q,selected,draft,result.correct)}</p>
+                <p className="brief-rule">{result.correct&&second?.done
+                  ? briefExplanation(matchingVariant(item,second.selected),second.selected,second.draft??'',false)
+                  : briefExplanation(q,selected,draft,result.correct)}</p>
                 {!result.correct&&q.key!=='pending'&&<Recall key={result.uid} item={q} result={result}/>}
                 <details className="breakdown full-review" key={result.uid}>
                   <summary>Подробный разбор</summary>
@@ -533,8 +571,9 @@ function ExamTrainer({
                   context={()=>contextFor(q,instruction(q),draft,selected,primary?.summary??'')}/>}
               </div>
             )}
+            {!full&&!result&&second&&<div className="retry-note" role="status">{oneError(q,second.selected,second.draft)?'Одна ошибка.':'Есть ошибки.'} Попробуйте ещё раз или откройте разбор. В статистике останется первый ответ.</div>}
             <div className={'actions' + (!result ? ' checking' : '')}>
-              {!result&&askConfidence&&(slot%3===0||s.confidence)&&<div className="certainty" role="group" aria-label="Оценка уверенности по желанию">
+              {!result&&!second&&askConfidence&&(slot%3===0||s.confidence)&&<div className="certainty" role="group" aria-label="Оценка уверенности по желанию">
                 {(['sure','unsure'] as const).map(value=><button key={value} aria-pressed={active&&s.confidence===value}
                   onClick={()=>update({confidence:s.confidence===value?undefined:value})}>{value==='sure'?'Уверен':'Сомневаюсь'}</button>)}
               </div>}
@@ -542,15 +581,15 @@ function ExamTrainer({
                 <button className="plain"  onClick={() => {
                   const frames = {...s.frames}
                   delete frames[frameKey(item)]
-                  update({frames, draft:'', confidence:undefined,hintUsed:false,result:null, selected:[], serial:s.serial+1})
+                  update({frames, second:undefined,draft:'', confidence:undefined,hintUsed:false,result:null, selected:[], serial:s.serial+1})
                 }}><RotateCcw />Повторить</button>
               )}
-              {!result&&<button className="plain" onClick={()=>submit(true)}>Не знаю</button>}
+              {!result&&<button className="plain" onClick={()=>submit(true)}>{second?'К разбору':'Не знаю'}</button>}
               <button className="primary check" disabled={!result && disabled} onClick={e => {
                 e.currentTarget.blur()
                 submit()
               }}>
-                {result ? (slot + 1 === upcoming.length ? 'Завершить' : 'Далее') : 'Проверить'}
+                {result ? (slot + 1 === upcoming.length ? 'Завершить' : 'Далее') : second?'Ещё раз':'Проверить'}
                 <CornerDownLeft />
               </button>
             </div>

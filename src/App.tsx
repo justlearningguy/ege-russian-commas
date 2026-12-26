@@ -1,3 +1,4 @@
+import {proofLabel} from './engine/practice'
 import {checkpoint,restore} from './engine/resume'
 import {GeminiProvider} from './components/Gemini'
 import {WeeklyAnalysis} from './components/Gemini'
@@ -124,7 +125,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     else setSession({...s,deck:reconcileDeck(s,fresh.deck,true)})
   }
   const miniKey=modeKey+'.miniTopics'
-  const labels=miniTopics.map(t=>t.label)
+  const labels=[proofLabel,...miniTopics.map(t=>t.label)]
   const fragments=microTasks.map(fragmentTopic)
   const options=[...labels,...fragments]
   const [mini,setMini]=useState(()=>read<string[]>(miniKey,[
@@ -180,7 +181,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     setSession(prev => {
       if(prev.light)return prev
       const fresh = session(pool,progress,prev.mode,prev.tag,prev.limit,prev.review)
-      if (!prev.bonus && !prev.index && !prev.draft && !prev.selected.length && !prev.result && !Object.keys(prev.frames).length)
+      if (!prev.bonus && !prev.second && !prev.index && !prev.draft && !prev.selected.length && !prev.result && !Object.keys(prev.frames).length)
         return {...fresh,serial:prev.serial+1}
       const deck = reconcileDeck(prev,fresh.deck,prev.mode==='saved'||prev.mode==='mistakes')
       return {...prev,deck}
@@ -219,7 +220,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   function toggleLight(){
     const item=s.deck[s.index]
     const current=item?{...s,frames:{...s.frames,[frameKey(item)]:{
-      draft:s.draft,selected:s.selected,result:s.result,elapsed:elapsed.current(),
+      second:s.second,draft:s.draft,selected:s.selected,result:s.result,elapsed:elapsed.current(),
       hintUsed:s.hintUsed,confidence:s.confidence
     }}}:s
     const target=s.light?parked:shortDeck

@@ -1,3 +1,4 @@
+import {difficultyFit} from './practice.ts'
 import {retention,established,distinguish} from './adaptive.ts'
 import {passageId} from './paper.ts'
 import {learning,load,topics} from './learning.ts'
@@ -164,6 +165,7 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
     if(last?.confidence==='sure'&&last.mistakes.some(m=>m.tag===tag))state.priority+=8
     if(memory.get(tag)?.fragile)state.due+=4
   }
+  const fit=difficultyFit(history,candidates)
   const varied=candidates.length>=30
   const seed=turn+'-'+(history.at(-1)?.uid??'start')
   const tilt=new Map(ALL_TASKS.map(t=>[t,varied?draw(seed+'-'+t)*3:0]))
@@ -209,7 +211,7 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
       } else if (!spaced && history.length >= 4 && uneven) {
         score -= Math.min(24, 6 * Math.log2(1 + excess / (least + 1)))
       }
-      score+=variety
+      score+=variety+fit(q)
       if(refresh&&!explore)score+=Math.min(25,Math.max(0,65-score))
       if(turn>1&&varied&&last?.task===n)score-=32
       if(n!==4){

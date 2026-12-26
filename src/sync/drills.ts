@@ -12,7 +12,7 @@ import {miniTopics,suffixFor} from '../engine/mini'
 import {grade,type Quiz,type Memory} from '../engine/pronouns'
 
 const event='drill-update'
-function countDrill(base:string,day:number,label:string,ok:boolean){
+export function countDrill(base:string,day:number,label:string,ok:boolean){
   const key=base+'.week'
   write(key,addDrill(read<DrillCounts>(key,{}),day,label,ok))
 }

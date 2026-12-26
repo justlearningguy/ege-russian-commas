@@ -257,6 +257,8 @@ main {
 }
 .exercise {
   padding: 0 clamp(28px, 3.3vw, 48px);
+}
+.exercise, .reader {
   --gap: clamp(18px, 1.55vw, 24px);
 }
 .question {
@@ -801,7 +803,7 @@ code {
   }
 }
 @media (pointer: coarse) {
-  .exercise {
+  .exercise, .reader {
     --gap: 26px;
   }
   .key-help {
@@ -910,7 +912,7 @@ code {
   .block {
     padding-block: 14px;
   }
-  .exercise {
+  .exercise, .reader {
     --gap: 22px;
   }
   .section-id {
@@ -1606,3 +1608,9 @@ html[data-motion=off] *, html[data-motion=off] *::before, html[data-motion=off] 
   scroll-behavior:auto!important;
 }
 html[data-motion=off] button:active {transform:none!important}
+
+.study-notes { overflow-wrap:anywhere }
+.study-notes > summary { font-size:1.05rem; font-weight:600 }
+.study-notes summary { cursor:pointer; line-height:1.45 }
+.study-notes a { display:block; padding:6px 0; color:var(--muted); font-size:.91rem; text-underline-offset:3px }
+.study-notes .nuance .nuance { margin:10px 0 0 12px; padding-bottom:0 }

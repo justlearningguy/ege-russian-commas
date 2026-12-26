@@ -93,12 +93,13 @@ export function reasonFor(q:Exercise,h:Attempt[]){
   return 'Новая карточка для разнообразия практики. Проверок по этому номеру — '+count+'.'
 }
 const loads=new WeakMap<Exercise,number>()
-export function load(q:Exercise){
+export function load(q:Exercise){return Math.min(1,rawLoad(q))}
+export function rawLoad(q:Exercise){
   if(loads.has(q))return loads.get(q)!
   const text=[q.paper?.body??q.sentence,...q.choices??[],...q.paper?.opts??[],...q.paper?.left??[]].join(' ')
   const full=passageLength(q)??q.paper?.body?.length??0
   const size=text.length+full-(q.paper?.body?.length??0)
-  const score=Math.min(1,size/1700+(text.slice(0,180).match(/[,;:]/g)?.length??0)/80+q.ruleTags.length*.025+(q.answers?.length??0)*.02)
+  const score=size/1700+(text.slice(0,180).match(/[,;:]/g)?.length??0)/80+q.ruleTags.length*.025+(q.answers?.length??0)*.02
   loads.set(q,score)
   return score
 }
