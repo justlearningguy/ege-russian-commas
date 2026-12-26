@@ -1,5 +1,6 @@
+import {checkpoint,restore} from './engine/resume'
 import {GeminiProvider} from './components/Gemini'
-import {GameHub,GameSummary,type Tab} from './components/Game'
+import {GameSummary} from './components/Game'
 import {journey,challengeDeck,recordGoalCompletion} from './engine/game'
 import {fragmentTopic,microTasks} from './engine/micro'
 import {vocabLabel} from './engine/vocabulary'
@@ -105,7 +106,6 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   },[pool,raw])
   const daily = useMemo(() => activity(progress.history,today,tracked), [progress.history,today,tracked])
   const game=useMemo(()=>journey(progress.history,today),[progress.history,today])
-  const [panel,setPanel]=useState<Tab>()
   const modeKey = 'zap.trainer.mode.' + (userId ?? 'local')
   const pronounKey = 'zap.pronouns.' + (userId ?? 'local')
   const drills=useDrillSync(pronounKey,userId)
@@ -146,12 +146,29 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
         quizzes:Object.fromEntries(Object.entries(prev.quizzes??{}).filter(([,c])=>enabled(c)))}
     })
   }
+  const resumeKey=modeKey+'.resume'
   const [s, setSession] = useState(() => {
     const saved = read<unknown>(modeKey, 'auto')
     const mode = saved === 'vocab' || saved === 'mini' || saved === 'pronouns' || saved === 'saved' || saved === 'mistakes' || (saved === 'import' && extra.length)
       ? saved : pool.find(q => q.taskNumber === saved)?.taskNumber ?? 'auto'
-    return session(pool, progress, mode)
+    return restore(read(resumeKey,null),mode,pool,progress.history,
+      (m,t,limit,review)=>session(pool,progress,m,t,limit,review))??session(pool,progress,mode)
   })
+  const elapsed=useRef<()=>number>(()=>0)
+  useEffect(()=>{
+    function save(){
+      const snapshot=checkpoint(s,elapsed.current())
+      write(resumeKey,snapshot??null)
+    }
+    save()
+    const hide=()=>{if(document.hidden)save()}
+    document.addEventListener('visibilitychange',hide)
+    window.addEventListener('pagehide',save)
+    return ()=>{
+      document.removeEventListener('visibilitychange',hide)
+      window.removeEventListener('pagehide',save)
+    }
+  },[s,resumeKey])
   useEffect(() => { if(!s.trial)write(modeKey, s.mode) }, [modeKey, s.mode,s.trial])
   const lastUpdate = useRef(cloud.remoteUpdate)
   useEffect(() => {
@@ -194,17 +211,14 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   }
   function launchTrial(block:number){
     const deck=challengeDeck(tracked,progress.history,block)
-    setPanel(undefined)
     setSession({...buildSession([],progress,'saved'),deck,trial:{block,id:crypto.randomUUID()},returnTo:s.returnTo??s,serial:s.serial+1})
     go('trainer')
   }
   function resumeTraining(){
-    setPanel(undefined)
     if(s.deck[s.index])go('trainer')
     else start('auto')
   }
   function practice(mode:Mode,tag='',ids?:Set<string>){
-    setPanel(undefined)
     if(ids){
       const deck=tracked.filter(q=>ids.has(q.id))
       setSession({...buildSession([],progress,mode),deck,serial:s.serial+1})
@@ -262,8 +276,9 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
               setSession({...prev,deck,serial:s.serial+1})
             }}
             today={daily.count(today)} practiced={daily.practiced(today)}
+            elapsed={elapsed}
             state={s}
-            visible={page === 'trainer' && !panel}
+            visible={page === 'trainer'}
             update={(p) => setSession((prev) => ({ ...prev, ...p }))}
             pool={s.mode==='auto'?autoPool:pool}
             progress={progress}
@@ -280,8 +295,6 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             }}
           />
         </div>
-        {panel&&<GameHub tab={panel} close={()=>setPanel(undefined)} game={game}
-          history={progress.history} pool={tracked} start={practice} resume={resumeTraining} trial={launchTrial}/>}
         {page === 'theory' && (
           <Suspense fallback={<p>Загружаем теорию…</p>}><Theory key={theory}
             task={theory}
@@ -295,7 +308,8 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           /></Suspense>
         )}
         {page === 'stats' && <>
-          <GameSummary start={practice} game={game} open={setPanel} history={progress.history}/>
+          <GameSummary start={practice} game={game} history={progress.history} pool={tracked}
+            activeBlock={s.trial?.block} resume={resumeTraining} trial={launchTrial}/>
           <Stats daily={daily} progress={progress} start={start} />
           <details className="sheet block all-progress" open={totalOpen} onToggle={e=>{
             setTotalOpen(e.currentTarget.open)

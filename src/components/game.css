@@ -1,59 +1,40 @@
-.inkling { width:56px;height:56px;flex:none;color:var(--purple-strong);overflow:visible }
-.game-hub {border:0;outline:none;background:transparent;padding:0;position:fixed;inset:0;margin:auto;
-  width:min(540px,100vw - 32px);max-width:100%;max-height:100dvh;overflow:hidden;color:var(--ink);border-radius:26px}
-.game-hub::backdrop {background:#16132c66}
-.game-shell {display:flex;flex-direction:column;max-height:calc(100dvh - 48px);background:var(--paper);overflow:hidden}
-.game-shell header,.game-summary>button,.boss-pick,.quest,.trial-line {
-  display:flex;align-items:center;gap:12px;text-align:left
+.game-summary {display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.game-summary h2,.topic-check,.quest,.trial-line {display:flex;align-items:center;gap:10px;text-align:left}
+.game-summary h2 {justify-content:space-between;margin:0}
+.game-summary small {display:block;font-size:.82rem;color:var(--muted);line-height:1.4;font-weight:450}
+.game-summary svg {width:18px;height:18px;flex:none}
+.game-summary .quest,.topic-check {width:100%;font-size:.95rem;line-height:1.35}
+.quest {padding:13px 0}
+.quest span,.topic-check span {flex:1;min-width:0}
+.quest progress {display:block;height:5px;margin-top:8px;background:var(--stroke)}
+.quest progress::-webkit-progress-bar {background:var(--stroke)}
+.topic-checks>small {margin:6px 0 10px}
+.topic-check {min-height:46px;border-top:1px solid var(--line);padding:8px 0;gap:6px}
+.topic-check svg {color:var(--muted);width:16px}
+.game-summary .game-week {grid-column:1/-1}
+.game-summary .game-week summary {padding-bottom:0}
+.game-summary .game-week summary small {margin:4px 0 0}
+.game-summary .game-week[open] summary {padding-bottom:14px}
+@media(min-width:760px){
+ .game-summary {grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px}
 }
-.game-shell header {padding:14px 18px 10px;background:var(--tint)}
-.game-shell header>div {flex:1;font-size:1.05rem}
-.game-shell .icon {height:44px;width:44px;background:var(--paper);border-radius:50%}
-.game-shortcuts button,.certainty button {
-  min-height:44px;flex:1;font-size:.89rem;font-weight:560;border-radius:12px;padding:6px;color:var(--regular)
-}
-.game-scroll {padding:18px 20px;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
-.game-scroll h2 {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:1.1rem}
-.game-summary small,.game-hub small {display:block;font-size:.81rem;color:var(--muted);line-height:1.4;font-weight:450;margin-top:3px}
-.game-summary progress,.game-hub progress {display:block;height:6px;width:100%;margin-top:8px;border:0;accent-color:var(--purple);border-radius:6px}
-.game-summary progress,.game-shell header progress {
-  height:11px;
-  background:var(--stroke);
-  outline:1px solid var(--dot);
-  outline-offset:-1px;
-}
-.game-summary progress::-webkit-progress-bar,.game-shell header progress::-webkit-progress-bar {background:var(--stroke)}
-.game-summary progress::-webkit-progress-value,.game-shell header progress::-webkit-progress-value {background:var(--purple-strong)}
-.game-summary progress::-moz-progress-bar,.game-shell header progress::-moz-progress-bar {background:var(--purple-strong)}
-.game-shell .quest progress {height:4px}
-.game-summary>button,.boss-pick,.quest {width:100%;padding:12px 0;font-size:.96rem;line-height:1.35}
-.game-summary>button {padding:0 0 14px;font-weight:600}
-.game-summary span,.quest span,.boss-pick span {flex:1;min-width:0}
-.game-shell svg:not(.inkling),.game-summary svg:not(.inkling){width:20px;height:20px;flex:none}
+.certainty button {min-height:44px;font-size:.89rem;font-weight:560;border-radius:12px;padding:6px}
 .quest {justify-content:flex-start;gap:9px}
 .quest i {display:grid;place-items:center;width:36px;height:36px;background:var(--tint);border-radius:13px;color:var(--purple-strong);flex:none}
 .quest b {font-size:.86rem;font-variant-numeric:tabular-nums}
 .quest:disabled {opacity:1;color:var(--green)}
 .quest:disabled i {background:var(--mint);color:var(--green)}
 .quest:disabled progress::-webkit-progress-value {background:var(--green)}
-.game-shortcuts {display:flex;gap:10px;margin:12px 0 16px}
-.game-shortcuts button {background:var(--tint);color:var(--purple-strong);gap:7px;min-height:48px}
-.game-shortcuts button:first-child {background:var(--purple-strong);color:var(--paper)}
-.game-week,.boss-pick {border-top:1px solid var(--line)}
+.game-week {border-top:1px solid var(--line)}
 .game-week summary {padding:14px 0;cursor:pointer;color:var(--regular);font-size:.92rem;font-weight:550}
 .game-week>div {display:grid;grid-template-columns:1fr auto auto;gap:10px 16px;font-size:.88rem;padding-bottom:10px}
 .game-week b {text-align:right}
 .game-week b:nth-child(3n){color:var(--purple-strong)}
-.game-week p,.game-scroll>p {color:var(--regular);margin:0 0 12px;font-size:.92rem}
+.game-week p {color:var(--regular);margin:0 0 12px;font-size:.92rem}
 .game-week small {margin-bottom:12px}
-.game-back {min-height:54px;color:var(--purple-strong);font-weight:600;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 .certainty button[aria-pressed=true] {background:var(--tint);color:var(--purple-strong);box-shadow:inset 0 0 0 1px var(--purple)}
-.boss-pick {min-height:72px;font-weight:600}
-.boss-pick svg {color:var(--purple-strong)}
 .trial-line {min-height:48px;font-size:.9rem;gap:8px}
 .trial-line progress {min-width:25px;flex:1;height:6px}
-.game-hub .quick {border:0;box-shadow:none;padding:0}
-.game-hub .quick .question {padding:2px 0}
 .quick .section-id {display:flex;align-items:center;gap:4px;font-size:.83rem;color:var(--purple-strong);margin-bottom:12px}
 .quick h2 {font-size:1.12rem;margin-bottom:12px}
 .quick-options {display:grid;gap:8px;margin:16px 0}
@@ -65,24 +46,11 @@
 .certainty {display:flex;gap:6px;justify-content:center;flex:0 0 100%}
 .certainty button {flex:0 1 138px;color:var(--muted);font-size:.82rem;background:var(--bg)}
 @keyframes pop-in {0%{opacity:0;transform:translateY(6px) scale(.99)}70%{transform:translateY(-2px) scale(1)}100%{opacity:1;transform:none}}
-@keyframes slide-in {from{transform:translateY(8px);opacity:.35}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:no-preference){
- .game-hub[open] {animation:slide-in .16s ease-out}
  .quick [role=status],.quick-options .right {animation:pop-in .16s ease-out}
- .game-shell button:active {transform:scale(.975)}
 }
 @media(max-width:600px){
- .game-hub {margin:auto 0 0;width:100%;border-radius:24px 24px 0 0}
- .game-shell {max-height:calc(100dvh - max(env(safe-area-inset-top),12px))}
- .game-scroll {padding:14px 16px}
- .game-shell header {padding:8px 15px}
  .trainer-root .daily-count {min-width:38px}
-}
-@media(max-height:500px){
- .game-shell {max-height:98dvh}
- .game-shell header {padding:3px 14px}
- .game-shell header .inkling{height:38px}
- .game-back {min-height:42px}
 }
 /* The task and rule menus must shrink before the daily counter. */
 .trainer-root .task-filters .task-dropdown {flex-shrink:1}
@@ -100,8 +68,6 @@
 }
 .game-week .weekly-practice {min-height:44px;margin:0 0 10px;white-space:normal;text-align:left}
 .game-week summary {padding-right:28px}
-.game-shortcuts button {min-width:0;overflow-wrap:anywhere}
 @media(max-width:430px){
  .game-week>div {font-size:.81rem;column-gap:8px}
- .game-shortcuts button {font-size:.82rem}
 }

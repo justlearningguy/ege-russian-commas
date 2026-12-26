@@ -75,6 +75,7 @@ interface Props {
   pool: Exercise[]
   progress: Progress
   counts: ReturnType<typeof coverage>
+  elapsed:{current:()=>number}
   state: Session
   update: (p: Partial<Session>) => void
   saved: string[]
@@ -120,9 +121,18 @@ function MiniPractice({pool,progress,visible,pronounKey,counts,today,practiced,s
     if(previous&&'micro' in previous)m.previous=[previous.id,...m.previous??[]]
     return quickPick(m,day(),pool.filter(q=>q.taskNumber===task),progress.history,true)!
   }
-  const [cards,setCards]=useState<(Quiz|Micro)[]>(()=>[make()])
+  const resumeKey=store+'.resume.'+topic
+  const [cards,setCards]=useState<(Quiz|Micro)[]>(()=>{
+    const saved=read<Quiz|Micro|null>(resumeKey,null)
+    if(saved&&typeof saved==='object'){
+      if('micro' in saved&&saved.task===task&&Array.isArray(saved.options))return [saved]
+      if('items' in saved&&Array.isArray(saved.items)&&Array.isArray(saved.picks))return [saved]
+    }
+    return [make()]
+  })
   const [index,setIndex]=useState(0)
   const card=cards[index]
+  useEffect(()=>{write(resumeKey,card)},[resumeKey,card])
   const next=useMemo(()=>cards[index+1]??make(card),[index,cards.length,card.checked])
   const move=(direction:-1|1)=>{
     if(index+direction<0)return
@@ -162,7 +172,7 @@ function MiniPractice({pool,progress,visible,pronounKey,counts,today,practiced,s
 }
 
 function ExamTrainer({
-  state: s, askConfidence, quickAuto,exitTrial,retryTrial,openSettings, autoMini, pronounKey,book,wordAuto,
+  state: s, elapsed, askConfidence, quickAuto,exitTrial,retryTrial,openSettings, autoMini, pronounKey,book,wordAuto,
   counts, pool, progress, today, practiced,
   update,
   saved,
@@ -235,6 +245,10 @@ function ExamTrainer({
     }
   }, [running, s.serial])
   const activeTime = () => banked.current + (running ? performance.now() - launch.current : 0)
+  useLayoutEffect(()=>{
+    elapsed.current=activeTime
+    return ()=>{elapsed.current=()=>0}
+  })
   const skipKey=pronounKey+'.skipCounts'
   const canReorder = index < deck.length && !s.frames[frameKey(deck[index+1])]
   const skips = useMemo(() => mode === 'auto' && q && !result

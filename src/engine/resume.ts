@@ -1,0 +1,70 @@
+import type {Session} from '../components/Trainer'
+import {frameKey,type Frame,type Slide} from './feed.ts'
+import type {Attempt,Exercise,Mode} from './model.ts'
+
+type SavedFrame=Omit<Frame,'result'>&{uid?:string}
+type Snapshot={
+  mode:Mode;tag:string;review:boolean;limit?:number
+  cards:[string,string?][];index:number;frames:Record<string,SavedFrame>
+  trial?:Session['trial'];parent?:Snapshot;bonus?:boolean;quiz?:NonNullable<Session['quizzes']>[number]
+}
+function saveFrame(f:Frame):SavedFrame{
+  return {selected:f.selected,draft:f.draft,elapsed:f.elapsed,confidence:f.confidence,hintUsed:f.hintUsed,uid:f.result?.uid}
+}
+// Store identifiers rather than copies of exercises. Auto will rank the remaining
+// pool again on startup. Fixed sets (including tests) keep their exact order.
+export function checkpoint(s:Session,elapsed=0):Snapshot|undefined{
+  const q=s.deck[s.index]
+  if(!q)return s.returnTo&&checkpoint(s.returnTo)
+  const auto=s.mode==='auto'
+  const from=auto?Math.max(0,s.index-10):0
+  const deck:Slide[]=s.deck.slice(from,auto?s.index+1:undefined)
+  const frames:Snapshot['frames']={}
+  for(const item of deck){
+    const k=frameKey(item)
+    if(s.frames[k])frames[k]=saveFrame(s.frames[k])
+  }
+  frames[frameKey(q)]=saveFrame({...s,elapsed})
+  return {mode:s.mode,tag:s.tag,review:s.review,limit:s.limit,index:s.index-from,
+    cards:deck.map(q=>q.retryKey?[q.id,q.retryKey]:[q.id]),frames,trial:s.trial,
+    parent:s.returnTo&&checkpoint(s.returnTo),bonus:s.bonus,quiz:s.quizzes?.[s.index]}
+}
+
+type Build=(mode:Mode,tag:string,limit?:number,review?:boolean)=>Session
+export function restore(raw:unknown,mode:Mode,pool:Exercise[],history:Attempt[],build:Build):Session|undefined{
+  const items=new Map(pool.map(q=>[q.id,q]))
+  const attempts=new Map(history.map(a=>[a.uid,a]))
+  function decode(s:Snapshot,nested=false):Session|undefined{
+    if(!s||!Array.isArray(s.cards)||!s.cards[s.index]||typeof s.tag!=='string')return
+    if(s.trial){
+      if(nested||typeof s.trial.id!=='string'||![0,1,2,3,4].includes(s.trial.block))return
+    }else if(s.mode!==mode)return
+    const fresh=build(s.mode,s.tag,s.limit,s.review)
+    const deck:Exercise[]=[]
+    const frames:Session['frames']={}
+    for(const [id,retryKey] of s.cards){
+      const q=items.get(id)
+      if(!q)return
+      const card=retryKey?{...q,retryKey}:q
+      const key=frameKey(card)
+      deck.push(card)
+      const saved=s.frames[key]
+      if(!saved)continue
+      const result=saved.uid?attempts.get(saved.uid):null
+      if(result&&result.id!==id||saved.uid&&!result||!Array.isArray(saved.selected)||
+        !saved.selected.every(Number.isInteger)||typeof (saved.draft??'')!=='string')return
+      frames[key]={draft:saved.draft,selected:saved.selected,confidence:saved.confidence,
+        hintUsed:saved.hintUsed,elapsed:Math.max(0,Number(saved.elapsed)||0),result:result??null}
+    }
+    const current=frames[frameKey(deck[s.index])]
+    if(!current)return
+    if(s.mode==='auto'){
+      const used=new Set(deck.map(q=>q.id))
+      deck.push(...fresh.deck.filter(q=>!used.has(q.id)))
+    }
+    if(s.trial&&deck.slice(0,s.index).some(q=>!frames[frameKey(q)]?.result))return
+    return {...fresh,...current,frames,deck,index:s.index,trial:s.trial,returnTo:s.parent&&decode(s.parent,true),
+      bonus:!!s.bonus&&!!s.quiz,quizzes:s.quiz?{[s.index]:s.quiz}:undefined}
+  }
+  try{return decode(raw as Snapshot)}catch{return undefined}
+}

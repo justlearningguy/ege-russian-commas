@@ -1,3 +1,4 @@
+import {read,write} from '../engine/storage'
 import {useEffect,useState} from 'react'
 import {correctPulse} from '../engine/haptics'
 import {Pencil,Trash2} from 'lucide-react'
@@ -64,10 +65,20 @@ export function Vocabulary({storage,book}:{storage:string;book:Lexicon}){
   const [context,setContext]=useState('')
   function clear(){setEditing('');setContext('');setText('');setPos(-1);setMessage('')}
   const [message,setMessage]=useState(''),[remove,setRemove]=useState('')
-  const [run,setRun]=useState<string[]>([])
-  const [active,setActive]=useState<WordCard>()
-  const word=normalizeWord(text)
+  const resumeKey=storage+'.vocabResume'
   const cards=entries(book)
+  const [saved]=useState(()=>read<{id:string;run:string[];answer:string;checked:boolean;stamp:number}|null>(resumeKey,null))
+  const [run,setRun]=useState<string[]>(()=>Array.isArray(saved?.run)?saved.run:[])
+  const [active,setActive]=useState<WordCard|undefined>(()=>{
+    const card=cards.find(c=>c.id===saved?.id)
+    if(saved&&card&&book[card.id].stamp===saved.stamp)
+      return {...card,answer:saved.answer,checked:saved.checked,due:book[card.id].due}
+  })
+  useEffect(()=>{
+    const row=active&&book[active.id]
+    write(resumeKey,active&&row?.due?{id:active.id,answer:active.answer,checked:active.checked,stamp:row.stamp,run}:null)
+  },[active,book,run,resumeKey])
+  const word=normalizeWord(text)
   const today=dayNumber(new Date())
   const due=cards.filter(c=>book[c.id].due<=today)
   function start(list:string[]){

@@ -1596,7 +1596,7 @@ dialog.reader[open] {position:fixed;inset:0;margin:0;padding:env(safe-area-inset
 .word-letters {flex-wrap:wrap}
 .word-letters button {min-width:40px;height:44px;font-size:1.2rem}
 .word-row {border-top:1px solid var(--line);padding:10px 0}
-.word-row>button:first-child {text-align:left;flex:1;min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+.word-row>button:first-child {grid-template-columns:minmax(0,1fr);justify-content:start;justify-items:start;text-align:left;flex:1;min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
 .word-row strong,.word-test strong {color:var(--purple-strong);text-decoration:underline}
 .word-test {text-align:center;overflow-wrap:anywhere}
 .word-gap {margin:32px 0;font-weight:600;font-size:clamp(1.6rem,6vw,2.4rem);overflow-wrap:anywhere}
