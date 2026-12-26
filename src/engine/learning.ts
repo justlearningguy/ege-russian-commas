@@ -2,7 +2,7 @@ import type {Attempt,Exercise} from './model.ts'
 import {dayNumber} from './activity.ts'
 import {nextInterval,type Interval} from './repetition.ts'
 import {fillReview} from './letters.ts'
-import {comparePaper,passageLength} from './paper.ts'
+import {comparePaper,passageLength,passageId,paperById} from './paper.ts'
 
 const spelling:[RegExp,string][]=[
   [/словарн/i,'Словарное слово'],[/раст\/ращ|лаг\/лож|скак\/скоч/i,'Чередование по согласной'],
@@ -65,7 +65,7 @@ export function learning(history:Attempt[]){
         state.wins.clear()
         state.interval=undefined
       }else if(a.id===state.error)state.fixed=true
-      else if(!state.wins.has(a.id)){
+      else if(!a.hintUsed&&a.confidence!=='unsure'&&!state.wins.has(a.id)){
         state.wins.add(a.id)
         state.interval=nextInterval(state.interval,dayNumber(new Date(a.date)))
       }
@@ -82,6 +82,8 @@ export function statusFor(s:Skill){
 export function reasonFor(q:Exercise,h:Attempt[]){
   const last=h.findLast(a=>a.id===q.id)
   if(last)return !last.correct?'Возвращаем неисправленную ошибку.':q.stress?'Пора повторить ударение.':'Повторение знакомой карточки.'
+  const prev=paperById.get(h.at(-1)?.id??'')
+  if(prev&&passageId(q)!==undefined&&passageId(prev)===passageId(q))return 'Ещё один вопрос по тексту, который вы только что прочитали.'
   const skills=learning(h)
   const states=[...q.ruleTags,...topics(q).flat()].map(t=>skills.get(t))
   const count=h.filter(a=>a.task===q.taskNumber).length
@@ -99,10 +101,4 @@ export function load(q:Exercise){
   const score=Math.min(1,size/1700+(text.slice(0,180).match(/[,;:]/g)?.length??0)/80+q.ruleTags.length*.025+(q.answers?.length??0)*.02)
   loads.set(q,score)
   return score
-}
-export type Skips=Record<string,number>
-export function adjustSkips(prev:Skips,q:Exercise,skip:boolean){
-  const next={...prev}
-  for(const key of [q.taskNumber,...q.ruleTags])next[key]=Math.max(0,Math.min(8,(next[key]??0)+(skip?1:-2)))
-  return next
 }

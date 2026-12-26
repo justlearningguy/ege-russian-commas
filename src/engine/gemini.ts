@@ -24,18 +24,19 @@ export function contextFor(q:Exercise,instruction:string,draft:string,selected:n
     контекст:q.stress?.context,соответствия:p?.left,варианты:p?.opts??q.choices,
     ответ:answer,ключ:solution(q),правило:rule,разбор:[detail,readingNotes[q.id]??q.explanation,...rows].join('\n').slice(0,3200)})
 }
-export function payload(context:string,messages:Message[]){
+const weekGuide='Ты репетитор русского языка. По сводке ЕГЭ за последние семь дней дай до 100 слов. Назови конкретный успех, затруднение и одно следующее упражнение с номером. Первичная точность равна числу верных первых ответов, делённому на число новых карточек. Ошибки и проверки включают повторы. Не дели на ноль. При малой выборке укажи неопределённость. Не додумывай причины и динамику.'
+export function payload(context:string,messages:Message[],weekly=false){
   const turns=messages.slice(-5).map(m=>({role:m.role,parts:[{text:m.text.slice(0,1500)}]}))
-  if(context)turns[0].parts.unshift({text:'Данные задания\n'+context+'\n'})
-  return {contents:turns,...(context?{systemInstruction:{parts:[{text:guide}]}}:{}),
+  if(context)turns[0].parts.unshift({text:(weekly?'Сводка за неделю\n':'Данные задания\n')+context+'\n'})
+  return {contents:turns,...(context?{systemInstruction:{parts:[{text:weekly?weekGuide:guide}]}}:{}),
     generationConfig:{maxOutputTokens:context?540:24,thinkingConfig:{thinkingLevel:'minimal'}}}
 }
-export async function ask(key:string,context:string,messages:Message[],controller:AbortController){
+export async function ask(key:string,context:string,messages:Message[],controller:AbortController,weekly=false){
   const timer=setTimeout(()=>controller.abort(),30000)
   try{
     const res=await fetch(endpoint,{method:'POST',signal:controller.signal,credentials:'omit',redirect:'error',
       cache:'no-store',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json','x-goog-api-key':key},
-      body:JSON.stringify(payload(context,messages))})
+      body:JSON.stringify(payload(context,messages,weekly))})
     if(!res.ok)return {error:res.status===429?'Лимит Gemini исчерпан. Попробуйте позже или проверьте квоту.':
       [400,401,403].includes(res.status)?'Gemini отклонил запрос. Проверьте ключ, доступ к модели и регион.':
       'Gemini временно недоступен. Попробуйте позже.'}
@@ -80,6 +81,9 @@ export class GeminiSession{
       }
     }
     return result.error
+  }
+  analyze(stats:string,controller:AbortController){
+    return ask(this.#key,stats,[{role:'user',text:'Разбери мою неделю.'}],controller,true)
   }
   send(context:string,messages:Message[],controller:AbortController){
     return ask(this.#key,context,messages,controller)

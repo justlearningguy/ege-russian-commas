@@ -37,13 +37,27 @@ export function Feed({children, previous, following, serial, visible, move}: {
     const el = root.current!, card = active.current!
     let timeout = 0
     let switching = false
+    // Focus, feedback and Markdown layout can also move the scroll snap point.
+    // Only intentional navigation may commit a change of card.
+    let gesture=false
+    const mark=()=>{gesture=true}
+    const key=(e:KeyboardEvent)=>{
+      if(['PageDown','PageUp','ArrowDown','ArrowUp','Home','End'].includes(e.key))mark()
+    }
+    el.addEventListener('wheel',mark,{passive:true})
+    el.addEventListener('touchmove',mark,{passive:true})
+    el.addEventListener('keydown',key)
     el.scrollTop = card.offsetTop
     const settle = () => {
       if (switching || !el.clientHeight) return
       const y = el.scrollTop
       const before = card.offsetTop - y
       const after = y + el.clientHeight - card.offsetTop - card.offsetHeight
-      if (Math.max(before, after) < el.clientHeight * .5) return
+      if (Math.max(before, after) < el.clientHeight * .5) {gesture=false;return}
+      if(!gesture){
+        el.scrollTop=card.offsetTop+Math.max(0,after>before?card.offsetHeight-el.clientHeight:0)
+        return
+      }
       switching = true
       change.current(before > after ? -1 : 1)
     }
@@ -55,6 +69,9 @@ export function Feed({children, previous, following, serial, visible, move}: {
     el.addEventListener('scrollend', settle)
     return () => {
       clearTimeout(timeout)
+      el.removeEventListener('wheel',mark)
+      el.removeEventListener('touchmove',mark)
+      el.removeEventListener('keydown',key)
       el.removeEventListener('scroll',onScroll)
       el.removeEventListener('scrollend',settle)
     }

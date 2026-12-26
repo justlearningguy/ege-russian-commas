@@ -1459,7 +1459,7 @@ details[open] > summary::after { transform:translateY(-20%) rotate(225deg) }
 }
 .login .primary:hover { color:white }
 [data-theme='night'] .login .primary:hover { color:var(--bg) }
-.game-summary, .auto-prefs, .account { margin-bottom:16px }
+.auto-prefs, .account { margin-bottom:16px }
 .account { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:16px }
 .account div { flex:1; min-width:120px; overflow-wrap:anywhere }
 .account p { font-size:.9rem }
@@ -1597,11 +1597,7 @@ dialog.reader[open] {position:fixed;inset:0;margin:0;padding:env(safe-area-inset
   padding-block:8px;
 }
 
-.day .goal-check {
-  position:absolute; right:-2px; top:-4px; width:15px; height:15px;
-  padding:2px; stroke-width:3; background:var(--green); color:var(--paper);
-  border-radius:50%; box-shadow:0 0 0 2px var(--paper);
-}
+
 .full-review > summary {min-height:44px}
 .full-review:not([open]) {margin-bottom:0}
 html[data-motion=off] *, html[data-motion=off] *::before, html[data-motion=off] *::after {

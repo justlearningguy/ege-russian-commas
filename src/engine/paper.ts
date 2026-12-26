@@ -43,10 +43,13 @@ export async function preparePassages(){
   }
 }
 
+const sources=new Map<string,number>()
+export const passageId=(q:Exercise)=>sources.get(q.id)
 export const paperPool:Exercise[]=bank.rows.map(({task,text,id,...row})=>{
   const taskNumber=task as Task
   const source=text===undefined?undefined:bank.texts[text]
   const paper={...row,body:cleanBody(task,source)}
+  if(text!==undefined&&task>=23)sources.set('reshu-'+task+'-'+id,text)
   if(text!==undefined&&deferred?.[text])waiting.set('reshu-'+task+'-'+id,{text,size:deferred[text]})
   const ruleTags=tags(taskNumber,paper)
   return {id:'reshu-'+task+'-'+id,taskNumber,paper,ruleTags,source:'reshu',origin:'reshu',

@@ -31,19 +31,10 @@ test('№4 — перенос прогресса, закладки, ошибки
   assert.equal(coverage(stressPool,progress.history)[0].errors,1)
   assert.ok(!makeDeck(stressPool,'auto','',progress).includes(q))
 })
-test('Авто меняет номера на протяжении 40 пропусков и помнит недавние пропуски при перезапуске',()=>{
-  const pool = [...base,...stressPool]
-  const seen=[]
-  let rest=pool
-  for(let i=0;i<40;i++){
-    const [next,...tail]=recommend([],rest,Date.now(),seen).deck
-    assert.notEqual(next.taskNumber,seen.at(-1)?.taskNumber)
-    seen.push(next)
-    rest=tail
-  }
-  assert.equal(new Set(seen.map(q=>q.id)).size,40)
-  assert.equal(new Set(seen.map(q=>q.taskNumber)).size,7)
-  assert.ok(!seen.slice(-12).includes(recommend([],pool,Date.now(),seen).deck[0]))
+test('Пропуски не сдвигают повторение ударений',()=>{
+  const q=stressPool[0]
+  const h=[{id:q.id,task:4,date:Date.now()-3*86400000,correct:true,tags:q.ruleTags,mistakes:[],seconds:5}]
+  assert.equal(recommend(h,[...base,q],Date.now(),[q]).deck[0],q)
 })
 const now=Date.now()
 const sample=(id,tag,seconds,failed=false,task=17)=>({
@@ -90,7 +81,7 @@ test('Авто переключается на новую тему после ч
   const unseen=card('unseen',19)
   const pool=[card('weak'),card('other',18),unseen]
   assert.equal(recommend(h,pool,now).deck[0],unseen)
-  assert.notEqual(recommend(h,pool,now,[unseen],true).deck[0],unseen)
+  assert.equal(recommend(h,pool,now,[unseen],true).deck[0],unseen)
 })
 
 test('Новые темы не вытесняют интервальное повторение №4 даже в ход смены номера',()=>{

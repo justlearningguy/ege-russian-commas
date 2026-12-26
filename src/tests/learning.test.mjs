@@ -4,7 +4,7 @@ import {miniTopics} from '../engine/mini.ts'
 import {generate,matches,grade} from '../engine/pronouns.ts'
 import {paperPool} from '../engine/paper.ts'
 import {builtIn,validateProgress} from '../engine/storage.ts'
-import {observations,learning,adjustSkips} from '../engine/learning.ts'
+import {observations,learning} from '../engine/learning.ts'
 import {recommend} from '../engine/recommendation.ts'
 import {activity,dayNumber} from '../engine/activity.ts'
 import {outlook} from '../engine/forecast.ts'
@@ -66,12 +66,9 @@ test('Путь до порога зависит от порядка вытесн
   assert.equal(outlook(h.reverse()).gains[0].steps,1)
   assert.deepEqual(outlook([{...row('a',false),task:22}]).gains,[{task:22,gain:2,steps:4}])
 })
-test('Длительные пропуски ограничены по весу и снимаются практикой',()=>{
-  let skips={}
-  for(let i=0;i<20;i++)skips=adjustSkips(skips,builtIn[0],true)
-  assert.equal(skips[builtIn[0].taskNumber],8)
-  for(let i=0;i<4;i++)skips=adjustSkips(skips,builtIn[0],false)
-  assert.equal(skips[builtIn[0].taskNumber],0)
+test('Сохранённые счётчики пропусков не штрафуют темы',()=>{
+  const first=recommend([],builtIn,now).deck[0]
+  assert.equal(recommend([],builtIn,now,[first],false,[],{[first.taskNumber]:8,[first.ruleTags[0]]:8}).deck[0],first)
 })
 
 import {nextMini,adverbLabel,pronounLabel,suffixFor,bankFor} from '../engine/mini.ts'

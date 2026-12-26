@@ -1,5 +1,5 @@
 import { Dropdown } from './Dropdown'
-import { Flame } from 'lucide-react'
+import { Flame,Zap } from 'lucide-react'
 import type { Mode, Task } from '../engine/model'
 import type { coverage } from '../engine/training'
 import { paronymGroups } from '../engine/paronyms'
@@ -7,7 +7,7 @@ import { stressGroups } from '../engine/stress'
 import { theoryRules as rules } from '../rules'
 
 export type Counts = ReturnType<typeof coverage>
-type Props = { counts: Counts; tag: string } & (
+type Props = { light?:boolean;toggleLight?:()=>void;counts: Counts; tag: string } & (
   | { theory: true; mode: Task | 'pronouns'; change: (task: Task | 'pronouns', tag: string) => void }
   | { theory?: false; today: number; practiced:boolean; openStats: () => void; mode: Mode; change: (mode: Mode, tag: string) => void }
 )
@@ -47,6 +47,8 @@ export function TaskFilters(props: Props) {
             .map(r => ({value:r.id, label:r.title}))]}
           change={value => props.change(mode, value)} />
       )}
+      {mode==='auto'&&props.toggleLight&&<button className="short-switch icon" title="Только короткие задания"
+        aria-label="Только короткие задания" aria-pressed={!!props.light} onClick={props.toggleLight}><Zap/></button>}
       {!props.theory && <button className="daily-count" onClick={props.openStats}
         aria-label={'Решено сегодня — ' + props.today + '. Открыть профиль'} title="Решено сегодня">
         <Flame key={props.today} className={props.practiced ? 'lit' : ''} />{props.today}<span className="desktop-only">сегодня</span>

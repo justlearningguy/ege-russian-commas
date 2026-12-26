@@ -68,17 +68,8 @@ test('Правила доступны в фильтре и в рекоменда
   }
 })
 
-test('Авто после 26 пропусков охватывает весь банк без повторов номеров',()=>{
-  let rest=builtIn
-  const skips=[]
-  for(let i=0;i<78;i++){
-    const [next,...remaining]=recommend([],rest,123456789,skips).deck
-    assert.ok(!skips.slice(-12).some(q=>q.taskNumber===next.taskNumber))
-    skips.push(next)
-    rest=remaining
-  }
-  assert.equal(new Set(skips.map(q=>q.id)).size,78)
-  for(let i=0;i<78;i+=26)assert.equal(new Set(skips.slice(i,i+26).map(q=>q.taskNumber)).size,26)
+test('Старые пропуски не влияют на порядок банка и причину выбора',()=>{
+  assert.deepEqual(recommend([],builtIn,123456789,builtIn.slice(0,26)),recommend([],builtIn,123456789))
 })
 test('После трёх ошибок на разных карточках Авто даёт передышку и возвращается к правилу',()=>{
   const [a,b,c,d]=makeDeck(builtIn,9,'',empty)

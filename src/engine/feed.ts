@@ -25,6 +25,7 @@ export interface FeedState {
 }
 
 export function moveCard(s: FeedState, direction: -1 | 1, elapsed: number, deck = s.deck) {
+  if(direction===1&&!s.result)return
   const index = s.index + direction
   if (index < 0 || index > deck.length) return
   const from = s.deck[s.index]

@@ -36,7 +36,7 @@ test('Повтор в текущей сессии начинается без о
   const back=moveCard({...retry,result:attempt(a,true)},-1,10)
   assert.equal(moveCard(back,-1,10).result,error)
   assert.equal(moveCard(back,1,10).result.correct,true)
-  assert.deepEqual(recommend(h,[b],now,[a],true,[a,b]).deck,[b])
+  assert.deepEqual(recommend(h,[b],now,[a],true,[a,b]).deck,tail)
 })
 test('Старая ошибка не создаёт очередь повторов подряд',()=>{
   const h=[attempt(a,false,now-90000000),attempt(b,false,now-90000000)]

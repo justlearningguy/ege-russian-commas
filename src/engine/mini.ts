@@ -64,7 +64,7 @@ export const suffixFor=(label:string)=>label===pronounLabel?'':'.mini.'+label
 export const bankFor=(topic:string)=>miniTopics.find(t=>t.label===topic)?.bank??words
 
 export type MiniCard=Quiz & {topic:string}
-export function nextMini(labels:string[],memory:(topic:string)=>Memory,day:number,distance:number,recent:string[]):MiniCard|undefined{
+export function nextMini(labels:string[],memory:(topic:string)=>Memory,day:number,distance:number,recent:string[],probe?:string):MiniCard|undefined{
   if(distance<8)return
   const candidates=miniTopics.flatMap(({label,bank})=>{
     if(!labels.includes(label))return []
@@ -76,7 +76,7 @@ export function nextMini(labels:string[],memory:(topic:string)=>Memory,day:numbe
     // Share one budget across all topics. A weak topic gets a head start,
     // but cannot indefinitely displace topics waiting for their first turn.
     const age=recent.indexOf(label)
-    const priority=(missed?5:due?3:0)+(age<0?recent.length:age)
+    const priority=(label===probe&&age!==0?30:0)+(missed?5:due?3:0)+(age<0?recent.length:age)
     const gap=label===pronounLabel?pronounGap(state,day):missed?8:due?10:12
     return [{label,bank,state,priority,gap,age}]
   })

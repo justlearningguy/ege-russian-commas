@@ -1,4 +1,6 @@
-import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from 'react'
+import {weeklyData} from '../engine/weekly'
+import type {Attempt} from '../engine/model'
+import {lazy,Suspense,createContext,useContext,useEffect,useRef,useState,type ReactNode} from 'react'
 import {Send,Sparkles,X} from 'lucide-react'
 import {GeminiSession,type Message} from '../engine/gemini'
 import './gemini.css'
@@ -38,7 +40,7 @@ export function GeminiSettings(){
   const request=useRequest()
   return <section className="sheet block gemini">
     <h2>Gemini · {session.connected?'ключ подключён':'ИИ-помощник'}</h2>
-    <p>Gemini 3.1 Flash-Lite объясняет ошибки по запросу. В Google уходят текущее задание, ваш ответ, разбор и последние реплики. Расходуется квота вашего ключа.</p>
+    <p>Gemini 3.1 Flash-Lite объясняет ошибки по запросу. В Google уходят текущее задание, ваш ответ, разбор и последние реплики. Для анализа недели по запросу отправляется сводная статистика. Расходуется квота вашего ключа.</p>
     <p>Ключ сохраняется на этом устройстве в зашифрованном виде до выхода из аккаунта или удаления. Проверка отправляет короткий запрос.</p>
     <form onSubmit={e=>{
       e.preventDefault()
@@ -98,10 +100,9 @@ export function GeminiChat({context,settings}:{context:()=>string;settings:()=>v
   return <div className="gemini chat" ref={root} onKeyDown={e=>e.stopPropagation()}>
     <header><b>Gemini</b><button className="icon" aria-label="Закрыть чат" onClick={()=>setOpen(false)}><X/></button></header>
     {!session.connected?<><p>Для объяснения нужен ваш ключ Gemini.</p><button className="link" onClick={settings}>Подключить в настройках</button></>:<>
-      <small>ИИ может ошибаться. Не отправляйте личные данные.</small>
       <div aria-live="polite">
         {messages.slice(messages[0]?.role==='user'&&messages[0]?.text==='Объясни мою ошибку простыми словами.'?1:0).map((m,i)=>
-          <p className={m.role} key={i}>{m.text}</p>)}
+          m.role==='model'?<Formatted key={i} text={m.text}/>:<p className="user" key={i}>{m.text}</p>)}
         {request.busy&&<p>Разбираю задание…</p>}
         {error&&<><p>{error}</p><div className="buttons"><button className="link" onClick={()=>send(messages)}>Повторить запрос</button>
           <button className="link" onClick={settings}>Настройки</button></div></>}
@@ -118,4 +119,39 @@ export function GeminiChat({context,settings}:{context:()=>string;settings:()=>v
       </form>
     </>}
   </div>
+}
+
+const Markdown=lazy(()=>import('react-markdown'))
+function Formatted({text}:{text:string}){
+  return <div className="model"><Suspense fallback={<p>{text}</p>}>
+    <Markdown skipHtml allowedElements={['p','strong','em','code','pre','ul','ol','li','br','blockquote','h1','h2','h3','h4','hr']}
+      unwrapDisallowed>{text}</Markdown>
+  </Suspense></div>
+}
+
+const reports=new WeakMap<GeminiSession,{data:string;answer:string}>()
+export function WeeklyAnalysis({history,today,settings}:{history:Attempt[];today:number;settings:()=>void}){
+  const {session}=useContext(Session)!
+  const request=useRequest()
+  const [error,setError]=useState('')
+  const data=weeklyData(history,today)
+  const report=reports.get(session)
+  const cached=report?.data===data?report.answer:undefined
+  return <details className="sheet block gemini weekly">
+    <summary>Персональный анализ недели</summary>
+    <p>Нужен ключ Gemini API. По кнопке отправим в Google сводку за последние 7 дней и точность за предыдущие 7 дней. В сводку не входят тексты заданий, ответы или данные аккаунта.</p>
+    {!session.connected?<button className="link" onClick={settings}>Подключить Gemini в настройках</button>:
+      !data?<p>За неделю пока нет проверенных заданий ЕГЭ.</p>:
+      cached?<Formatted text={cached}/>:<button className="secondary" disabled={request.busy} onClick={()=>{
+        setError('')
+        void request.run(async c=>{
+          const result=await session.analyze(data,c)
+          return ()=>{
+            if(result.text)reports.set(session,{data,answer:result.text})
+            else setError(result.error??'Повторите запрос.')
+          }
+        })
+      }}><Sparkles/>{request.busy?'Анализируем…':'Разобрать неделю'}</button>}
+    {error&&<p role="alert">{error}</p>}
+  </details>
 }

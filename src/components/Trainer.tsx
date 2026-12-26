@@ -1,15 +1,16 @@
 import {GeminiChat} from './Gemini'
 import {contextFor} from '../engine/gemini'
 import {TaskInfo} from './Settings'
-import {QuickCard,TrialEnd} from './Game'
-import {blocks} from '../engine/game'
+import {QuickCard} from './Game'
+import {hintStage,retention,prerequisite} from '../engine/adaptive'
+import {Recall,recallPrompt} from './Recall'
 import {briefExplanation} from '../engine/brief'
 import {microTasks,fragmentTopic,microSuffix,microLabel,quickPick,quickTurn,type Micro} from '../engine/micro'
 import {Vocabulary,WordExercise,useVocabulary} from './Vocabulary'
 import {autoWord,vocabLabel,type WordCard,type Lexicon} from '../engine/vocabulary'
 import {correctPulse} from '../engine/haptics'
 import {recordDrill} from '../sync/drills'
-import {observations,reasonFor,adjustSkips} from '../engine/learning'
+import {observations,reasonFor} from '../engine/learning'
 import {miniTopics,bankFor,nextMini,suffixFor,pronounLabel,type MiniCard} from '../engine/mini'
 import {Dropdown} from './Dropdown'
 import {lazy,Suspense} from 'react'
@@ -23,7 +24,7 @@ import { pairMeaning, editExample, stressNote } from '../engine/wordNotes'
 const Workshop=lazy(()=>import('./Workshop').then(m=>({default:m.Workshop})))
 import { paperGuide } from '../rules/reshu'
 import { PaperEditor, PaperReview } from './PaperEditor'
-import { incomplete,passageLength,preparePassages } from '../engine/paper'
+import { incomplete,passageLength,preparePassages,passageId } from '../engine/paper'
 import { TaskFilters } from './TaskFilters'
 import { Feed, instruction } from './Feed'
 import { SuccessEdge } from './SuccessEdge'
@@ -55,16 +56,15 @@ export interface Session extends FeedState {
   bonus?:boolean
   bonusStart?:number
   quizzes?:Record<number,MiniCard|WordCard|Micro>
-  skips: Exercise[]
+  light?:boolean
   mode: Mode
   tag: string
   review: boolean
   limit?: number
 }
 interface Props {
-  retryTrial:(failed:Exercise[])=>void
+  toggleLight:()=>void
   openSettings:()=>void
-  exitTrial:()=>void
   askConfidence:boolean
   quickAuto:Exercise['taskNumber'][]
   wordAuto:boolean
@@ -81,8 +81,7 @@ interface Props {
   saved: string[]
   save: (id: string) => void
   start: (mode: Mode, tag?: string, limit?: number, review?: boolean) => void
-  record: (a: Attempt, skips?:string[]) => void
-  remember: (ids:string[]) => void
+  record: (a: Attempt) => void
   showTheory: (tag: string) => void
   openStats: () => void
   visible: boolean
@@ -135,7 +134,7 @@ function MiniPractice({pool,progress,visible,pronounKey,counts,today,practiced,s
   useEffect(()=>{write(resumeKey,card)},[resumeKey,card])
   const next=useMemo(()=>cards[index+1]??make(card),[index,cards.length,card.checked])
   const move=(direction:-1|1)=>{
-    if(index+direction<0)return
+    if(index+direction<0||direction===1&&!card.checked)return
     if(direction===1 && !cards[index+1])setCards([...cards,next])
     setIndex(index+direction)
   }
@@ -162,23 +161,23 @@ function MiniPractice({pool,progress,visible,pronounKey,counts,today,practiced,s
       {topic&&choose&&<Dropdown label="Тема" value={topic} options={miniOptions} change={choose}/>}
       <div className="desktop-only card-movement" role="group" aria-label="Переход между заданиями">
         <button className="icon" disabled={!index} aria-label="Предыдущее задание" onClick={()=>move(-1)}><ChevronUp/></button>
-        <button className="icon" aria-label="Следующее задание" onClick={()=>move(1)}><ChevronDown/></button>
+        <button className="icon" disabled={!card.checked} aria-label="Следующее задание" onClick={()=>move(1)}><ChevronDown/></button>
       </div>
     </div>}
-    <Feed serial={index} visible={visible} move={move} previous={index>0&&render(cards[index-1])} following={render(next)}>
+    <Feed serial={index} visible={visible} move={move} previous={index>0&&render(cards[index-1])} following={card.checked&&render(next)}>
       {render(card)}
     </Feed>
   </>
 }
 
 function ExamTrainer({
-  state: s, elapsed, askConfidence, quickAuto,exitTrial,retryTrial,openSettings, autoMini, pronounKey,book,wordAuto,
+  state: s, elapsed, askConfidence, quickAuto,toggleLight,openSettings, autoMini, pronounKey,book,wordAuto,
   counts, pool, progress, today, practiced,
   update,
   saved,
   save,
   start,
-  record, remember,
+  record,
   showTheory,
   openStats,
   visible,
@@ -186,7 +185,6 @@ function ExamTrainer({
   const { mode, tag, deck, index, result, selected } = s
   const q = result && deck[index] ? matchingVariant(deck[index], selected) : deck[index]
   const enabled = (autoMini.length>0||wordAuto||quickAuto.length>0) && mode==='auto'
-  const bonus = enabled && !!s.bonus
   const quizzes=s.quizzes??{}
   const memory=(label:string)=>read<Memory>(pronounKey+suffixFor(label),{schedule:{}})
   const recentKey=pronounKey+'.miniRecent'
@@ -195,18 +193,22 @@ function ExamTrainer({
   const spacingKey=pronounKey+'.autoDistance'
   const distance=()=>read<number>(spacingKey,0)
   const preview=useMemo(()=>{
-    if(!enabled || !q || index<(s.bonusStart??0) || s.quizzes?.[index] || s.frames[frameKey(deck[index+1])])return
+    if(!enabled || !q || !result || index<(s.bonusStart??0) || s.quizzes?.[index] || s.frames[frameKey(deck[index+1])])return
     const recent=read<string[]>(recentKey,[])
     const word=wordAuto?autoWord(book,day,distance()+1,recent,read(pronounKey+'.lastWord','')):undefined
-    const mini=nextMini(autoMini,memory,day,distance()+1,recent.filter(t=>t!==vocabLabel&&t!==microLabel))
+    const mini=nextMini(autoMini,memory,day,distance()+1,recent.filter(t=>t!==vocabLabel&&t!==microLabel),prerequisite(progress.history))
     if(!word&&quickAuto.length&&quickTurn(progress.history,distance()+1,recent.filter(t=>t!==vocabLabel),!!autoMini.length,!!mini)){
       const fragment=quickPick(read(pronounKey+microSuffix,{schedule:{}}),day,pool.filter(item=>quickAuto.includes(item.taskNumber)&&item.id!==q.id&&item.id!==deck[index+1]?.id),progress.history)
       if(fragment)return fragment
     }
     return word??mini
-  },[index,enabled,quickAuto,progress.history,pool,autoMini,book,wordAuto,day,pronounKey,s.frames,s.quizzes,s.bonusStart,deck])
-  const quiz=enabled ? quizzes[index]??preview : undefined
-  const earlier=enabled ? quizzes[index-1] : undefined
+  },[index,result,enabled,quickAuto,progress.history,pool,autoMini,book,wordAuto,day,pronounKey,s.frames,s.quizzes,s.bonusStart,deck])
+
+  const cachedQuiz=quizzes[index]
+  const removed=cachedQuiz&&'word' in cachedQuiz&&!book[cachedQuiz.id]?.due
+  const bonus=enabled&&!!s.bonus&&!!cachedQuiz&&!removed
+  const prior=quizzes[index-1]
+  const earlier=enabled&&prior&&(!('word' in prior)||book[prior.id]?.due)?prior:undefined
   const [reading,setReading]=useState(false)
   const [hint, setHint] = useState(false)
   const feedback = useRef<HTMLDivElement>(null)
@@ -249,17 +251,18 @@ function ExamTrainer({
     elapsed.current=activeTime
     return ()=>{elapsed.current=()=>0}
   })
-  const skipKey=pronounKey+'.skipCounts'
+  const traces=useMemo(()=>retention(progress.history),[progress.history])
   const canReorder = index < deck.length && !s.frames[frameKey(deck[index+1])]
-  const skips = useMemo(() => mode === 'auto' && q && !result
-    ? [...s.skips.filter(item => item.id !== q.id), q].slice(-12) : s.skips, [mode,q,result,s.skips])
   const upcoming = useMemo(() => {
-    if (mode !== 'auto' || !canReorder) return deck
+    if (mode !== 'auto' || !canReorder || !result) return deck
     const retries = s.review ? [] : pool.filter(item=>item.id!==q.id)
-    const rest = recommend(progress.history, deck.slice(index+1), Date.now(), skips, !!result, retries,read(skipKey,{}),q).deck
+    const rest = recommend(progress.history, deck.slice(index+1), Date.now(), [], true, retries,{},q).deck
       .filter(item=>!s.frames[frameKey(item)])
     return [...deck.slice(0,index+1), ...rest]
-  }, [mode,deck,index,progress.history,canReorder,skips,result,pool,s.review,q,s.frames])
+  }, [mode,deck,index,progress.history,canReorder,result,pool,s.review,q,s.frames])
+  const linked=q&&upcoming[index+1]&&passageId(q)!==undefined&&passageId(q)===passageId(upcoming[index+1])
+  const quiz=enabled&&!removed ? cachedQuiz??(linked?undefined:preview) : undefined
+  const locked=bonus?!quiz?.checked:!!q&&!result
   const needsText=waiting||!!(upcoming[index+1]&&passageLength(upcoming[index+1]))
   useEffect(()=>{
     if(!needsText||passageState!=='idle')return
@@ -268,7 +271,7 @@ function ExamTrainer({
     return ()=>{cancelled=true}
   },[needsText,passageState])
   const move = (direction: -1 | 1, queue = direction === 1 ? upcoming : deck) => {
-    if(s.trial&&(direction===-1||!result))return
+    if(direction===1&&locked)return
     if (bonus && !q) {
       const kept={...quizzes}
       delete kept[index]
@@ -286,15 +289,11 @@ function ExamTrainer({
     }
     const change = moveCard(s,direction,activeTime(),queue)
     if (!change) return
-    if(enabled && direction===1 && q && !bonus && !s.frames[frameKey(queue[index+1])] && !s.frames[frameKey(deck[index])]){
+    if(enabled && direction===1 && q && !bonus && !s.frames[frameKey(queue[index+1])] && !s.frames[frameKey(deck[index])]?.result){
       write(spacingKey,Math.min(30,distance()+1))
     }
     const next={...change,bonus:direction===-1 && !!earlier}
-    if (direction === 1 && mode === 'auto' && !result && !bonus) {
-      write(skipKey,adjustSkips(read(skipKey,{}),q,true))
-      remember(skips.map(item => item.id))
-      update({...next, skips})
-    } else update(next)
+    update(next)
   }
   useEffect(()=>{
     if(!visible)return
@@ -310,7 +309,7 @@ function ExamTrainer({
     return ()=>window.removeEventListener('keydown',navigate)
   })
   const trackedDeck=useMemo(()=>deck.filter(q=>q.key!=='pending'),[deck])
-  const {score,skipped} = useMemo(() => sessionSummary(trackedDeck,s.frames), [trackedDeck,s.frames])
+  const {score} = useMemo(() => sessionSummary(trackedDeck,s.frames), [trackedDeck,s.frames])
   const submit = (unknown=false) => {
     if (result) {
       move(1)
@@ -320,7 +319,6 @@ function ExamTrainer({
     const {correct,mistakes}=unknown ? {correct:false,mistakes:q.ruleTags.map(tag=>({tag,kind:'missing' as const}))}:compare(q,selected,s.draft)
     if(unknown)update({draft:'',selected:[]})
     const attempt: Attempt = {
-      ...(s.trial?{trial:s.trial}:{}),
       ...(!unknown&&s.confidence?{confidence:s.confidence}:{}),
       ...(s.hintUsed?{hintUsed:true}:{}),
       uid: crypto.randomUUID(),
@@ -333,7 +331,6 @@ function ExamTrainer({
       mistakes,
       seconds: Math.floor(activeTime() / 1000),
     }
-    if(mode==='auto')write(skipKey,adjustSkips(read(skipKey,{}),q,false))
     correctPulse(correct)
     setJustChecked(attempt.uid)
     update({ result: attempt })
@@ -388,6 +385,7 @@ function ExamTrainer({
     const fresh = active && !!result && result.uid === justChecked
     // A hint must not identify the answer to the first letter of task 22.
     const primary = byTag.get(result?.mistakes[0]?.tag || tag || q.ruleTags[0])
+    const stage=q.stress||q.taskNumber===22?0:Math.min(...q.ruleTags.map(t=>hintStage(traces.get(t))))
     const word = q.grammar ?? q.paronym
     const answerLabel = q.paper ? 'Ответ' : word ? (q.grammar ? 'Строка ' : 'Предложение ') + q.answers[0]+' · '+word.word.toLowerCase()+' →'
       : q.lexical ? (q.lexical.replace ? 'Замена' : 'Убрать')
@@ -418,9 +416,12 @@ function ExamTrainer({
                 <div className="section-id">Задание №{q.taskNumber}</div>
                 <h2>{tag ? topic(tag) : titles[q.taskNumber]}</h2>
                 <div className="q-tools">
-                  <TaskInfo q={q} why={mode==='auto'?()=>reasonFor(q,progress.history):undefined}/>
+                  <TaskInfo q={q} why={mode==='auto'?()=>{
+                    const at=result?progress.history.findIndex(a=>a.uid===result.uid):-1
+                    return reasonFor(q,at===-1?progress.history:progress.history.slice(0,at))
+                  }:undefined}/>
                   {!result&&!q.stress&&<button className="icon" title="На весь экран" aria-label="На весь экран" onClick={()=>setReading(true)}><Maximize2/></button>}
-                  {!result && !s.trial && <button className="icon hint-icon"
+                  {!result && <button className="icon hint-icon"
                     title={hint ? 'Скрыть подсказку' : 'Подсказка'}
                     aria-label={hint ? 'Скрыть подсказку' : 'Подсказка'} aria-expanded={hint}
                     onClick={() => {update({hintUsed:true});setHint(!hint)}}><Lightbulb /></button>}
@@ -436,8 +437,9 @@ function ExamTrainer({
               </div>
                 {active && hint && !result && (
                   <div className="hint" role="status">
-                    <strong>{q.taskNumber===22 ? 'Как определить приём' : primary?.title}</strong>
-                    <p>{q.taskNumber===22 ? paperGuide[22] : q.stress ? q.explanation.split(',')[0] + '.' : primary?.summary}</p>
+                    <strong>{stage===2?'Вспомните правило':q.taskNumber===22 ? 'Как определить приём' : primary?.title}</strong>
+                    <p>{stage?recallPrompt(q.taskNumber):q.taskNumber===22 ? paperGuide[22] : q.stress ? q.explanation.split(',')[0] + '.' : primary?.summary}</p>
+                    {stage>0&&primary&&<details className="breakdown"><summary>Показать правило</summary><p>{primary.summary}</p></details>}
                     {primary && q.taskNumber!==22 && <button className="link" onClick={() => showTheory(primary.id)}>
                       <BookOpen />
                       Открыть теорию
@@ -470,12 +472,13 @@ function ExamTrainer({
                 )}
                 <p className="answer"><b>{answerLabel}</b> {solution(q)}</p>
                 <p className="brief-rule">{briefExplanation(q,selected,draft,result.correct)}</p>
+                {!result.correct&&q.key!=='pending'&&<Recall key={result.uid} result={result}/>}
                 <details className="breakdown full-review" key={result.uid}>
                   <summary>Подробный разбор</summary>
                   {!result.correct && !q.stress && !written && (
                     <Correction deck={upcoming} index={slot} selected={selected}
                       showTheory={showTheory}
-                      practice={s.trial||!canReorder ? undefined : reordered => move(1, reordered)}
+                      practice={!canReorder ? undefined : reordered => move(1, reordered)}
                     />
                   )}
                   {q.positions && (
@@ -531,11 +534,11 @@ function ExamTrainer({
               </div>
             )}
             <div className={'actions' + (!result ? ' checking' : '')}>
-              {!result&&askConfidence&&!s.trial&&(slot%3===0||s.confidence)&&<div className="certainty" role="group" aria-label="Оценка уверенности по желанию">
+              {!result&&askConfidence&&(slot%3===0||s.confidence)&&<div className="certainty" role="group" aria-label="Оценка уверенности по желанию">
                 {(['sure','unsure'] as const).map(value=><button key={value} aria-pressed={active&&s.confidence===value}
                   onClick={()=>update({confidence:s.confidence===value?undefined:value})}>{value==='sure'?'Уверен':'Сомневаюсь'}</button>)}
               </div>}
-              {result && !s.trial && (
+              {result && (
                 <button className="plain"  onClick={() => {
                   const frames = {...s.frames}
                   delete frames[frameKey(item)]
@@ -558,21 +561,19 @@ function ExamTrainer({
   }
   return (
     <>
-      {s.trial&&<div className="trial-line"><b>{blocks[s.trial.block].name}</b><progress aria-label="Прогресс испытания" max={deck.length} value={index+Number(!!result)}/><span>{Math.min(index+1,deck.length)}/{deck.length}</span>
-        <button className="link" onClick={exitTrial}>{q?'Выйти':'Назад'}</button></div>}
-      {visible && !s.trial && <div className="practice-toolbar">
-        <TaskFilters practiced={practiced} today={today} openStats={openStats} mode={mode} tag={tag} counts={counts} change={start} />
+      {visible && <div className="practice-toolbar">
+        <TaskFilters toggleLight={toggleLight} light={s.light} practiced={practiced} today={today} openStats={openStats} mode={mode} tag={tag} counts={counts} change={start} />
         <div className="desktop-only card-movement" role="group" aria-label="Переход между заданиями">
           <button className="icon" disabled={index===0 && !bonus} aria-label="Предыдущее задание"
             title="Предыдущее задание (Shift + ↑)" aria-keyshortcuts="Shift+ArrowUp" onClick={()=>move(-1)}><ChevronUp /></button>
-          <button className="icon" disabled={!q&&!bonus} aria-label="Следующее задание"
+          <button className="icon" disabled={locked||!q&&!bonus} aria-label="Следующее задание"
             title="Следующее задание (Shift + ↓)" aria-keyshortcuts="Shift+ArrowDown" onClick={()=>move(1)}><ChevronDown /></button>
         </div>
       </div>}
       <div className="coverage">
         {s.review && <span>Повторение</span>}
       </div>
-      {!s.trial && special && !!q && (
+      {special && !!q && (
         <div className="run">
           <b>{title}</b>
           <progress value={index + (result ? 1 : 0)} max={deck.length} aria-label="Прогресс" />
@@ -582,26 +583,26 @@ function ExamTrainer({
         </div>
       )}
       <Feed serial={s.serial*2+Number(bonus)} visible={visible} move={move}
-        previous={s.trial?false:bonus?renderCard(index):earlier?renderQuiz(earlier):index > 0 && renderCard(index-1)}
-        following={s.trial&&!result?false:!bonus && quiz?renderQuiz(quiz):bonus&&!q?renderCard(index):q && renderCard(index+1)}>
-      {s.trial&&!q?<TrialEnd session={s} exit={exitTrial} retry={retryTrial}/>:bonus && quiz ? renderQuiz(quiz) : !q ? (
+        previous={bonus?renderCard(index):earlier?renderQuiz(earlier):index > 0 && renderCard(index-1)}
+        following={locked?false:!bonus && quiz?renderQuiz(quiz):bonus&&!q?renderCard(index):q && renderCard(index+1)}>
+      {bonus && quiz ? renderQuiz(quiz) : !q ? (
         <section className="sheet empty">
           {mode === 'saved' ? <Bookmark /> : <ListChecks />}
-          <h2>{heading}</h2>
-          {trackedDeck.length > 0 && <p>За тренировку верно {score} из {trackedDeck.length}
-            {skipped > 0 && ' · Пропущено ' + skipped}</p>}
+          <h2>{s.light?'Коротких заданий больше нет':heading}</h2>
+          {s.light&&<button className="secondary" onClick={toggleLight}>Вернуться к обычной ленте</button>}
+          {trackedDeck.length > 0 && <p>За тренировку верно {score} из {trackedDeck.length}</p>}
           {done && <p>Всего попыток — {progress.history.length}. Точность за всё время — {Math.round(100 * progress.history.filter(a => a.correct).length / progress.history.length)}%.</p>}
           {!done && mode === 'saved' && !deck.length && <p>Добавляйте задания в закладки, чтобы вернуться к ним позже.</p>}
           {!done && errors > 0 && <p>Заданий с ошибками — {errors}.</p>}
           <div className="buttons">
             {enabled&&wordAuto&&<button className="secondary" onClick={()=>start('vocab')}>Мой словарик</button>}
             {enabled&&autoMini.length>0 && <button className="secondary" onClick={()=>start('mini')}>Мини-тренировки</button>}
-            {more && mode !== 'saved' && <button className="primary" onClick={() => start(mode, tag, s.limit)}>
+            {!s.light && more && mode !== 'saved' && <button className="primary" onClick={() => start(mode, tag, s.limit)}>
               {mode === 'mistakes' ? 'Продолжить работу над ошибками' : s.review ? 'К новым заданиям' : 'Продолжить'}
             </button>}
             {errors > 0 && mode !== 'mistakes' && <button className="primary" onClick={() => start('mistakes')}>Работа над ошибками</button>}
             {(!more || mode === 'saved') && nextTask && <button className="secondary" onClick={() => start(nextTask)}>Перейти к №{nextTask}</button>}
-            {canReview && <button className="secondary" onClick={() => start(mode, tag, s.limit, true)}>Повторить решённые</button>}
+            {!s.light&&canReview && <button className="secondary" onClick={() => start(mode, tag, s.limit, true)}>Повторить решённые</button>}
             <button className="secondary" onClick={openStats}>Профиль</button>
           </div>
         </section>

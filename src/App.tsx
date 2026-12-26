@@ -1,7 +1,8 @@
 import {checkpoint,restore} from './engine/resume'
 import {GeminiProvider} from './components/Gemini'
-import {GameSummary} from './components/Game'
-import {journey,challengeDeck,recordGoalCompletion} from './engine/game'
+import {WeeklyAnalysis} from './components/Gemini'
+import {shortCard} from './engine/adaptive'
+import {frameKey} from './engine/feed'
 import {fragmentTopic,microTasks} from './engine/micro'
 import {vocabLabel} from './engine/vocabulary'
 import {miniTopics,pronounLabel} from './engine/mini'
@@ -45,17 +46,14 @@ function currentPage(): Page {
   const id = location.hash.slice(1)
   return Object.hasOwn(pageText, id) ? (id as Page) : 'trainer'
 }
-function buildSession(pool: Exercise[], p: Progress & {skips?:string[]}, mode: Mode, tag = '', limit?: number, review = false,skipCounts={}): Session {
+function buildSession(pool: Exercise[], p: Progress, mode: Mode, tag = '', limit?: number, review = false): Session {
   const deck = makeDeck(pool, mode, tag, p, limit, review)
-  const ids = mode === 'auto' ? p.skips ?? [] : []
-  const skips = Array.isArray(ids) ? ids.slice(-12).flatMap(id => pool.find(q => q.id === id) ?? []) : []
   return {
-    skips,
     mode,
     tag,
     limit,
     review,
-    deck: mode === 'auto' ? recommend(p.history, deck, Date.now(), skips,false,[],skipCounts).deck : deck,
+    deck: mode === 'auto' ? recommend(p.history, deck).deck : deck,
     index: 0,
     selected: [],
     result: null,
@@ -105,23 +103,24 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     return {...raw,history:raw.history.filter(a=>!pending.has(a.id))}
   },[pool,raw])
   const daily = useMemo(() => activity(progress.history,today,tracked), [progress.history,today,tracked])
-  const game=useMemo(()=>journey(progress.history,today),[progress.history,today])
   const modeKey = 'zap.trainer.mode.' + (userId ?? 'local')
   const pronounKey = 'zap.pronouns.' + (userId ?? 'local')
   const drills=useDrillSync(pronounKey,userId)
   const [excluded,setExcluded]=useState(()=>read<Task[]>(modeKey+'.excluded',[]))
-  const autoPool=useMemo(()=>tracked.filter(q=>!excluded.includes(q.taskNumber)),[tracked,excluded])
-  function session(items:Exercise[],p:Progress & {skips?:string[]},mode:Mode,tag='',limit?:number,review=false){
+  const parked=useRef<Session|undefined>(undefined)
+  const shortDeck=useRef<Session|undefined>(undefined)
+  function session(items:Exercise[],p:Progress,mode:Mode,tag='',limit?:number,review=false){
     const allowed=mode==='auto'?items.filter(q=>q.key!=='pending'&&!excluded.includes(q.taskNumber)):items
-    return buildSession(allowed,p,mode,tag,limit,review,read(pronounKey+'.skipCounts',{}))
+    return buildSession(allowed,p,mode,tag,limit,review)
   }
   function configure(next:Task[]){
+    parked.current=shortDeck.current=undefined
     setExcluded(next)
     write(modeKey+'.excluded',next)
     if(s.mode!=='auto')return
-    const fresh=buildSession(tracked.filter(q=>!next.includes(q.taskNumber)),progress,'auto','',undefined,false,read(pronounKey+'.skipCounts',{}))
+    const fresh=buildSession(tracked.filter(q=>!next.includes(q.taskNumber)&&(!s.light||shortCard(q))),progress,'auto','',undefined,false)
     const current=s.deck[s.index]
-    if(!current||next.includes(current.taskNumber))setSession({...fresh,serial:s.serial+1})
+    if(!current||next.includes(current.taskNumber))setSession({...fresh,light:s.light,serial:s.serial+1})
     else setSession({...s,deck:reconcileDeck(s,fresh.deck,true)})
   }
   const miniKey=modeKey+'.miniTopics'
@@ -151,12 +150,15 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     const saved = read<unknown>(modeKey, 'auto')
     const mode = saved === 'vocab' || saved === 'mini' || saved === 'pronouns' || saved === 'saved' || saved === 'mistakes' || (saved === 'import' && extra.length)
       ? saved : pool.find(q => q.taskNumber === saved)?.taskNumber ?? 'auto'
-    return restore(read(resumeKey,null),mode,pool,progress.history,
-      (m,t,limit,review)=>session(pool,progress,m,t,limit,review))??session(pool,progress,mode)
+    const restored=restore(read(resumeKey,null),mode,pool,progress.history,
+      (m,t,limit,review)=>session(pool,progress,m,t,limit,review))
+    return (restored?.trial?restored.returnTo:restored)??session(pool,progress,mode)
   })
+  const autoPool=useMemo(()=>tracked.filter(q=>!excluded.includes(q.taskNumber)&&(!s.light||shortCard(q))),[tracked,excluded,s.light])
   const elapsed=useRef<()=>number>(()=>0)
   useEffect(()=>{
     function save(){
+      if(s.light)return
       const snapshot=checkpoint(s,elapsed.current())
       write(resumeKey,snapshot??null)
     }
@@ -169,19 +171,19 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
       window.removeEventListener('pagehide',save)
     }
   },[s,resumeKey])
-  useEffect(() => { if(!s.trial)write(modeKey, s.mode) }, [modeKey, s.mode,s.trial])
+  useEffect(() => { write(modeKey, s.mode) }, [modeKey, s.mode])
   const lastUpdate = useRef(cloud.remoteUpdate)
   useEffect(() => {
     if (lastUpdate.current === cloud.remoteUpdate) return
     lastUpdate.current = cloud.remoteUpdate
     // A slow restore should not replace a draft or remove previous cards.
     setSession(prev => {
-      if(prev.trial)return prev
+      if(prev.light)return prev
       const fresh = session(pool,progress,prev.mode,prev.tag,prev.limit,prev.review)
       if (!prev.bonus && !prev.index && !prev.draft && !prev.selected.length && !prev.result && !Object.keys(prev.frames).length)
         return {...fresh,serial:prev.serial+1}
       const deck = reconcileDeck(prev,fresh.deck,prev.mode==='saved'||prev.mode==='mistakes')
-      return {...prev,deck,skips:fresh.skips}
+      return {...prev,deck}
     })
   },[cloud.remoteUpdate,pool,progress])
   const [theory, setTheory] = useState<Task|'pronouns'>(typeof s.mode === 'number' || s.mode==='pronouns' ? s.mode : 17)
@@ -205,36 +207,38 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     if (!f) window.scrollTo({ top: 0, behavior: 'instant' })
   }
   const start = (mode: Mode, tag = '', limit?: number, review = false) => {
+    if(mode==='auto'&&s.mode==='auto'&&s.deck[s.index]&&!review&&page==='trainer'){
+      if(s.light)toggleLight()
+      return
+    }
+    parked.current=shortDeck.current=undefined
     setSession({ ...session(pool, progress, mode, tag, limit, review), serial: s.serial + 1 })
     if (typeof mode === 'number' || mode==='pronouns') setTheory(mode)
     go('trainer')
   }
-  function launchTrial(block:number){
-    const deck=challengeDeck(tracked,progress.history,block)
-    setSession({...buildSession([],progress,'saved'),deck,trial:{block,id:crypto.randomUUID()},returnTo:s.returnTo??s,serial:s.serial+1})
-    go('trainer')
-  }
-  function resumeTraining(){
-    if(s.deck[s.index])go('trainer')
-    else start('auto')
-  }
-  function practice(mode:Mode,tag='',ids?:Set<string>){
-    if(ids){
-      const deck=tracked.filter(q=>ids.has(q.id))
-      setSession({...buildSession([],progress,mode),deck,serial:s.serial+1})
-      go('trainer')
-      return
+  function toggleLight(){
+    const item=s.deck[s.index]
+    const current=item?{...s,frames:{...s.frames,[frameKey(item)]:{
+      draft:s.draft,selected:s.selected,result:s.result,elapsed:elapsed.current(),
+      hintUsed:s.hintUsed,confidence:s.confidence
+    }}}:s
+    const target=s.light?parked:shortDeck
+    if(s.light)shortDeck.current=current
+    else{
+      parked.current=current
+      write(resumeKey,checkpoint(current,elapsed.current())??null)
     }
-    start(mode,tag)
-    if(typeof mode!=='number')return
-    const deck=tracked.filter(q=>q.taskNumber===mode&&(!tag||q.ruleTags.includes(tag)))
-    const last=new Map(progress.history.map(a=>[a.id,a]))
-    const priority=(q:Exercise)=>last.get(q.id)?.correct===false?0:!last.has(q.id)?1:2
-    deck.sort((a,b)=>priority(a)-priority(b)||(last.get(a.id)?.date??0)-(last.get(b.id)?.date??0))
-    if(deck.length)setSession({...buildSession([],progress,mode,tag),deck,serial:s.serial+1})
+    const hold=parked.current
+    const activeId=hold?.deck[hold.index]?.id
+    const items=tracked.filter(q=>!excluded.includes(q.taskNumber)&&(s.light||shortCard(q)&&q.id!==activeId))
+    const fresh=buildSession(items,progress,'auto')
+    const saved=target.current
+    const resume=saved&&saved.deck[saved.index]&&items.some(q=>q.id===saved.deck[saved.index].id)
+    const next=resume?{...saved,deck:reconcileDeck(saved,fresh.deck,true)}:fresh
+    setSession({...next,light:!s.light,serial:s.serial+1})
   }
-  const commit = (next:Progress, skips?:string[]) => {
-    cloud.commit(next,skips)
+  const commit = (next:Progress) => {
+    cloud.commit(next)
     setToday(dayNumber(new Date()))
   }
   const save = (id: string) =>
@@ -268,13 +272,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             autoMini={short}
             quickAuto={quick}
             askConfidence={confidence}
-            retryTrial={deck=>setSession({...buildSession([],progress,'mistakes'),deck,serial:s.serial+1})}
-            exitTrial={()=>{
-              const prev=s.returnTo
-              if(!prev)return start('auto')
-              const deck=prev.mode==='auto'?reconcileDeck(prev,makeDeck(autoPool,'auto','',progress),true):prev.deck
-              setSession({...prev,deck,serial:s.serial+1})
-            }}
+            toggleLight={toggleLight}
             today={daily.count(today)} practiced={daily.practiced(today)}
             elapsed={elapsed}
             state={s}
@@ -286,8 +284,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             saved={progress.saved}
             save={save}
             start={start}
-            remember={ids => commit(raw,ids)}
-            record={(a,ids) => commit({ ...raw, history: [...raw.history, recordGoalCompletion(progress.history,a)] },ids)}
+            record={a=>commit({...raw,history:[...raw.history,a]})}
             openSettings={()=>go('settings')} openStats={() => go('stats')}
             showTheory={(tag) => {
               setTheory(byTag.get(tag)!.task)
@@ -308,8 +305,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           /></Suspense>
         )}
         {page === 'stats' && <>
-          <GameSummary start={practice} game={game} history={progress.history} pool={tracked}
-            activeBlock={s.trial?.block} resume={resumeTraining} trial={launchTrial}/>
+          <WeeklyAnalysis history={progress.history} today={today} settings={()=>go('settings')}/>
           <Stats daily={daily} progress={progress} start={start} />
           <details className="sheet block all-progress" open={totalOpen} onToggle={e=>{
             setTotalOpen(e.currentTarget.open)
@@ -354,7 +350,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             size={pool.length} sources={() => go('sources')}
             commit={p => {
               commit(p)
-              setSession({...session(pool, {...p,skips:progress.skips}, s.mode, s.tag, s.limit), serial:s.serial + 1})
+              setSession({...session(pool, p, s.mode, s.tag, s.limit), serial:s.serial + 1})
             }}
           /></>
         )}
@@ -389,7 +385,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           </a>
         ))}
       </nav>
-      {(page==='trainer'&&!s.trial||page==='theory') && <TaskRail counts={counts} theory={page==='theory'}
+      {(page==='trainer'||page==='theory') && <TaskRail counts={counts} theory={page==='theory'}
         mode={page==='theory'?theory:s.mode} choose={mode=>{
           if(page==='theory' && (typeof mode==='number'||mode==='pronouns')){
             setFocus('')

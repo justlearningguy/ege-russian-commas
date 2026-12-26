@@ -16,3 +16,12 @@ dialog.current-source {margin:auto;width:min(420px,92vw);border:1px solid var(--
 .all-progress>summary {font-size:1.13rem;font-weight:650;cursor:pointer}
 .chat {scroll-margin-bottom:var(--dock-clearance)}
 .chat form .primary svg {display:block;width:20px;height:20px}
+.weekly {margin-bottom:16px}
+.weekly summary {font-weight:600;font-size:1.1rem}
+.model {user-select:text;overflow-wrap:anywhere;line-height:1.5;color:var(--ink)}
+.model :is(h1,h2,h3,h4) {font-size:1.03rem;margin:10px 0}
+.model :is(ol,ul,blockquote) {padding-left:1.35em;margin:8px 0}
+.model li {margin:6px 0}
+.model pre {white-space:pre-wrap}
+.model strong {font-weight:750}
+.chat .model p {white-space:normal}

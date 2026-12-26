@@ -60,7 +60,8 @@ test('№5 — 100 карточек, все ключи и альтернатив
 test('№5 — сохранение черновика, перенос ошибок и статистика',()=>{
   const q=paronymPool[0]
   const start={index:0,deck:paronymPool,selected:[],draft:'жилищных',frames:{},result:null,serial:0}
-  assert.equal(moveCard(moveCard(start,1,1000),-1,2000).draft,start.draft)
+  assert.equal(moveCard(start,1,1000),undefined)
+  assert.equal(moveCard(moveCard({...start,result:attempt(q,day(0),false)},1,1000),-1,2000).draft,start.draft)
   const p=mergeProgress({history:[],saved:[]},{history:[attempt(q,day(0),false)],saved:[q.id]})
   assert.deepEqual(makeDeck(paronymPool,'mistakes','',p),[q])
   assert.equal(coverage(paronymPool,p.history).find(x=>x.task===5).errors,1)
