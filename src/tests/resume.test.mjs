@@ -46,10 +46,10 @@ test('Возврат назад и перезапуск сохраняют сл�
   const session={...base('auto'),index:15,result,quizzes:{15:mini},
     frames:{[pool[16].id]:{draft:'черновик',selected:[],elapsed:1234,result:null}}}
   const snap=copy(session)
-  assert.equal(snap.cards.length,12)
+  assert.equal(snap.cards.length,17)
   const next=restore(snap,'auto',pool,[result],()=>({...base('auto'),deck:pool.slice(16)}))
-  assert.equal(next.index,10)
-  assert.deepEqual(next.quizzes[10],mini)
+  assert.equal(next.index,15)
+  assert.deepEqual(next.quizzes[15],mini)
   assert.equal(next.deck[next.index+1].id,pool[16].id)
   assert.equal(next.frames[pool[16].id].draft,'черновик')
   assert.equal(next.deck.filter(q=>q.id===pool[16].id).length,1)

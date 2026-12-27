@@ -48,3 +48,8 @@ test('Хранилище отличает новый вход от обновл�
   assert.notEqual(loginScope('A',token('one',1)),loginScope('B',token('one',1)))
   assert.equal(loginScope('A','bad'),undefined)
 })
+
+test('Чат отличает верное решение от ошибки',()=>{
+  for(const correct of [true,false])
+    assert.equal(JSON.parse(contextFor(builtIn[0],'Условие','',[],'',correct)).верно,correct)
+})

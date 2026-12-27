@@ -26,9 +26,9 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
   const [extraOpen,setExtraOpen] = useState(()=>read<boolean>(keys.extraExpanded,false))
   const { history } = progress
   const recent = history.slice(-period)
-  const first = firstAttempts(history, period)
+  const all = firstAttempts(history,Infinity)
+  const first = all.slice(-period)
   const [detail,setDetail]=useState<number>()
-  const all=firstAttempts(history,Infinity)
   const corrected=new Set<string>(),wrong=new Set<string>()
   const selected=new Set(recent)
   for(const a of history){
@@ -55,7 +55,7 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
       <Forecast history={history} />
       <section className="sheet block accuracy-block">
         <h2 className="accuracy-title">Точность <strong>{first.length ? pct(accuracy(first)) : '—'}</strong></h2>
-        <p>{first.length ? `Верно с первой попытки — ${first.filter(a=>a.correct).length} из ${first.length}. ` : ''}Учитываем последние {period} разных заданий ЕГЭ.</p>
+        <p>{first.length ? `Верно с первой попытки — ${first.filter(a=>a.correct).length} из ${first.length}. ` : ''}Учитываем первые ответы на последние {period} разных заданий ЕГЭ. Повторы не влияют на точность и прогноз.</p>
         <details className="task-stats extra-stats" open={extraOpen} onToggle={e=>{
           setExtraOpen(e.currentTarget.open)
           write(keys.extraExpanded,e.currentTarget.open)

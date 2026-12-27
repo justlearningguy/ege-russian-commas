@@ -41,7 +41,7 @@ export function GeminiSettings(){
   const request=useRequest()
   return <section className="sheet block gemini">
     <h2>Gemini · {session.connected?'ключ подключён':'ИИ-помощник'}</h2>
-    <p>Gemini 3.1 Flash-Lite объясняет ошибки по запросу. В Google уходят текущее задание, ваш ответ, разбор и последние реплики. Для анализа недели по запросу отправляется сводная статистика. Расходуется квота вашего ключа.</p>
+    <p>Gemini 3.1 Flash-Lite разбирает ответы по запросу. В Google уходят текущее задание, ваш ответ, разбор и последние реплики. Для анализа недели по запросу отправляется сводная статистика. Расходуется квота вашего ключа.</p>
     <p>Ключ сохраняется на этом устройстве в зашифрованном виде до выхода из аккаунта или удаления. Проверка отправляет короткий запрос.</p>
     <form onSubmit={e=>{
       e.preventDefault()
@@ -70,7 +70,8 @@ export function GeminiSettings(){
     <small role="status">{status||warning}</small>
   </section>
 }
-export function GeminiChat({context,settings}:{context:()=>string;settings:()=>void}){
+export function GeminiChat({context,settings,correct}:{context:()=>string;settings:()=>void;correct:boolean}){
+  const prompt=correct?'Объясни простыми словами, почему мой ответ верный и как применить правило в похожем задании.':'Объясни мою ошибку простыми словами.'
   const {session}=useContext(Session)!
   const [open,setOpen]=useState(false)
   const [messages,setMessages]=useState<Message[]>([])
@@ -96,13 +97,13 @@ export function GeminiChat({context,settings}:{context:()=>string;settings:()=>v
   }
   if(!open)return <button className="secondary ai-open" onClick={()=>{
     setOpen(true)
-    if(!messages.length)send([{role:'user',text:'Объясни мою ошибку простыми словами.'}])
+    if(!messages.length)send([{role:'user',text:prompt}])
   }}><Sparkles/>Объяснить иначе</button>
   return <div className="gemini chat" ref={root} onKeyDown={e=>e.stopPropagation()}>
     <header><b>Gemini</b><button className="icon" aria-label="Закрыть чат" onClick={()=>setOpen(false)}><X/></button></header>
     {!session.connected?<><p>Для объяснения нужен ваш ключ Gemini.</p><button className="link" onClick={settings}>Подключить в настройках</button></>:<>
       <div aria-live="polite">
-        {messages.slice(messages[0]?.role==='user'&&messages[0]?.text==='Объясни мою ошибку простыми словами.'?1:0).map((m,i)=>
+        {messages.slice(messages[0]?.role==='user'&&messages[0]?.text===prompt?1:0).map((m,i)=>
           m.role==='model'?<Formatted key={i} text={m.text}/>:<p className="user" key={i}>{m.text}</p>)}
         {request.busy&&<p>Разбираю задание…</p>}
         {error&&<><p>{error}</p><div className="buttons"><button className="link" onClick={()=>send(messages)}>Повторить запрос</button>

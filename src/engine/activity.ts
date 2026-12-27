@@ -15,7 +15,7 @@ export function activity(history: Attempt[], today = dayNumber(new Date()), pool
   const practice = new Set<number>()
   const firstSuccess = new Map<string,number>()
   const solved = new Set<string>()
-  for (const a of history) {
+  for (const a of [...history].sort((a,b)=>a.date-b.date)) {
     if (allowed && !allowed.has(a.id)) continue
     const day = dayNumber(new Date(a.date))
     if (day > today) continue
@@ -56,6 +56,6 @@ export function calendar(anchor:number, month:boolean) {
 // Keep the original outcome even when a later retry falls inside the displayed period.
 export function firstAttempts(history: Attempt[], limit: number) {
   const first = new Map<string,Attempt>()
-  for (const a of history) if (!first.has(a.id)) first.set(a.id,a)
+  for (const a of [...history].sort((a,b)=>a.date-b.date)) if (!first.has(a.id)) first.set(a.id,a)
   return Array.from(first.values()).slice(-limit)
 }

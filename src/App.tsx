@@ -114,7 +114,8 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     return buildSession(allowed,p,mode,tag,limit,review)
   }
   function configure(next:Task[]){
-    parked.current=shortDeck.current=undefined
+    parked.current=shortDeck.current=away.current=undefined
+    write(autoKey,null)
     setExcluded(next)
     write(modeKey+'.excluded',next)
     if(s.mode!=='auto')return
@@ -139,13 +140,23 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     setMini(next)
     const enabled=(c:NonNullable<Session['quizzes']>[number])=>
       'micro' in c?next.includes(fragmentTopic(c.task)):c.topic===vocabLabel?words:next.includes(c.topic)
-    setSession(prev=>{
+    const filterMini=(prev:Session)=>{
       const current=prev.quizzes?.[prev.index]
       return {...prev,bonus:prev.bonus&&!!current&&enabled(current),bonusStart:prev.index,
         quizzes:Object.fromEntries(Object.entries(prev.quizzes??{}).filter(([,c])=>enabled(c)))}
-    })
+    }
+    setSession(filterMini)
+    if(away.current)away.current=filterMini(away.current)
+    if(parked.current)parked.current=filterMini(parked.current)
+    if(shortDeck.current)shortDeck.current=filterMini(shortDeck.current)
   }
   const resumeKey=modeKey+'.resume'
+  const autoKey=resumeKey+'.auto'
+  const away=useRef<Session|undefined>(undefined)
+  function resumeAuto(){
+    return away.current??restore(read(autoKey,null),'auto',pool,progress.history,
+      (m,t,limit,review)=>session(pool,progress,m,t,limit,review))
+  }
   const [s, setSession] = useState(() => {
     const saved = read<unknown>(modeKey, 'auto')
     const mode = saved === 'vocab' || saved === 'mini' || saved === 'pronouns' || saved === 'saved' || saved === 'mistakes' || (saved === 'import' && extra.length)
@@ -212,17 +223,30 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
       if(s.light)toggleLight()
       return
     }
-    parked.current=shortDeck.current=undefined
-    setSession({ ...session(pool, progress, mode, tag, limit, review), serial: s.serial + 1 })
+    if(mode!=='auto') leaveAuto()
+    const previous=mode==='auto' && s.mode!=='auto' && !review ? resumeAuto() : undefined
+    const next=previous??session(pool, progress, mode, tag, limit, review)
+    setSession({...next,serial:s.serial+1})
     if (typeof mode === 'number' || mode==='pronouns') setTheory(mode)
     go('trainer')
   }
-  function toggleLight(){
+  function currentSession(){
     const item=s.deck[s.index]
-    const current=item?{...s,frames:{...s.frames,[frameKey(item)]:{
+    return item?{...s,frames:{...s.frames,[frameKey(item)]:{
       second:s.second,draft:s.draft,selected:s.selected,result:s.result,elapsed:elapsed.current(),
       hintUsed:s.hintUsed,confidence:s.confidence
     }}}:s
+  }
+  function leaveAuto(){
+    if(s.mode!=='auto')return
+    away.current=s.deck[s.index]?currentSession():undefined
+    // Keep the regular session on disk even if the short feed is active.
+    const regular=s.light?parked.current:away.current
+    const frame=regular?.deck[regular.index] && regular.frames[frameKey(regular.deck[regular.index])]
+    write(autoKey,regular?checkpoint(regular,frame?.elapsed)??null:null)
+  }
+  function toggleLight(){
+    const current=currentSession()
     const target=s.light?parked:shortDeck
     if(s.light)shortDeck.current=current
     else{
@@ -329,6 +353,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
         </>}
         {page === 'saved' && (
           <Saved items={saved} remove={save} practice={(index) => {
+            leaveAuto()
             const deck = [...saved.slice(index), ...saved.slice(0,index)]
             setSession({...session(pool,progress,'saved'), deck, serial:s.serial+1})
             go('trainer')

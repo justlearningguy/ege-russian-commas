@@ -516,7 +516,7 @@ function ExamTrainer({
                   ? briefExplanation(matchingVariant(item,second.selected),second.selected,second.draft??'',false)
                   : briefExplanation(q,selected,draft,result.correct)}</p>
                 {!result.correct&&q.key!=='pending'&&<Recall key={result.uid} item={q} result={result}/>}
-                <details className="breakdown full-review" key={result.uid}>
+                <details className="breakdown full-review" key={result.uid} open={!!frame?.result}>
                   <summary>Подробный разбор</summary>
                   {!result.correct && !q.stress && !written && (
                     <Correction deck={upcoming} index={slot} selected={selected}
@@ -572,8 +572,8 @@ function ExamTrainer({
                   </div>
                   </>}
                 </details>
-                {active&&visible&&!result.correct&&q.key!=='pending'&&<GeminiChat key={result.uid} settings={openSettings}
-                  context={()=>contextFor(q,instruction(q),draft,selected,primary?.summary??'')}/>}
+                {active&&visible&&q.key!=='pending'&&<GeminiChat correct={result.correct} key={result.uid} settings={openSettings}
+                  context={()=>contextFor(q,instruction(q),draft,selected,primary?.summary??'',result.correct)}/>}
               </div>
             )}
             {!full&&!result&&second&&<div className="retry-note" role="status">{oneError(q,second.selected,second.draft)?'Одна ошибка.':'Есть ошибки.'} Измените ответ или откройте разбор. Учитывается первая попытка.</div>}

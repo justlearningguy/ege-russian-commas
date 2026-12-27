@@ -18,15 +18,14 @@ export function checkpoint(s:Session,elapsed=0):Snapshot|undefined{
   const q=s.deck[s.index]
   if(!q)return s.returnTo&&checkpoint(s.returnTo)
   const auto=s.mode==='auto'
-  const from=auto?Math.max(0,s.index-10):0
   // When looking back the next card can already contain an answer or a draft.
   // Keep the visited portion only, leaving unseen Auto questions to be reranked.
   let end=s.index+1
-  while(auto&&end<s.deck.length&&end<=s.index+10&&s.frames[frameKey(s.deck[end])])end++
-  const deck:Slide[]=s.deck.slice(from,auto?end:undefined)
+  while(auto&&end<s.deck.length&&s.frames[frameKey(s.deck[end])])end++
+  const deck:Slide[]=s.deck.slice(0,auto?end:undefined)
   const quizzes:Session['quizzes']={}
   for(let i=0;i<deck.length;i++){
-    const quiz=s.quizzes?.[from+i]
+    const quiz=s.quizzes?.[i]
     if(quiz)quizzes[i]=quiz
   }
   const frames:Snapshot['frames']={}
@@ -35,7 +34,7 @@ export function checkpoint(s:Session,elapsed=0):Snapshot|undefined{
     if(s.frames[k])frames[k]=saveFrame(s.frames[k])
   }
   frames[frameKey(q)]=saveFrame({...s,elapsed})
-  return {mode:s.mode,tag:s.tag,review:s.review,limit:s.limit,index:s.index-from,
+  return {mode:s.mode,tag:s.tag,review:s.review,limit:s.limit,index:s.index,
     cards:deck.map(q=>q.retryKey?[q.id,q.retryKey]:[q.id]),frames,trial:s.trial,
     parent:s.returnTo&&checkpoint(s.returnTo),bonus:s.bonus,quizzes}
 }

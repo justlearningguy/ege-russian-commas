@@ -1,5 +1,5 @@
 import { ALL_TASKS, type Attempt, type Task } from './model.ts'
-import { dayNumber } from './activity.ts'
+import { dayNumber, firstAttempts } from './activity.ts'
 
 // 2026, test only (essay = 0). https://t-j.ru/perevod-ballov-ege-russkii/
 const scale = [0,3,5,8,10,12,15,17,20,22,24,27,29,32,34,36,37,39,40,42,43,45,46,48,49,51,52,54,55]
@@ -24,12 +24,9 @@ function contribution(task:Task,scores:number[]) {
 
 export function forecast(history:Attempt[]) {
   const windows = new Map<Task,number[]>()
-  const seen = new Set<string>()
   const points:ScorePoint[] = []
   let primary = 0, filled = 0
-  for (const a of [...history].sort((a,b)=>a.date-b.date)) {
-    if (seen.has(a.id)) continue
-    seen.add(a.id)
+  for (const a of firstAttempts(history,Infinity)) {
     const window = windows.get(a.task) ?? []
     primary -= contribution(a.task,window)
     if (window.length===size) window.shift()
@@ -46,11 +43,8 @@ export function forecast(history:Attempt[]) {
 
 // Simulate the same sliding window as the chart, including the oldest score dropping out.
 export function outlook(history:Attempt[]){
-  const seen=new Set<string>()
   const windows=new Map<Task,number[]>()
-  for(const a of [...history].sort((a,b)=>a.date-b.date)){
-    if(seen.has(a.id))continue
-    seen.add(a.id)
+  for (const a of firstAttempts(history,Infinity)) {
     addFirstAnswer(windows,a)
   }
   return windowOutlook(windows)

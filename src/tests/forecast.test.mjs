@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { activity,dayNumber } from '../engine/activity.ts'
+import { activity,dayNumber,firstAttempts } from '../engine/activity.ts'
 import { forecast, outlook } from '../engine/forecast.ts'
 import { ALL_TASKS } from '../engine/model.ts'
 import { paperPool,comparePaper } from '../engine/paper.ts'
@@ -81,4 +81,19 @@ for(const task of ALL_TASKS)test('№'+task+' — зачёт с пятой ка�
     assert.equal(forecast(h)[0].primary,n<5?0:max)
     assert.equal(outlook(h).incomplete.includes(task),n<10)
   }
+})
+
+test('Профиль и прогноз сохраняют первый ответ при синхронизации вне порядка',()=>{
+  const rows=Array.from({length:50},(_,i)=>row(9,i,i!==1))
+  const retry={...row(9,55),id:rows[1].id}
+  const mixed=[retry,...rows.slice().reverse()]
+  assert.deepEqual(firstAttempts(mixed,50),rows)
+  assert.deepEqual(forecast(mixed),forecast(rows))
+  assert.deepEqual(outlook(mixed),outlook(rows))
+  const hits=()=>firstAttempts(mixed,50).filter(a=>a.correct).length
+  mixed.push(row(9,60))
+  assert.equal(hits(),49)
+  mixed.push(row(9,61))
+  assert.equal(hits(),50)
+  assert.equal(mixed[0],retry)
 })
