@@ -37,6 +37,7 @@ export function Feed({children, previous, following, serial, visible, move}: {
     const el = root.current!, card = active.current!
     let timeout = 0
     let switching = false
+    let touching = false
     // Focus, feedback and Markdown layout can also move the scroll snap point.
     // Only intentional navigation may commit a change of card.
     let gesture=false
@@ -49,7 +50,7 @@ export function Feed({children, previous, following, serial, visible, move}: {
     el.addEventListener('keydown',key)
     el.scrollTop = card.offsetTop
     const settle = () => {
-      if (switching || !el.clientHeight) return
+      if (switching || touching || !el.clientHeight) return
       const y = el.scrollTop
       const before = card.offsetTop - y
       const after = y + el.clientHeight - card.offsetTop - card.offsetHeight
@@ -65,10 +66,19 @@ export function Feed({children, previous, following, serial, visible, move}: {
       clearTimeout(timeout)
       timeout = window.setTimeout(settle, 115)
     }
+    // A pause while the finger is down is not the end of a swipe.
+    const begin=()=>{touching=true}
+    const end=()=>{touching=false;onScroll()}
+    el.addEventListener('touchstart',begin,{passive:true})
+    el.addEventListener('touchend',end,{passive:true})
+    el.addEventListener('touchcancel',end,{passive:true})
     el.addEventListener('scroll', onScroll, {passive:true})
     el.addEventListener('scrollend', settle)
     return () => {
       clearTimeout(timeout)
+      el.removeEventListener('touchstart',begin)
+      el.removeEventListener('touchend',end)
+      el.removeEventListener('touchcancel',end)
       el.removeEventListener('wheel',mark)
       el.removeEventListener('touchmove',mark)
       el.removeEventListener('keydown',key)

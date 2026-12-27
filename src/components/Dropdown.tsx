@@ -8,6 +8,7 @@ export function Dropdown({ label, value, options, change }: {
   options: {value:string; label:string}[]
   change: (value: string) => void
 }) {
+  const numbers=options.some(o=>o.value==='26')&&options.some(o=>o.value==='1')
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -76,11 +77,11 @@ export function Dropdown({ label, value, options, change }: {
       }}>
       <span>{options[selected].label}</span><ChevronDown aria-hidden="true" />
     </button>
-    {open && createPortal(<div className="filter-menu" id={id} ref={menu} role="listbox" aria-label={label}>
-      {options.map((item,i) => <div role="option" id={id+i} key={item.value}
+    {open && createPortal(<div className={'filter-menu'+(numbers?' mode-grid':'')} id={id} ref={menu} role="listbox" aria-label={label}>
+      {options.map((item,i) => <div role="option" data-number={numbers&&/^\d+$/.test(item.value)} id={id+i} key={item.value}
         aria-selected={i === selected} className={cursor === i ? 'current' : ''}
         onClick={() => choose(i)}>
-        {item.label}{selected === i && <Check aria-hidden="true" />}
+        <span>{numbers?item.label.split(' · ')[0]:item.label}</span>{numbers&&item.label.includes(' · ')&&<small>{item.label.split(' · ')[1]}</small>}{selected === i && <Check aria-hidden="true" />}
       </div>)}
     </div>,document.body)}
   </>

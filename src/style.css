@@ -1161,7 +1161,7 @@ main {
   background: var(--purple);
   color: var(--paper);
 }
-.dock a:active { transform: scale(.95) }
+.dock a:active { opacity:.8 }
 .back-settings { margin-bottom: 20px }
 .preferences, .saved-items { padding-block: 5px }
 .setting, .saved-row {
@@ -1286,7 +1286,7 @@ main.training-page {
 @media (prefers-reduced-motion:no-preference) {
   .reveal .success-edge path {
     stroke-dasharray:1 1;
-    animation:correct-edge .28s cubic-bezier(.38,0,.32,1) both;
+    animation:correct-edge .42s ease-out both;
   }
   @keyframes correct-edge {
     from { stroke-dashoffset:1; opacity:0 }
@@ -1294,9 +1294,8 @@ main.training-page {
     to { stroke-dashoffset:0; opacity:1 }
   }
   .hint, .feedback { animation:show-note .14s ease-out }
-  @keyframes show-note { from { opacity:0; transform:translateY(6px) } }
-  .check { transition:transform .18s ease,background-color .18s ease }
-  .check:active { transform:scale(.96) }
+  @keyframes show-note { from { opacity:0 } }
+  .check {transition:background-color .14s ease-out,color .14s ease-out}
 }
 .question .q-tools, .q-tools .hint-icon { color:var(--ink) }
 .q-tools .hint-icon[aria-expanded=true] { background:var(--tint) }

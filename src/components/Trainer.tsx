@@ -230,13 +230,14 @@ function ExamTrainer({
     const offset = el.getBoundingClientRect().top - viewport.getBoundingClientRect().top
     const available = el.closest('.feed-slide')!.getBoundingClientRect().bottom - viewport.getBoundingClientRect().bottom
     if (offset > viewport.clientHeight - (result.correct ? 205 : 400))
-      viewport.scrollBy({top:Math.max(0, Math.min(offset-100, available)), behavior:'instant'})
+      viewport.scrollBy({top:Math.max(0, Math.min(offset-100, available)), behavior:document.documentElement.dataset.motion==='off'||matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
   }, [result, visible, s.serial])
   const [inView, setInView] = useState(!document.hidden)
   const launch = useRef(0)
   const [passageState,setPassageState]=useState<'idle'|'ready'|'failed'>('idle')
   const waiting=!!q&&!!passageLength(q)
-  const running = !waiting && !bonus && !!q && !result && visible && inView
+  const canSubmit = !waiting && !bonus && !!q && !result && visible
+  const running = canSubmit && inView
   useEffect(() => {
     const change = () => setInView(!document.hidden)
     document.addEventListener('visibilitychange', change)
@@ -325,7 +326,7 @@ function ExamTrainer({
       move(1)
       return
     }
-    if (!running || (!unknown && (unchanged(s.second,selected,s.draft) || incomplete(q,s.draft) || (q.stress && !selected.length) || ((q.paronym || q.lexical || q.grammar) && !s.draft?.trim())))) return
+    if (!canSubmit || (!unknown && (unchanged(s.second,selected,s.draft) || incomplete(q,s.draft) || (q.stress && !selected.length) || ((q.paronym || q.lexical || q.grammar) && !s.draft?.trim())))) return
     const {correct,mistakes}=unknown ? {correct:false,mistakes:q.ruleTags.map(tag=>({tag,kind:'missing' as const}))}:compare(q,selected,s.draft)
     if(s.second){
       const original=progress.history.find(a=>a.uid===s.second!.uid)
@@ -429,6 +430,9 @@ function ExamTrainer({
     const Editor = q.stress ? StressEditor : SentenceEditor
     const full=active && visible && reading && !result
     const disabled=unchanged(second,selected,draft) || !!q.stress && !selected.length || incomplete(q,draft) || written && !draft.trim()
+    const blockedLabel=disabled&&(q.paper?.left&&incomplete(q,draft)
+      ? 'Выбрано '+draft.replaceAll('_','').length+' из '+q.paper.left.length
+      : second?'Измените ответ':'')
     const editor=q.paper ? <PaperEditor key={q.id} item={q} draft={draft} checked={!!result} submit={()=>submit()}
                     change={draft=>update({draft})}/> : written ? <WordAnswer item={q} draft={draft} change={draft=>update({draft})}
                     checked={!!result} submit={()=>submit()}/> : <Editor
@@ -448,7 +452,7 @@ function ExamTrainer({
             <div className={'question' + (result?.correct ? ' success' : '') + (fresh ? ' reveal' : '')}>
               {result?.correct && <SuccessEdge />}
               <div className="q-head">
-                <div className="section-id">Задание №{q.taskNumber}</div>
+                <div className="section-id">№ {q.taskNumber}</div>
                 <h2>{tag ? topic(tag) : titles[q.taskNumber]}</h2>
                 <div className="q-tools">
                   <TaskInfo q={q} why={mode==='auto'?()=>{
@@ -571,7 +575,7 @@ function ExamTrainer({
                   context={()=>contextFor(q,instruction(q),draft,selected,primary?.summary??'')}/>}
               </div>
             )}
-            {!full&&!result&&second&&<div className="retry-note" role="status">{oneError(q,second.selected,second.draft)?'Одна ошибка.':'Есть ошибки.'} Попробуйте ещё раз или откройте разбор. В статистике останется первый ответ.</div>}
+            {!full&&!result&&second&&<div className="retry-note" role="status">{oneError(q,second.selected,second.draft)?'Одна ошибка.':'Есть ошибки.'} Измените ответ или откройте разбор. Учитывается первая попытка.</div>}
             <div className={'actions' + (!result ? ' checking' : '')}>
               {!result&&!second&&askConfidence&&(slot%3===0||s.confidence)&&<div className="certainty" role="group" aria-label="Оценка уверенности по желанию">
                 {(['sure','unsure'] as const).map(value=><button key={value} aria-pressed={active&&s.confidence===value}
@@ -589,7 +593,7 @@ function ExamTrainer({
                 e.currentTarget.blur()
                 submit()
               }}>
-                {result ? (slot + 1 === upcoming.length ? 'Завершить' : 'Далее') : second?'Ещё раз':'Проверить'}
+                {result ? (slot + 1 === upcoming.length ? 'Завершить' : 'Далее') : blockedLabel || (second?'Ещё раз':'Проверить')}
                 <CornerDownLeft />
               </button>
             </div>

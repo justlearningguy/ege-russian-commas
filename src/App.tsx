@@ -28,6 +28,8 @@ import { activity, dayNumber } from './engine/activity'
 import { Stats } from './components/Analytics'
 import { Sources } from './components/Sources'
 
+import './mobile.css'
+
 const nav = [
   ['theory', 'Теория', BookOpen],
   ['saved', 'Закладки', Bookmark],
@@ -191,6 +193,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   const [focus, setFocus] = useState('')
   useEffect(() => {
     document.documentElement.dataset.theme = night ? 'night' : 'day'
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content',night?'#1a1c19':'#faf8f2')
     write(keys.theme, night)
   }, [night])
   useEffect(() => {

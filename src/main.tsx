@@ -17,3 +17,11 @@ createRoot(document.getElementById('root')!).render(
     </Suspense>
   )}</AuthGate>
 )
+
+window.addEventListener('pointerdown',()=>{
+  delete document.documentElement.dataset.keyboard
+},true)
+window.addEventListener('keydown',e=>{
+  if(!e.altKey&&!e.ctrlKey&&!e.metaKey&&['Tab','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key))
+    document.documentElement.dataset.keyboard='true'
+},true)
