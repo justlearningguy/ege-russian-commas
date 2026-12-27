@@ -4,15 +4,14 @@
   .trainer-root .task-filters,.task-filters{margin:0 6px 4px;align-items:center;gap:6px}
   body .trainer-root .task-dropdown,body .task-filters .task-dropdown{background:transparent;border:0;border-radius:9px;font-size:15px;min-height:44px;padding:6px;gap:8px;font-weight:600;justify-content:flex-start}
   body .trainer-root .task-dropdown:has(+ .filter-current + .short-switch){width:auto;flex:0 0 auto;font-size:21px;letter-spacing:-.05em}
-  .short-switch.icon{background:transparent;min-width:42px;height:42px;border:1px solid var(--line);border-radius:50%}
   .short-switch[aria-pressed=true]{color:var(--purple);background:var(--tint)}
   .daily-count svg {color:var(--purple);fill:var(--tint)}
   main.training-page {padding-top:env(safe-area-inset-top,0px)}
   .trainer-root .task-filters {margin:0 4px;min-height:44px;align-items:center}
   .trainer-root .task-filters .task-dropdown {padding-block:3px;min-height:44px}
   .trainer-root .task-filters .daily-count {min-width:44px;justify-content:center;padding:0 4px}
-  .trainer-root .task-filters .short-switch {height:38px;width:38px;min-width:38px}
-  .trainer-root .task-filters .short-switch svg {width:19px}
+  .short-switch {--bolt-size:38px}
+  .short-switch.icon svg {width:19px;height:19px}
   .trainer-root .task-filters.mini-filters .task-dropdown:first-child {width:auto;max-width:30%}
   .trainer-root .mini-filters .task-dropdown ~ .task-dropdown {max-width:none}
   .heading-theory { margin-bottom:8px }
@@ -56,8 +55,7 @@
   body .dock a,body .dock .dock-trainer,body .dock a:is([aria-current],:hover){width:100%;height:50px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:none;color:var(--muted)}
   body .dock a[aria-current],body .dock .dock-trainer[aria-current]{color:var(--purple);background:none}
   body .dock a[aria-current] svg{stroke-width:2.4}
-  .dock a svg{width:21px;height:21px}
-  .dock a .desktop-only{display:block;font-size:10px;font-weight:560}
+  .dock a svg{width:23px;height:23px}
   .filter-menu.mode-grid{width:min(440px,calc(100% - 20px))!important;left:50%!important;transform:translateX(-50%);max-height:min(var(--room,76dvh),76dvh,615px)!important;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:12px;background:var(--paper);border-radius:19px;box-shadow:0 14px 54px #16181524}
   .mode-grid [role=option]{grid-column:span 2;display:flex;gap:3px;justify-content:center;font-size:13px;text-align:center;min-height:44px;padding:7px 2px;border-radius:10px;background:var(--bg)}
   .mode-grid [data-number=true]{grid-column:span 1;flex-direction:column;font-size:16px;line-height:1.15}

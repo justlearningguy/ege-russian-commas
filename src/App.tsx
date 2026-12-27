@@ -48,6 +48,7 @@ const pageText: Record<Page, [string, string]> = {
 }
 function currentPage(): Page {
   const id = location.hash.slice(1)
+  if (id === 'map') return 'theory'
   return Object.hasOwn(pageText, id) ? (id as Page) : 'trainer'
 }
 function buildSession(pool: Exercise[], p: Progress, mode: Mode, tag = '', limit?: number, review = false): Session {
