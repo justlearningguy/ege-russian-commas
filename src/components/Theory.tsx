@@ -39,7 +39,7 @@ const guide = {
 function RuleContent({r, practice}: {r: Rule; practice: () => void}) {
   const task = r.task
   return <>
-    <p>{r.summary}</p>
+    <p className="principle">{r.summary}</p>
     <div className="pair">
       <div>
         <b>
@@ -60,7 +60,7 @@ function RuleContent({r, practice}: {r: Rule; practice: () => void}) {
       <details className="nuance" key={title}>
         <summary>{title}</summary>
         <p>{note}</p>
-        <div className="illustration">{example}</div>
+        <blockquote className="illustration">{example}</blockquote>
       </details>
     ))}
     <div className="rule-foot">

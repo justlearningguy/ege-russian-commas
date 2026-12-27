@@ -74,12 +74,7 @@ export default function App({ email,userId,scope }: { email:string; userId?:stri
 function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<typeof useProgress>; userId?:string }) {
   const {data:raw,warning} = cloud
   const [page, setPage] = useState(currentPage)
-  const [motion,setMotion]=useState(()=>read('zap.motion',true))
   const [confidence,setConfidence]=useState(()=>read('zap.confidence',false))
-  useEffect(()=>{
-    document.documentElement.dataset.motion=motion?'on':'off'
-    write('zap.motion',motion)
-  },[motion])
   const [night, setNight] = useState(() => read(keys.theme, false))
   const [today, setToday] = useState(() => dayNumber(new Date()))
   useEffect(() => {
@@ -360,7 +355,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           <button className="link" onClick={()=>changeMini(mini.length===options.length?[]:options)}>
             {mini.length===options.length?'Отключить все мини-тренировки':'Включить все мини-тренировки'}</button></details>
           {drills.failed&&<p role="status">Словарик и прогресс мини-тренировок пока сохранены только на устройстве. Повторите синхронизацию.</p>}
-          <Settings motion={motion} toggleMotion={()=>setMotion(!motion)}
+          <Settings
             confidence={confidence} toggleConfidence={()=>{write('zap.confidence',!confidence);setConfidence(!confidence)}}
             sync={userId ? async()=>{drills.retry();await cloud.sync()} : undefined} status={cloud.status} night={night} toggle={() => setNight(!night)} progress={raw}
             size={pool.length} sources={() => go('sources')}

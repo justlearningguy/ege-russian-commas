@@ -1,3 +1,4 @@
+import './install'
 import {Loading} from './components/Loading'
 import { lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -7,7 +8,6 @@ import { AuthGate } from './auth/AuthGate'
 
 const App = lazy(() => import('./App'))
 try {
-  if(localStorage.getItem('zap.motion')==='false')document.documentElement.dataset.motion='off'
   document.documentElement.dataset.theme = localStorage.getItem('zap.theme') === 'true' ? 'night' : 'day'
 } catch { /* Use the default theme if storage is disabled. */ }
 

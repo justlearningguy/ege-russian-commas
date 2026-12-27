@@ -13,7 +13,11 @@ function Notes({items,numbered=false}:{items:typeof articles;numbered?:boolean})
   return items.map(({section,title,text,links})=>
     <details className="nuance" key={section+'-'+links[0][0]}>
       <summary>{numbered&&(section===28?'Итоговое · ':'№'+section+' · ')}{title}</summary>
-      <p>{text}</p>
+      <div className="note-body">{text.split('\n').map((line,i)=>
+        line.startsWith('> ') ? <blockquote className="illustration" key={i}>{line.slice(2)}</blockquote>
+        : line.startsWith('! ') ? <p className="principle" key={i}>{line.slice(2)}</p>
+        : <p key={i}>{line}</p>
+      )}</div>
       {links.map(([id,label])=><a key={id} href={'https://3.shkolkovo.online/theory/'+id+'?SubjectId=2'}
         target="_blank" rel="noopener noreferrer">Школково · {label} ↗</a>)}
     </details>)

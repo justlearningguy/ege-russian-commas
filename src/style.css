@@ -1596,13 +1596,6 @@ dialog.reader[open] {position:fixed;inset:0;margin:0;padding:env(safe-area-inset
 
 .full-review > summary {min-height:44px}
 .full-review:not([open]) {margin-bottom:0}
-html[data-motion=off] *, html[data-motion=off] *::before, html[data-motion=off] *::after {
-  transition:none!important;
-  animation:none!important;
-  scroll-behavior:auto!important;
-}
-html[data-motion=off] button:active {transform:none!important}
-
 .study-notes { overflow-wrap:anywhere }
 .study-notes input { margin-top:0 }
 .study-notes summary { cursor:pointer; line-height:1.45 }
@@ -1630,3 +1623,19 @@ html[data-motion=off] button:active {transform:none!important}
 .rule-entry .rule-foot { margin-bottom:10px }
 .theory-body .rule-foot small { color:var(--muted) }
 .theory-body .rule-foot button { min-height:44px }
+
+.theory-body .illustration {
+  margin:16px 0 6px;
+  border-left:3px solid var(--purple);
+  padding:2px 0 2px 12px;
+  color:var(--ink);
+  line-height:1.48;
+  font-weight:500;
+}
+.theory-body .illustration + .illustration {margin-top:6px}
+.theory-body .illustration + p {margin-top:6px}
+.theory-body .principle {font-weight:600;color:var(--ink)}
+.note-body {margin:12px 0 16px}
+.note-body .principle:not(:first-child) {margin-top:22px}
+.note-body p {line-height:1.52}
+.note-body + a {border-top:1px solid var(--line);padding-top:12px}

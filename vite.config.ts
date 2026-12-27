@@ -18,7 +18,7 @@ export default defineConfig(({ command }) => ({
   }],
   root: 'src',
   base: './',
-  publicDir: false,
+  publicDir: 'public',
   build: { rollupOptions:{output:{manualChunks(id){
     if(id.endsWith('/reshu.json'))return 'reading-bank'
     if(id.endsWith('/shkolkovo.json'))return 'punctuation-bank'

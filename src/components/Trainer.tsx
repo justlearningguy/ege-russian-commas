@@ -231,7 +231,7 @@ function ExamTrainer({
     const offset = el.getBoundingClientRect().top - viewport.getBoundingClientRect().top
     const available = el.closest('.feed-slide')!.getBoundingClientRect().bottom - viewport.getBoundingClientRect().bottom
     if (offset > viewport.clientHeight - (result.correct ? 205 : 400))
-      viewport.scrollBy({top:Math.max(0, Math.min(offset-100, available)), behavior:document.documentElement.dataset.motion==='off'||matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+      viewport.scrollBy({top:Math.max(0, Math.min(offset-100, available)), behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
   }, [result, visible, s.serial])
   const [inView, setInView] = useState(!document.hidden)
   const launch = useRef(0)

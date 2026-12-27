@@ -6,8 +6,8 @@ export function Workshop({ task, compact = false }: { task: Task; compact?: bool
     {workshop[task].map(([title, principle, example, reasoning]) =>
       <details key={title} className="nuance">
         <summary>{title}</summary>
-        <p>{principle}</p>
-        <div className="illustration">{example}</div>
+        <p className="principle">{principle}</p>
+        <blockquote className="illustration">{example}</blockquote>
         <p>{reasoning}</p>
       </details>)}
     <small><a className="link" href={navigatorLink(task)} target="_blank" rel="noreferrer">Навигатор ФИПИ</a></small>
