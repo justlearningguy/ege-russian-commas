@@ -1,22 +1,22 @@
 :root {
   color-scheme: light;
-  --bg: #f8f8fc;
-  --paper: #fff;
-  --ink: #242333;
-  --regular: #3b3a50;
-  --muted: #6c6b80;
-  --quiet: #747387;
-  --purple: #6646d5;
-  --purple-strong: #5634c3;
-  --tint: #f0edff;
-  --line: #e3e2ec;
-  --stroke: #dcdce7;
-  --dot: #bcbacd;
+  --bg: #faf8f2;
+  --paper: #fffef9;
+  --ink: #22241f;
+  --regular: #32352f;
+  --muted: #686a60;
+  --quiet: #6c6d62;
+  --purple: #b83618;
+  --purple-strong: #ad321b;
+  --tint: #ffe7d9;
+  --line: #dedcd3;
+  --stroke: #cbc9bf;
+  --dot: #a19888;
   --green: #267758;
   --red: #b44842;
   --pink: #fdefef;
   --mint: #eaf6ef;
-  --shadow: 0 5px 16px #2d245307, 0 1px 3px #2d245305;
+  --shadow: none;
   --font: 'Onest Variable', Arial, sans-serif;
   --width: 1100px;
   font-family: 'Onest Variable', Arial, sans-serif;
@@ -24,26 +24,30 @@
   color: var(--ink);
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
+  --press: #242720;
+  --pressText: #fffdf7;
 }
 [data-theme='night'] {
   color-scheme: dark;
-  --bg: #171721;
-  --paper: #21212e;
-  --ink: #f4f3ff;
-  --regular: #e0deed;
-  --muted: #b6b4c7;
-  --quiet: #b0aec1;
-  --purple: #b29afc;
-  --purple-strong: #c0acff;
-  --tint: #37304e;
-  --line: #373646;
-  --stroke: #464456;
-  --dot: #77748f;
+  --bg: #1a1c19;
+  --paper: #232622;
+  --ink: #f5f3e9;
+  --regular: #e4e4da;
+  --muted: #b1b3a6;
+  --quiet: #b4b6aa;
+  --purple: #ff9371;
+  --purple-strong: #ff9978;
+  --tint: #472b23;
+  --line: #383c35;
+  --stroke: #4e5148;
+  --dot: #8f9085;
   --green: #81cfaa;
   --red: #f0968f;
   --pink: #452e35;
   --mint: #243e39;
   --shadow: none;
+  --press: #f2efdf;
+  --pressText: #22241e;
 }
 * {
   box-sizing: border-box;
@@ -239,7 +243,7 @@ main {
 }
 [data-theme='night'] .chip[aria-pressed='true'],
 [data-theme='night'] .primary {
-  color: #17112a;
+  color: var(--bg);
 }
 .upload input {
   position: absolute;
@@ -285,7 +289,7 @@ main {
 }
 .q-tools {
   margin-left: auto;
-  margin-right: -9px;
+  margin-right: 0;
   color: var(--muted);
 }
 .instruction {
@@ -1428,27 +1432,14 @@ details[open] > summary::after { transform:translateY(-20%) rotate(225deg) }
   .actions .check svg, .key-help { display:none }
 }
 
-/* Guest view uses decorative shapes only. No exercise is mounted behind it. */
+/* Shared by the login and session check screens. */
 .auth-screen {
   position:relative; isolation:isolate; width:100%; padding:24px 14px;
   display:grid; place-items:center; overflow:hidden; min-height:100dvh;
 }
-.auth-backdrop {
-  position:absolute; inset:0; z-index:-1; pointer-events:none;
-  filter:blur(12px); opacity:.54; padding:5vh 4vw;
-}
-.auth-backdrop div {
-  margin:0 auto 28px; max-width:840px; height:48vh; border-radius:24px;
-  background:var(--paper); border:1px solid var(--stroke); padding:36px;
-}
-.auth-backdrop div:first-child { height:60px; padding:16px }
-.auth-backdrop div::before {
-  content:''; display:block; height:80%; width:88%;
-  background:repeating-linear-gradient(var(--stroke) 0 6px,transparent 6px 34px);
-}
 .login {
   width:min(100%,410px); text-align:center; padding:clamp(20px,5vw,38px);
-  display:grid; justify-items:center; gap:16px; box-shadow:0 14px 52px #1915320c;
+  display:grid; justify-items:center; gap:16px; box-shadow:none; border-radius:18px;
 }
 .login > svg { width:38px; height:38px; color:var(--purple) }
 .login h1 { font-size:2.35rem; margin-top:-8px }
@@ -1458,14 +1449,18 @@ details[open] > summary::after { transform:translateY(-20%) rotate(225deg) }
   display:flex; align-items:center; justify-content:center; gap:9px; margin:0;
   width:100%; min-height:48px; white-space:normal; padding:12px; border-radius:13px;
 }
-.login .primary:hover { color:white }
-[data-theme='night'] .login .primary:hover { color:var(--bg) }
+.login .primary, .login .primary:hover:not(:disabled), [data-theme=night] .login .primary {
+  background:var(--press);border-color:var(--press);color:var(--pressText)
+}
 .auto-prefs, .account { margin-bottom:16px }
 .account { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:16px }
 .account div { flex:1; min-width:120px; overflow-wrap:anywhere }
 .account p { font-size:.9rem }
 .account [role=alert], .login [role=alert] { color:var(--red); flex-basis:100% }
-.auth-loading { margin:auto }
+.auth-loading { min-height:100dvh; display:grid; place-content:center; justify-items:center; gap:8px; text-align:center; padding:16px }
+.auth-loading svg { width:38px; height:38px; color:var(--purple) }
+.auth-loading strong { font-size:2rem; letter-spacing:-.05em; line-height:1.1; color:var(--ink) }
+.auth-loading span { font-size:.95rem }
 
 .paper-editor { overflow-wrap:anywhere; color:var(--ink); font-size:clamp(1rem,1.55vw,1.16rem); line-height:1.5 }
 .paper-editor .choice { display:flex; width:100%; font-size:inherit; line-height:1.45; margin:3px 0 }
@@ -1609,7 +1604,29 @@ html[data-motion=off] *, html[data-motion=off] *::before, html[data-motion=off] 
 html[data-motion=off] button:active {transform:none!important}
 
 .study-notes { overflow-wrap:anywhere }
-.study-notes > summary { font-size:1.05rem; font-weight:600 }
+.study-notes input { margin-top:0 }
 .study-notes summary { cursor:pointer; line-height:1.45 }
 .study-notes a { display:block; padding:6px 0; color:var(--muted); font-size:.91rem; text-underline-offset:3px }
 .study-notes .nuance .nuance { margin:10px 0 0 12px; padding-bottom:0 }
+
+.dictionary input:not(:has(+ small)) {margin-bottom:12px}
+
+.theory-content { min-width:0; overflow-wrap:anywhere }
+.theory-sections {
+  display:flex; flex-wrap:wrap; gap:0 clamp(10px,3vw,26px);
+  border-bottom:1px solid var(--line);
+}
+.theory-sections button {
+  min-height:44px; margin-bottom:-1px; color:var(--muted); font-weight:560;
+  font-size:clamp(.8rem,3.65vw,1rem); border-bottom:2px solid transparent;
+}
+.theory-sections button[aria-pressed=true] { color:var(--purple-strong); border-color:currentColor }
+.theory-rules:has(.rule-entry) { padding-block:6px }
+.theory-rules > h3 { margin:10px 0 8px; font-size:1.13rem }
+.rule-entry + .rule-entry, .theory-rules > h3 + .rule-entry { border-top:1px solid var(--line) }
+.rule-entry > summary { padding-block:13px; color:var(--ink); font-size:1.04rem; line-height:1.35 }
+.rule-entry[open] > summary { color:var(--purple-strong) }
+.rule-entry > p { margin-top:0 }
+.rule-entry .rule-foot { margin-bottom:10px }
+.theory-body .rule-foot small { color:var(--muted) }
+.theory-body .rule-foot button { min-height:44px }

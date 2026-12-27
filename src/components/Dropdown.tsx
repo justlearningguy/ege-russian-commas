@@ -29,6 +29,7 @@ export function Dropdown({ label, value, options, change }: {
       const width = Math.min(document.documentElement.clientWidth - 20, Math.max(300, r.width))
       const below = innerHeight - r.bottom
       const up = below < 240 && r.top > below
+      list.style.setProperty('--room',Math.max(0,(up?r.top:below)-16)+'px')
       Object.assign(list.style, {
         width: width + 'px',
         left: Math.max(10, Math.min(r.left, document.documentElement.clientWidth - width - 10)) + 'px',
@@ -75,7 +76,7 @@ export function Dropdown({ label, value, options, change }: {
         else return
         e.preventDefault()
       }}>
-      <span>{options[selected].label}</span><ChevronDown aria-hidden="true" />
+      <span>{value==='mini'?'Мини':options[selected].label}</span><ChevronDown aria-hidden="true" />
     </button>
     {open && createPortal(<div className={'filter-menu'+(numbers?' mode-grid':'')} id={id} ref={menu} role="listbox" aria-label={label}>
       {options.map((item,i) => <div role="option" data-number={numbers&&/^\d+$/.test(item.value)} id={id+i} key={item.value}

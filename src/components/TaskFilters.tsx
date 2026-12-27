@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Dropdown } from './Dropdown'
 import { Flame,Zap } from 'lucide-react'
 import type { Mode, Task } from '../engine/model'
@@ -7,8 +8,8 @@ import { stressGroups } from '../engine/stress'
 import { theoryRules as rules } from '../rules'
 
 export type Counts = ReturnType<typeof coverage>
-type Props = { light?:boolean;toggleLight?:()=>void;counts: Counts; tag: string } & (
-  | { theory: true; mode: Task | 'pronouns'; change: (task: Task | 'pronouns', tag: string) => void }
+type Props = { children?:ReactNode; light?:boolean;toggleLight?:()=>void;counts: Counts; tag: string } & (
+  | { theory: true; hideFilter?:boolean; mode: Task | 'pronouns'; change: (task: Task | 'pronouns', tag: string) => void }
   | { theory?: false; today: number; practiced:boolean; openStats: () => void; mode: Mode; change: (mode: Mode, tag: string) => void }
 )
 
@@ -28,7 +29,7 @@ export function TaskFilters(props: Props) {
     if (mode === 'import') options.push({value:'import', label:'Загруженные задания'})
   }
   return (
-    <div className="task-filters">
+    <div className={props.children?"task-filters mini-filters":"task-filters"}>
       <Dropdown label={props.theory ? 'Раздел теории' : 'Режим тренировки'} value={String(mode)}
         options={options} change={value => {
           const task = counts.find(t => String(t.task) === value)?.task
@@ -41,7 +42,7 @@ export function TaskFilters(props: Props) {
         {current ? <>№{current.task}{!props.theory && <span>{current.solved}/{current.total}</span>}</>
           : options.find(o=>o.value===mode)?.label}
       </div>
-      {typeof mode === 'number' && (
+      {typeof mode === 'number' && !(props.theory && props.hideFilter) && (
         <Dropdown label={mode===4||mode===5?'Часть речи':'Фильтр по правилу'} value={tag}
           options={[{value:'',label:mode === 4 || mode === 5 ? 'Все части речи' : 'Все правила'}, ...(mode === 4 ? stressGroups : mode === 5 ? paronymGroups : rules).filter(r => r.task === mode)
             .map(r => ({value:r.id, label:r.title}))]}
@@ -49,9 +50,10 @@ export function TaskFilters(props: Props) {
       )}
       {mode==='auto'&&props.toggleLight&&<button className="short-switch icon" title="Только короткие задания"
         aria-label="Только короткие задания" aria-pressed={!!props.light} onClick={props.toggleLight}><Zap/></button>}
+      {props.children}
       {!props.theory && <button className="daily-count" onClick={props.openStats}
         aria-label={'Решено сегодня — ' + props.today + '. Открыть профиль'} title="Решено сегодня">
-        <Flame key={props.today} className={props.practiced ? 'lit' : ''} />{props.today}<span className="desktop-only">сегодня</span>
+        <Flame key={props.today} className={props.practiced ? 'lit' : ''} />{props.today}
       </button>}
     </div>
   )

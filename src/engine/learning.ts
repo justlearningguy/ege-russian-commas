@@ -1,6 +1,6 @@
 import type {Attempt,Exercise} from './model.ts'
 import {dayNumber} from './activity.ts'
-import {nextInterval,type Interval} from './repetition.ts'
+import {lapse,nextInterval,type Interval} from './repetition.ts'
 import {fillReview} from './letters.ts'
 import {comparePaper,passageLength,passageId,paperById} from './paper.ts'
 
@@ -45,7 +45,7 @@ export function observations(q:Exercise,draft:string,unknown=false){
   const failed=new Set(rows.flatMap((row,i)=>unknown||missing.includes(i+1)||extra.includes(i+1)||(!q.paper?.opts&&!correct)?row:[]))
   return {facets:[...new Set(rows.flat())].map(t=>failed.has(t)?'!'+t:t)}
 }
-type Skill={error?:string;fixed:boolean;wins:Set<string>;interval?:Interval}
+type Skill={error?:string;fixed:boolean;wins:Set<string>;interval?:Interval;reset?:Interval}
 const initial=()=>new Map<string,Skill>()
 let prefix:Attempt[]=[],index=initial()
 export function learning(history:Attempt[]){
@@ -63,11 +63,12 @@ export function learning(history:Attempt[]){
         state.error=a.id
         state.fixed=false
         state.wins.clear()
+        state.reset=lapse(state.interval??state.reset,dayNumber(new Date(a.date)))
         state.interval=undefined
       }else if(a.id===state.error)state.fixed=true
       else if(!a.hintUsed&&a.confidence!=='unsure'&&!state.wins.has(a.id)){
         state.wins.add(a.id)
-        state.interval=nextInterval(state.interval,dayNumber(new Date(a.date)))
+        state.interval=nextInterval(state.interval??state.reset,dayNumber(new Date(a.date)))
       }
       index.set(tag,state)
     }

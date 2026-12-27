@@ -10,7 +10,8 @@ import { useEffect, useState } from 'react'
 import { Check, X, PencilLine } from 'lucide-react'
 import { type Task, titles } from '../engine/model'
 import { details } from '../rules/details'
-import { theoryRules as rules } from '../rules'
+import type { Rule } from '../rules'
+import { ruleSections } from '../rules/sections'
 // Emphasise the words around the changed punctuation in both versions.
 function Example({text, other}: {text:string; other:string}) {
   const words = text.split(' '), reference = other.split(' ')
@@ -35,6 +36,45 @@ const guide = {
   20: 'Разделите предложение на крупные смысловые блоки. Определите, как соединены части внутри каждого блока и как связаны сами блоки.',
   21: 'Найдите один и тот же знак в разных предложениях. Для каждого употребления назовите правило, затем выберите все номера с общим основанием.',
 }
+function RuleContent({r, practice}: {r: Rule; practice: () => void}) {
+  const task = r.task
+  return <>
+    <p>{r.summary}</p>
+    <div className="pair">
+      <div>
+        <b>
+          <Check />
+          Верно
+        </b>
+        <Example text={r.good} other={r.bad} />
+      </div>
+      <div>
+        <b>
+          <X />
+          Частая ошибка
+        </b>
+        <Example text={r.bad} other={r.good} />
+      </div>
+    </div>
+    {details[r.id]?.map(([title, note, example]) => (
+      <details className="nuance" key={title}>
+        <summary>{title}</summary>
+        <p>{note}</p>
+        <div className="illustration">{example}</div>
+      </details>
+    ))}
+    <div className="rule-foot">
+      {task>=16&&task<=21&&<small>{r.source}</small>}
+      <button className="link" onClick={practice}>
+        <PencilLine />
+        Потренироваться
+      </button>
+    </div>
+  </>
+}
+
+type Section = 'Правила' | 'Словарь' | 'Разборы' | 'Конспекты'
+
 export function Theory({
   task,
   counts,
@@ -49,74 +89,62 @@ export function Theory({
   start: (t: Task | 'pronouns', tag: string) => void
 }) {
   const [tag, setTag] = useState(focus)
+  const primary = task === 4 || task === 5 ? 'Словарь' : 'Правила'
+  const [section, setSection] = useState<Section>(primary)
   useEffect(() => {
-    if (focus) document.getElementById('rule-' + focus)?.scrollIntoView({ block: 'start' })
+    if (focus) window.scrollTo({ top: 0, behavior: 'instant' })
   }, [focus])
-  if(task==='pronouns')return <>
+  if (task === 'pronouns') return <>
     <TaskFilters theory mode={task} tag="" counts={counts} change={pick}/>
     <PronounGuide practice={()=>start('pronouns','')}/>
   </>
-  return (
-    <>
-      <TaskFilters theory mode={task} tag={tag} counts={counts} change={(next, rule) => {
+
+  const sections: Section[] = [primary, 'Разборы']
+  if (task === 18) sections.push('Словарь')
+  sections.push('Конспекты')
+  const groups = ruleSections(task, tag)
+  const single = groups.length === 1 && groups[0].rules.length === 1
+  return <>
+    <TaskFilters theory mode={task} tag={tag} counts={counts}
+      hideFilter={section !== primary || (single && !tag)}
+      change={(next, rule) => {
         setTag(rule)
         pick(next)
+        window.scrollTo({top:0,behavior:'instant'})
       }} />
-      <div className="stack theory-body">
-        <section className="guide">
-          <h2>{titles[task]}</h2>
-          <p>{guide[task]}</p>
-        </section>
-        <StudyNotes task={task}/>
-        {task === 5 && <PairGuide tag={tag} start={start} />}
-        {task === 4 && <StressDictionary tag={tag} start={start} />}
-        {task === 18 && (!tag || tag === 'intro' || tag === 'false') && <IntroDictionary />}
-        <Workshop task={task} />
-        {rules
-          .filter((r) => r.task === task && (!tag || r.id === tag))
-          .map((r) => (
-            <article key={r.id} id={'rule-' + r.id} className="sheet block rule">
-              <h3>{r.title}</h3>
-              <p>{r.summary}</p>
-              <div className="pair">
-                <div>
-                  <b>
-                    <Check />
-                    Верно
-                  </b>
-                  <Example text={r.good} other={r.bad} />
-                </div>
-                <div>
-                  <b>
-                    <X />
-                    Частая ошибка
-                  </b>
-                  <Example text={r.bad} other={r.good} />
-                </div>
-              </div>
-              {details[r.id]?.map(([title, note, example]) => (
-                <details className="nuance" key={title}>
-                  <summary>{title}</summary>
-                  <p>{note}</p>
-                  <div className="illustration">{example}</div>
-                </details>
-              ))}
-              <div className="rule-foot">
-                <small>{r.source}</small>
-                <button className="link" onClick={() => start(task, r.id)}>
-                  <PencilLine />
-                  Потренировать это правило
-                </button>
-              </div>
-            </article>
-          ))}
-        {task === 7 && <small>Основа теории — <a className="link" href="https://doc.fipi.ru/ege/analiticheskie-i-metodicheskie-materialy/2026/ru_mr_2026.pdf#page=15" target="_blank" rel="noreferrer">методические рекомендации ФИПИ, с. 15–16</a>. Задания и ключи взяты из подборки «РЕШУ ЕГЭ».</small>}
-        {task === 6 && <small>Теория по <a className="link" href="https://doc.fipi.ru/ege/analiticheskie-i-metodicheskie-materialy/2026/ru_mr_2026.pdf" target="_blank" rel="noreferrer">методическим рекомендациям ФИПИ</a>. В тренажёре представлены оба типа задания из подборки «РЕШУ ЕГЭ».</small>}
-        {task in paperGuide && <small>Задания и ключи из подборок «РЕШУ ЕГЭ». Пояснения и примеры подготовлены для тренировки. <a className="link" href="https://fipi.ru/navigator-podgotovki/navigator-ege#ru" target="_blank" rel="noreferrer">Навигатор ФИПИ</a></small>}
-        {task >= 16 && task <= 21 && <small>
-          Основа разбора — <a className="link" href="https://doc.fipi.ru/navigator-podgotovki/navigator-ege/2026/ru-6-punktuacija.pdf#page=2" target="_blank" rel="noreferrer">Навигатор ФИПИ, с. 2–5</a> и материалы КИМ. В раскрывающихся блоках даны учебные иллюстрации правил, включая преобразованные примеры. Они не входят в банк заданий.
-        </small>}
+    <div className="stack theory-body">
+      <section className="guide">
+        <h2>{titles[task]}</h2>
+        <p>{guide[task]}</p>
+      </section>
+      <div className="stack theory-content">
+        <div className="theory-sections" role="group" aria-label="Материалы задания">
+          {sections.map(name => <button key={name} aria-pressed={section === name}
+            onClick={() => setSection(name)}>{name}</button>)}
+        </div>
+        {groups.map(({title, rules}) =>
+          <section hidden={section !== 'Правила'} className="sheet block rule theory-rules" key={title || tag}>
+            {title && <h3>{title}</h3>}
+            {rules.map(r => {
+              const content = <RuleContent r={r} practice={() => start(task, r.id)} />
+              return single
+                ? <article id={'rule-' + r.id} key={r.id}><h3>{r.title}</h3>{content}</article>
+                : <details className="rule-entry" id={'rule-' + r.id} key={r.id}>
+                    <summary>{r.title}</summary>{content}
+                  </details>
+            })}
+          </section>
+        )}
+        {sections.includes('Словарь') && <div hidden={section !== 'Словарь'}>
+          {task === 5 && <PairGuide tag={tag} start={start} />}
+          {task === 4 && <StressDictionary tag={tag} start={start} />}
+          {task === 18 && <IntroDictionary />}
+        </div>}
+        <div hidden={section !== 'Разборы'}><Workshop task={task} /></div>
+        <div hidden={section !== 'Конспекты'}><StudyNotes task={task} /></div>
+        {section === 'Разборы' && (task === 6 || task === 7) &&
+          <small><a className="link" href={'https://doc.fipi.ru/ege/analiticheskie-i-metodicheskie-materialy/2026/ru_mr_2026.pdf'+(task===7?'#page=15':'')} target="_blank" rel="noreferrer">Методические рекомендации ФИПИ</a></small>}
       </div>
-    </>
-  )
+    </div>
+  </>
 }

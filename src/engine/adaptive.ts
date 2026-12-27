@@ -1,7 +1,7 @@
 import type {Attempt,Exercise} from './model.ts'
 import {dayNumber} from './activity.ts'
 import {passageLength} from './paper.ts'
-import {nextInterval,type Interval} from './repetition.ts'
+import {lapse,nextInterval,type Interval} from './repetition.ts'
 
 export function shortCard(q:Exercise){
   if(q.paper?.left||passageLength(q)||[1,2,3,8,21,22,23,24,25,26].includes(q.taskNumber))return false
@@ -9,7 +9,7 @@ export function shortCard(q:Exercise){
   return parts.join(' ').length<=300 && (q.answers?.length??0)<=6
 }
 
-type Trace={examples:Set<string>;days:Set<number>;interval?:Interval;fragile:boolean}
+type Trace={examples:Set<string>;days:Set<number>;interval?:Interval;reset?:Interval;fragile:boolean}
 export function retention(history:Attempt[]){
   const traces=new Map<string,Trace>()
   const recent=new Map<string,number>()
@@ -25,6 +25,7 @@ export function retention(history:Attempt[]){
       if(miss){
         t.examples.clear()
         t.days.clear()
+        t.reset=lapse(t.interval??t.reset,day)
         t.interval=undefined
         t.fragile=true
       }else if(a.hintUsed||a.confidence==='unsure'){
@@ -32,7 +33,7 @@ export function retention(history:Attempt[]){
       }else if(!repeated){
         t.days.add(day)
         t.examples.add(a.id)
-        t.interval=nextInterval(t.interval,day)
+        t.interval=nextInterval(t.interval??t.reset,day)
         if(t.examples.size>=2&&t.days.size>=2)t.fragile=false
       }
       traces.set(tag,t)

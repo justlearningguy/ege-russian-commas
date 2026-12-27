@@ -31,18 +31,22 @@ export function WordAnswer({item,draft,change,checked,submit}:{
 export function PairGuide({tag,start}:{tag:string;start:(n:5,tag:string)=>void}) {
   const [query,setQuery] = useState('')
   const normalize=(s:string)=>s.toLowerCase().trim().replaceAll('ё','е')
+  const term=normalize(query)
+  const groups=paronymGroups.filter(g=>!tag||tag===g.id).map(g=>({
+    ...g,list:paronymPool.filter(q=>q.ruleTags.includes(g.id)&&(!term||
+      normalize([q.paronym!.word,...q.paronym!.keys,q.explanation,pairMeaning(q)].join(' ')).includes(term)))
+  })).filter(g=>g.list.length)
   return <section className="sheet block dictionary">
     <h3>Паронимы в контексте</h3>
     <input type="search" aria-label="Поиск по паронимам" placeholder="Найти слово" value={query}
       onChange={e=>setQuery(e.target.value)} />
-    {paronymGroups.filter(g=>!tag || tag===g.id).map(g=>{
-      const list=paronymPool.filter(q=>q.ruleTags.includes(g.id) &&
-        normalize(q.paronym!.word+' '+q.explanation+' '+pairMeaning(q)).includes(normalize(query)))
+    {!groups.length&&<p role="status">Совпадений нет</p>}
+    {groups.map(g=>{
+      const {list}=g
       return <details className="nuance" key={g.id} open={!!query || !!tag}>
         <summary>{g.title} · {list.length}</summary>
         <p>{g.summary}</p>
         <button className="link" onClick={()=>start(5,g.id)}><PencilLine/>Потренироваться</button>
-        {!list.length && <p>Совпадений нет</p>}
         {list.map(q=><div className="pair-sample" key={q.id}>
           <b>{q.paronym!.word.toLowerCase()} → {q.paronym!.keys[0]}</b>
           <p>{pairMeaning(q)}</p><div className="illustration">{q.explanation}</div>

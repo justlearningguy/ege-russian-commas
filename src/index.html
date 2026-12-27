@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#faf8f2" />
+    <style>html{background:#faf8f2}html[data-theme=night]{background:#1a1c19}</style>
+    <script>
+      try {
+        if (localStorage.getItem('zap.theme') === 'true') {
+          document.documentElement.dataset.theme = 'night'
+          document.querySelector('meta[name=theme-color]').content = '#1a1c19'
+        }
+      } catch {}
+    </script>
     <link rel="icon" href="./rusege.svg?no-inline" type="image/svg+xml" />
     <title>RusEGE</title>
     <meta

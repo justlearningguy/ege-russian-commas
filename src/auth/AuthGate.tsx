@@ -1,3 +1,4 @@
+import {Loading} from '../components/Loading'
 import {eraseGemini,loginScope} from '../engine/geminiVault'
 import { Activity, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
@@ -132,8 +133,7 @@ function TelegramGate({children}: GateProps) {
       {children(checked.email,checked.id,loginScope(checked.id,session.access_token))}
       {unlocked&&scan && <PairDialog key={scan+checked.id} email={checked.email} initial={scan} close={clearScan} />}
     </Activity>}
-    {!unlocked&&<main className="auth-screen">
-    <div className="auth-backdrop" aria-hidden="true"><div /><div /><div /></div>
+    {!unlocked&&(session!==null&&!error ? <Loading>Проверяем вход…</Loading> : <main className="auth-screen">
     <section className="sheet login" aria-labelledby="login-title">
       <Feather aria-hidden />
       <h1 id="login-title">RusEGE</h1>
@@ -141,13 +141,13 @@ function TelegramGate({children}: GateProps) {
         <p>В этом браузере нет открытой сессии. Если вы вошли в приложении, откройте там «Настройки» → «Вход на другом устройстве» и введите код.</p>
         <strong className="pair-code">{displayCode(scan)}</strong>
         <button className="secondary" onClick={clearScan}>Перейти ко входу</button>
-      </> : session === null ? <Login /> : error ? <>
+      </> : session === null ? <Login /> : <>
         <p role="alert">{error}</p>
         <button className="primary" onClick={() => setRetry(n => n+1)}>Повторить проверку</button>
         <Exit />
-      </> : <p role="status">Проверяем вход…</p>}
+      </>}
       <small>После входа прогресс этого браузера синхронизируется с аккаунтом.</small>
     </section>
-  </main>}
+  </main>)}
   </>
 }

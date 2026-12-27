@@ -9,7 +9,7 @@ import {Recall,recallPrompt} from './Recall'
 import {briefExplanation} from '../engine/brief'
 import {microTasks,fragmentTopic,microSuffix,microLabel,quickPick,quickTurn,type Micro} from '../engine/micro'
 import {Vocabulary,WordExercise,useVocabulary} from './Vocabulary'
-import {autoWord,vocabLabel,type WordCard,type Lexicon} from '../engine/vocabulary'
+import {currentWord,autoWord,vocabLabel,type WordCard,type Lexicon} from '../engine/vocabulary'
 import {correctPulse} from '../engine/haptics'
 import {recordDrill} from '../sync/drills'
 import {observations,reasonFor} from '../engine/learning'
@@ -147,7 +147,7 @@ function MiniPractice({pool,progress,visible,pronounKey,counts,today,practiced,s
     if(!visible)return
     const navigate=(event:KeyboardEvent)=>{
       if(!event.shiftKey||event.repeat||!['ArrowUp','ArrowDown'].includes(event.key)||
-        (event.target instanceof HTMLElement && event.target.closest('[role=combobox],[role=option]')))return
+        (event.target instanceof HTMLElement && event.target.closest('input,textarea,[role=combobox],[role=option]')))return
       event.preventDefault()
       move(event.key==='ArrowUp'?-1:1)
     }
@@ -163,8 +163,9 @@ function MiniPractice({pool,progress,visible,pronounKey,counts,today,practiced,s
   }}/>
   return <>
     {visible&&<div className="practice-toolbar">
-      <TaskFilters practiced={practiced} today={today} openStats={openStats} mode={topic?'mini':'pronouns'} tag="" counts={counts} change={start}/>
-      {topic&&choose&&<Dropdown label="Тема" value={topic} options={miniOptions} change={choose}/>}
+      <TaskFilters practiced={practiced} today={today} openStats={openStats} mode={topic?'mini':'pronouns'} tag="" counts={counts} change={start}>
+        {topic&&choose&&<Dropdown label="Тема" value={topic} options={miniOptions} change={choose}/>}
+      </TaskFilters>
       <div className="desktop-only card-movement" role="group" aria-label="Переход между заданиями">
         <button className="icon" disabled={!index} aria-label="Предыдущее задание" onClick={()=>move(-1)}><ChevronUp/></button>
         <button className="icon" disabled={!card.checked} aria-label="Следующее задание" onClick={()=>move(1)}><ChevronDown/></button>
@@ -215,10 +216,10 @@ function ExamTrainer({
   },[index,result,enabled,quickAuto,progress.history,pool,autoMini,book,wordAuto,day,pronounKey,s.frames,s.quizzes,s.bonusStart,deck])
 
   const cachedQuiz=quizzes[index]
-  const removed=cachedQuiz&&'word' in cachedQuiz&&!book[cachedQuiz.id]?.due
+  const removed=cachedQuiz&&'word' in cachedQuiz&&!currentWord(cachedQuiz,book[cachedQuiz.id])
   const bonus=enabled&&!!s.bonus&&!!cachedQuiz&&!removed
   const prior=quizzes[index-1]
-  const earlier=enabled&&prior&&(!('word' in prior)||book[prior.id]?.due)?prior:undefined
+  const earlier=enabled&&prior&&(!('word' in prior)||currentWord(prior,book[prior.id]))?prior:undefined
   const [reading,setReading]=useState(false)
   const [hint, setHint] = useState(false)
   const feedback = useRef<HTMLDivElement>(null)

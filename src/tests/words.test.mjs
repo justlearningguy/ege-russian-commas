@@ -16,7 +16,7 @@ const attempt = (q,date,correct=true)=>({
 test('№4 — интервалы растут, преждевременный повтор не ускоряет их, ошибка сбрасывает',()=>{
   const h=[], word=stressPool[0]
   let d=0
-  for(const interval of [1,3,7,14,30,60,60]){
+  for(const interval of [1,3,8,17,41,82,82]){
     h.push(attempt(word,day(d)),attempt(word,day(d)+5000))
     d+=interval
     assert.equal(dueWords(h,day(d-1)).size,0)

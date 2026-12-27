@@ -4,14 +4,23 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#faf8f2" />
-    <link rel="icon" href="./assets/rusege-TosQ93sK.svg" type="image/svg+xml" />
+    <style>html{background:#faf8f2}html[data-theme=night]{background:#1a1c19}</style>
+    <script>
+      try {
+        if (localStorage.getItem('zap.theme') === 'true') {
+          document.documentElement.dataset.theme = 'night'
+          document.querySelector('meta[name=theme-color]').content = '#1a1c19'
+        }
+      } catch {}
+    </script>
+    <link rel="icon" href="./assets/rusege-D61sETOd.svg" type="image/svg+xml" />
     <title>RusEGE</title>
     <meta
       name="description"
       content="Исправляйте грамматические и лексические ошибки, различайте паронимы, ставьте ударения и запятые, разбирайте правила и повторяйте сложные темы в заданиях №1–26 ЕГЭ по русскому языку."
     />
-    <script type="module" crossorigin src="./assets/index-CPHzoSyw.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-CrWTUfGC.css">
+    <script type="module" crossorigin src="./assets/index-DVp_gOom.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BfHuYLrc.css">
   </head>
   <body>
     <div id="root"></div>

@@ -12,7 +12,7 @@ export function IntroDictionary() {
     <div className="illustration">Некоторым студентам, <b>видимо</b>, не пришло в голову обсудить совместные доклады, поэтому их выступления, к сожалению, не пользовались успехом.</div>
     <input type="search" value={query} onChange={e => setQuery(e.target.value)}
       placeholder="Найти слово или сочетание" aria-label="Поиск вводных слов и сочетаний" />
-    <small role="status">{searching ? words.length ? 'Найдено — ' + words.length : 'В списке нет совпадений. Проверьте написание и роль слова в предложении.' : 'Откройте группу или введите часть слова'}</small>
+    {searching&&<small role="status">{words.length ? 'Найдено — ' + words.length : 'Ничего не найдено'}</small>}
     {groups.map(({title,words}) => {
       const content = <>
         <p className="terms">{words.join(' · ')}</p>
@@ -21,6 +21,5 @@ export function IntroDictionary() {
       return searching ? <div className="matches" key={title}><b>{title}</b>{content}</div>
         : <details className="nuance" key={title}><summary>{title}</summary>{content}</details>
     })}
-    <small>Группы из учебной таблицы. Список показывает возможные вводные употребления.</small>
   </section>
 }

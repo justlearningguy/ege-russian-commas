@@ -1,4 +1,4 @@
-import { nextInterval, type Interval } from './repetition.ts'
+import { lapse, nextInterval, type Interval } from './repetition.ts'
 
 const groups = {
   личные:'[Я] читаю.|[Ты] прав.|[Он] пришёл.|[Она] поёт.|[Оно] растёт.|[Мы] готовы.|[Вы] успели.|[Они] ушли.|Вижу [его].|Позвали [её].|Ждём [их].|Помоги [мне].|У [нас] гости.',
@@ -66,7 +66,7 @@ export function matches(q:Quiz,i:number){
 export function grade(q:Quiz,memory:Memory,day:number):Memory {
   const schedule={...memory.schedule}
   q.items.forEach((w,i)=>{
-    if(!matches(q,i))schedule[w.id]={level:-1,due:day}
+    if(!matches(q,i))schedule[w.id]=lapse(schedule[w.id],day)
     // Rejecting a distractor does not prove the learner knows its category.
     else if(w.group===q.target)schedule[w.id]=nextInterval(schedule[w.id],day)
   })

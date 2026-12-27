@@ -11,7 +11,7 @@ export const fragments=paperPool.flatMap(q=>{
   const length=q.taskNumber===15?p.body!.match(/\(\d\)/g)!.length:p.left?.length??p.opts!.length
   return Array.from({length},(_,i)=>({id:q.id+'-'+i,q,i}))
 })
-export type Micro={topic:string;micro:true;id:string;task:Task;prompt:string;quote:string;options:string[];answer:string;reason:string;pick?:string;checked:boolean}
+export type Micro={topic:string;micro:true;id:string;task:Task;prompt:string;quote:string;options:string[];answer:string;reason:string;pick?:string;checked:boolean;letters?:string;draft?:string;revealed?:boolean}
 function shuffle<T>(items:T[]){
   for(let i=items.length-1;i>0;i--){
     const j=Math.floor(Math.random()*(i+1))
@@ -42,7 +42,7 @@ export function fragment(q:Exercise,i:number):Micro{
     answer=options[task===13?Number(key.includes(String(i+1))!==p.ask.includes('СЛИТНО')):Number(!key.includes(String(i+1)))]
     reason=[r.quote.replaceAll('§',''),r.note,...(r.notes??[])].join('\n')
   }
-  return {topic:microLabel,micro:true,id:q.id+'-'+i,task,prompt,quote,options,answer,reason,checked:false}
+  return {topic:microLabel,micro:true,id:q.id+'-'+i,task,prompt,quote,options,answer,reason,checked:false,letters:p.fill?.[i]}
 }
 export function quickPick(memory:Memory,day:number,pool:Exercise[],history:Attempt[],manual=false){
   const allowed=new Set(pool.map(q=>q.id))

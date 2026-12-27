@@ -1,6 +1,7 @@
 import {addDrill,type DrillCounts} from '../engine/weekly'
 import {fragments,microSuffix,type Micro} from '../engine/micro'
-import {nextInterval} from '../engine/repetition'
+import {lapse,nextInterval} from '../engine/repetition'
+import {drillMetadata,unpackDrill,wordDetails} from './intervals'
 import {correctPulse} from '../engine/haptics'
 import {matches} from '../engine/pronouns'
 import {vocabSuffix,storedCard,type Details,type Lexicon} from '../engine/vocabulary'
@@ -47,7 +48,7 @@ export function recordQuick(key:string,q:Micro,day:number){
   const storage=key+microSuffix
   const m=read<Memory>(storage,{schedule:{}})
   const prev=m.schedule[q.id]
-  const result=correct?nextInterval(prev,day):{level:-1,due:day}
+  const result=correct?nextInterval(prev,day,q.revealed):lapse(prev,day)
   m.schedule[q.id]={...result,synced:false,stamp:Math.max(Date.now(),(prev?.stamp??0)+1)}
   m.previous=[q.id,...m.previous??[]].slice(0,5)
   if(write(storage,m))window.dispatchEvent(new Event(event))
@@ -58,14 +59,14 @@ async function exchange(userId:string,key:string){
   for(const {suffix} of groups){
     const local=read<Memory>(key+suffix,{schedule:{}})
     for(const [id,entry] of Object.entries(local.schedule)){
-      if(!entry.synced)rows.push({item:suffix+'|'+id,level:entry.level,due:entry.due,stamp:entry.stamp??0})
+      if(!entry.synced)rows.push({item:suffix+'|'+id,details:drillMetadata(entry),level:entry.level,due:entry.due,stamp:entry.stamp??0})
     }
   }
   const prefix=vocabSuffix+'|'
   for(const [id,row] of Object.entries(vocabulary(key))){
-    if(!row.synced)rows.push({item:prefix+id,details:row.details??null,level:row.level,due:row.due,stamp:row.stamp})
+    if(!row.synced)rows.push({item:prefix+id,details:drillMetadata(row,wordDetails(id,row)),level:row.level,due:row.due,stamp:row.stamp})
   }
-  const incoming=new Map((await syncDrills(userId,rows)).map(([item,level,due,stamp,details])=>[item,{level,due,stamp,synced:true,...(details?{details}:{})}]))
+  const incoming=new Map((await syncDrills(userId,rows)).map(([item,level,due,stamp,details])=>[item,unpackDrill(level,due,stamp,details)]))
   const book=vocabulary(key)
   let updated=false
   for(const [item,row] of incoming){

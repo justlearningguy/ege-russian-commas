@@ -1,3 +1,4 @@
+import {Loading} from './components/Loading'
 import {proofLabel} from './engine/practice'
 import {checkpoint,restore} from './engine/resume'
 import {GeminiProvider} from './components/Gemini'
@@ -66,7 +67,7 @@ function buildSession(pool: Exercise[], p: Progress, mode: Mode, tag = '', limit
 }
 export default function App({ email,userId,scope }: { email:string; userId?:string;scope?:string }) {
   const cloud = useProgress(userId)
-  if (!cloud.ready) return <p className="auth-loading" role="status">Восстанавливаем прогресс…</p>
+  if (!cloud.ready) return <Loading>Восстанавливаем прогресс…</Loading>
   return <GeminiProvider key={scope??userId} scope={scope}><Workspace email={email} cloud={cloud} userId={userId} /></GeminiProvider>
 }
 function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<typeof useProgress>; userId?:string }) {
@@ -245,11 +246,21 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     cloud.commit(next)
     setToday(dayNumber(new Date()))
   }
-  const save = (id: string) =>
-    commit({
+  const save = (id: string) => {
+    const next = {
       ...raw,
       saved: progress.saved.includes(id) ? progress.saved.filter((k) => k !== id) : [...progress.saved, id],
-    })
+    }
+    commit(next)
+    if (s.mode === 'saved' && !s.trial) {
+      const fresh = session(pool, {...progress, saved: next.saved}, 'saved')
+      if (page === 'saved' && s.deck[s.index]?.id === id) {
+        setSession({...fresh, serial: s.serial + 1})
+      } else {
+        setSession({...s, deck: reconcileDeck(s, fresh.deck, true)})
+      }
+    }
+  }
   const saved = page === 'saved' ? makeDeck(pool, 'saved', '', progress) : []
   const counts = useMemo(() => coverage(tracked,progress.history), [progress.history,tracked])
   const solved = counts.reduce((total, t) => total + t.solved, 0)

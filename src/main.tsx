@@ -1,3 +1,4 @@
+import {Loading} from './components/Loading'
 import { lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/onest'
@@ -12,7 +13,7 @@ try {
 
 createRoot(document.getElementById('root')!).render(
   <AuthGate>{(email,userId,scope) => (
-    <Suspense fallback={<p className="auth-loading" role="status">Загружаем тренажёр…</p>}>
+    <Suspense fallback={<Loading>Загружаем тренажёр…</Loading>}>
       <App key={userId ?? email} email={email} userId={userId} scope={scope} />
     </Suspense>
   )}</AuthGate>

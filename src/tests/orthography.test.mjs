@@ -51,7 +51,7 @@ test('Редактирование старого слова сохраняет 
   assert.equal(card.context,'к условиям')
   card.answer='И'
   assert.ok(matchesWord(card))
-  assert.deepEqual(gradeWord(card,book[id],20),{level:4,due:50})
+  assert.deepEqual(gradeWord(card,book[id],20),{level:4,due:54,pace:1})
 })
 test('Один короткий импульс только за верный ответ, отключение и отсутствие API безопасны',t=>{
   const values=new Map(),pulses=[]

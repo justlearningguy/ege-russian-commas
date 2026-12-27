@@ -24,16 +24,14 @@ export function StudyNotes({task}:{task:Task}){
   const words=normalize(query.trim()).split(/\s+/)
   const searching=!!query.trim()
   const items=articles.filter(row=>searching?words.every(w=>row.search.includes(w)):row.section===task)
-  return <details className="sheet block rule dictionary study-notes">
-    <summary>Конспекты и примеры · №{task}</summary>
+  return <section className="sheet block rule dictionary study-notes" aria-label="Конспекты">
     <input type="search" value={query} onChange={e=>setQuery(e.target.value)}
       placeholder="Поиск по всем конспектам" aria-label="Поиск по всем конспектам"/>
-    <small role="status">{searching?'Найдено — '+items.length:
-      task===2?'К теме №2 подобраны материалы Школково по лексике.':'Краткие пояснения со ссылками на материалы Школково.'}</small>
+    {searching&&<small role="status">{items.length?'Найдено — '+items.length:'Ничего не найдено'}</small>}
     <Notes items={items} numbered={searching}/>
-    {!searching&&[27,28].map(n=><details className="nuance" key={n}>
-      <summary>{n===27?'№27 · Сочинение ЕГЭ':'Итоговое сочинение · аргументы'}</summary>
+    {!searching&&<><h3>Сочинения</h3>{[27,28].map(n=><details className="nuance" key={n}>
+      <summary>{n===27?'№27 · Сочинение ЕГЭ':'Итоговое сочинение'}</summary>
       <Notes items={articles.filter(row=>row.section===n)}/>
-    </details>)}
-  </details>
+    </details>)}</>}
+  </section>
 }

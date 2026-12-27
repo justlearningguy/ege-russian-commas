@@ -1,4 +1,4 @@
-import {nextInterval,type Interval} from './repetition.ts'
+import {lapse,nextInterval,type Interval} from './repetition.ts'
 
 export const vocabLabel='Мой словарик'
 export const vocabSuffix='.words'
@@ -25,6 +25,12 @@ export function storedCard(id:string,entry:Entry){
   if(!card||typeof data.context!=='string'||data.context.length>180)return
   return {...card,id,context:data.context}
 }
+// An exercise opened before a sync must not grade a replacement word.
+export function currentWord(card:WordCard,entry?:Entry){
+  const word=entry?.due&&storedCard(card.id,entry)
+  return !!word&&word.word===card.word&&word.pos===card.pos&&(word.context??'')===(card.context??'')
+}
+
 export function entries(book:Lexicon){
   return Object.keys(book).flatMap(id=>book[id].due>0?storedCard(id,book[id])??[]:[])
     .sort((a,b)=>book[a.id].due-book[b.id].due||book[a.id].stamp-book[b.id].stamp)
@@ -33,7 +39,7 @@ export function matchesWord(card:WordCard){
   return normalizeWord(card.answer)===card.word[card.pos]
 }
 export function gradeWord(card:WordCard,entry:Entry,day:number){
-  return matchesWord(card)?nextInterval(entry,day):{level:-1,due:day}
+  return matchesWord(card)?nextInterval(entry,day):lapse(entry,day)
 }
 // Share the existing bonus slot with mini drills, so they cannot appear back to back.
 export function autoWord(book:Lexicon,day:number,distance:number,recent:string[],previous:string){

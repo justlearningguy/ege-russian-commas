@@ -39,3 +39,36 @@ test('Авто восстанавливает текущую карточку б
   assert.equal(new Set(next.deck).size,next.deck.length)
   assert.equal(checkpoint({...s,index:pool.length}),undefined)
 })
+
+test('Возврат назад и перезапуск сохраняют следующий черновик и мини-тренировку с правильным индексом',()=>{
+  const mini={topic:'Быстрые задания',micro:true,checked:true,options:['Да','Нет'],answer:'Да'}
+  const result={id:pool[15].id,uid:'done',correct:true}
+  const session={...base('auto'),index:15,result,quizzes:{15:mini},
+    frames:{[pool[16].id]:{draft:'черновик',selected:[],elapsed:1234,result:null}}}
+  const snap=copy(session)
+  assert.equal(snap.cards.length,12)
+  const next=restore(snap,'auto',pool,[result],()=>({...base('auto'),deck:pool.slice(16)}))
+  assert.equal(next.index,10)
+  assert.deepEqual(next.quizzes[10],mini)
+  assert.equal(next.deck[next.index+1].id,pool[16].id)
+  assert.equal(next.frames[pool[16].id].draft,'черновик')
+  assert.equal(next.deck.filter(q=>q.id===pool[16].id).length,1)
+})
+test('Удалённые закладки и исправленные ошибки не возвращаются в очередь после перезапуска',()=>{
+  for(const mode of ['saved','mistakes']){
+    const snap=copy({...base(mode),deck:pool.slice(0,3)})
+    const next=restore(snap,mode,pool,[],()=>({...base(mode),deck:[pool[0],pool[2],pool[4]]}))
+    assert.deepEqual(next.deck.map(q=>q.id),[pool[0],pool[2],pool[4]].map(q=>q.id))
+  }
+})
+
+test('При открытии изменившейся подборки сохраняется ввод, пустая карточка заменяется',()=>{
+  for(const mode of ['saved','mistakes']){
+    const build=()=>({...base(mode),deck:[pool[1]]})
+    const s={...base(mode),deck:pool.slice(0,2)}
+    assert.equal(restore(copy(s),mode,pool,[],build).deck[0],pool[1])
+    const editing=restore(copy({...s,draft:'начал'}),mode,pool,[],build)
+    assert.equal(editing.deck[0],pool[0])
+    assert.equal(editing.draft,'начал')
+  }
+})

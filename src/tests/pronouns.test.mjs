@@ -41,7 +41,7 @@ test('Интервалы слова, досрочное повторение, с
   assert.deepEqual(second.schedule[id],{level:1,due:14})
   const missed=grade({...q,picks:[]},second,12)
   assert.equal(missed.schedule[id].level,-1)
-  assert.deepEqual(grade(q,missed,12).schedule[id],{level:0,due:13})
+  assert.deepEqual(grade(q,missed,12).schedule[id],{level:0,due:13,pace:-2})
   const retry=generate({...missed,last:undefined},12)
   assert.equal(retry.target,q.target)
 })

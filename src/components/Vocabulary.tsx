@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react'
 import {correctPulse} from '../engine/haptics'
 import {Pencil,Trash2} from 'lucide-react'
 import {dayDate,dayNumber} from '../engine/activity'
-import {entries,gradeWord,matchesWord,normalizeWord,validWord,vocabLabel,wordCard,type Lexicon,type WordCard} from '../engine/vocabulary'
+import {currentWord,entries,gradeWord,matchesWord,normalizeWord,validWord,vocabLabel,wordCard,type Lexicon,type WordCard} from '../engine/vocabulary'
 import {vocabEvent,vocabulary,saveWord} from '../sync/drills'
 
 export function useVocabulary(storage:string){
@@ -31,7 +31,7 @@ export function WordExercise({card,storage,change,advance}:{card:WordCard;storag
     if(checked)return advance()
     if(!/^[а-яё]$/i.test(answer))return
     const entry=vocabulary(storage)[card.id]
-    if(!entry?.due)return advance()
+    if(!entry?.due||!currentWord(card,entry))return setError('Запись изменилась. Откройте слово заново.')
     const result=gradeWord(card,entry,dayNumber(new Date()))
     if(!saveWord(storage,card.id,result))return setError(failure)
     correctPulse(correct)
@@ -76,7 +76,7 @@ export function Vocabulary({storage,book}:{storage:string;book:Lexicon}){
   })
   useEffect(()=>{
     const row=active&&book[active.id]
-    write(resumeKey,active&&row?.due?{id:active.id,answer:active.answer,checked:active.checked,stamp:row.stamp,run}:null)
+    write(resumeKey,active&&row&&currentWord(active,row)?{id:active.id,answer:active.answer,checked:active.checked,stamp:row.stamp,run}:null)
   },[active,book,run,resumeKey])
   const word=normalizeWord(text)
   const today=dayNumber(new Date())
@@ -93,12 +93,13 @@ export function Vocabulary({storage,book}:{storage:string;book:Lexicon}){
     if(cards.some(c=>c.word===word&&c.pos===pos&&c.id!==editing))return setMessage('Это слово с таким пропуском уже есть.')
     if(editing&&!book[editing]?.due)return setMessage('Запись уже удалена.')
     const id=editing||(book[base]?.due?crypto.randomUUID():base)
-    const schedule=editing?book[id]:{level:-1,due:today}
+    const existing=cards.find(c=>c.id===editing)
+    const schedule=existing&&existing.word===word&&existing.pos===pos?book[id]:{level:-1,due:today}
     if(!saveWord(storage,id,schedule,{word,pos,context:context.trim()}))return setMessage(failure)
     clear()
     setMessage((editing?'Изменено':'Добавлено')+' слово «'+word+'».')
   }
-  if(active&&book[active.id]?.due)return <div className="vocab-scroll">
+  if(active&&currentWord(active,book[active.id]))return <div className="vocab-scroll">
     <button className="link" onClick={()=>start([])}>← К словарю</button>
     <WordExercise key={active.id} card={active} storage={storage} change={setActive} advance={()=>start(run)}/>
   </div>
@@ -133,6 +134,7 @@ export function Vocabulary({storage,book}:{storage:string;book:Lexicon}){
         }}><Pencil/></button>
         {remove===c.id?<><button className="link" onClick={()=>{
           if(!saveWord(storage,c.id,{level:-1,due:0}))setMessage(failure)
+          else if(editing===c.id)clear()
           setRemove('')
         }}>Удалить</button><button className="link" onClick={()=>setRemove('')}>Отмена</button></>:
         <button className="icon" aria-label={'Удалить '+c.word} onClick={()=>setRemove(c.id)}><Trash2/></button>}
