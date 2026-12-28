@@ -517,7 +517,7 @@ function ExamTrainer({
                 <p className="brief-rule">{result.correct&&second?.done
                   ? briefExplanation(matchingVariant(item,second.selected),second.selected,second.draft??'',false)
                   : briefExplanation(q,selected,draft,result.correct)}</p>
-                {!result.correct&&q.key!=='pending'&&<Recall item={q} result={result}/>}
+                {active&&!result.correct&&q.key!=='pending'&&<Recall item={q} result={result}/>}
                 <details className="breakdown full-review" open={!!frame?.result}>
                   <summary>Подробный разбор</summary>
                   {!result.correct && !q.stress && !written && (
