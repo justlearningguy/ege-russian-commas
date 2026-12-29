@@ -66,7 +66,12 @@ export interface Exercise {
   /** In numbered KIM problems the answer key and a free punctuation drill differ. */
   key: 'school' | 'official' | 'text' | 'pending' | 'reshu' | 'wordlist'
 }
+export function validNotes(notes:unknown):notes is string[]{
+  return Array.isArray(notes)&&notes.length<=32&&notes.every(x=>typeof x==='string'&&x.length<=12)
+}
 export interface Attempt {
+  notes?:string[]
+  paced?:true
   goalsWon?:true
   confidence?: 'sure'|'unsure'
   hintUsed?: boolean

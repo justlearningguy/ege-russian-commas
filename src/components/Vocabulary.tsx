@@ -1,3 +1,5 @@
+import {maskedContext} from '../engine/automaticWords'
+import {StatsVisible} from './Focus'
 import {read,write} from '../engine/storage'
 import {useEffect,useState} from 'react'
 import {correctPulse} from '../engine/haptics'
@@ -48,7 +50,7 @@ export function WordExercise({card,storage,change,advance}:{card:WordCard;storag
             autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} readOnly={checked}
             onChange={e=>{const value=normalizeWord(e.target.value);if(/^[а-яё]?$/.test(value)){setError('');change({...card,answer:value})}else setError('Введите русскую букву.')}}/>{word.slice(pos+1)}
         </div>
-        {card.context&&<p className="word-context">{card.context}</p>}
+        {card.context&&<p className="word-context">{checked?card.context:maskedContext({word,pos,context:card.context})}</p>}
         {error&&<p role="alert">{error}</p>}
         {checked&&<div role="status"><b>{correct?'Верно!':'Правильное написание'} </b>
           {word.slice(0,pos)}<strong>{word[pos]}</strong>{word.slice(pos+1)}
@@ -95,7 +97,7 @@ export function Vocabulary({storage,book}:{storage:string;book:Lexicon}){
     const id=editing||(book[base]?.due?crypto.randomUUID():base)
     const existing=cards.find(c=>c.id===editing)
     const schedule=existing&&existing.word===word&&existing.pos===pos?book[id]:{level:-1,due:today}
-    if(!saveWord(storage,id,schedule,{word,pos,context:context.trim()}))return setMessage(failure)
+    if(!saveWord(storage,id,schedule,{word,pos,context:context.trim(),origin:existing&&existing.word===word&&existing.pos===pos?book[id].details?.origin:undefined}))return setMessage(failure)
     clear()
     setMessage((editing?'Изменено':'Добавлено')+' слово «'+word+'».')
   }
@@ -106,7 +108,7 @@ export function Vocabulary({storage,book}:{storage:string;book:Lexicon}){
   return <div className="vocab-scroll">
     <section className="sheet block">
       <h2>Мой словарик</h2>
-      <p>Слов с пропусками — {cards.length} · Пора повторить — {due.length}</p>
+      <StatsVisible><p>Слов с пропусками — {cards.length} · Пора повторить — {due.length}</p></StatsVisible>
       {!!cards.length&&<button className="primary" onClick={()=>start((due.length?due:cards).map(c=>c.id))}>{due.length?'Повторить сегодня':'Потренироваться ещё'}</button>}
       <form className="word-add" onSubmit={e=>{e.preventDefault();add()}}>
         <label>{editing?'Изменить слово':'Новое слово'}<input name="word" value={text} placeholder="Например, винегрет" maxLength={64} autoComplete="off" autoCorrect="off" spellCheck={false}
@@ -123,8 +125,12 @@ export function Vocabulary({storage,book}:{storage:string;book:Lexicon}){
       </form>
       <small> {cards.some(c=>!book[c.id].synced)?'Изменения ожидают синхронизации.':'Слова и интервалы синхронизируются с аккаунтом.'} Результаты не влияют на баллы ЕГЭ.</small>
     </section>
-    {!!cards.length&&<section className="sheet block"><h3>Слова</h3>
-      {cards.map(c=><div className="word-row" key={c.id}>
+    {[false,true].map(auto=>{
+      const group=cards.filter(c=>(book[c.id].details?.origin==='auto')===auto)
+      return <section key={String(auto)} className="sheet block">
+      <h3>{auto?'Добавлено алгоритмом':'Добавлено мной'}</h3>
+      {!group.length&&<small>{auto?'Здесь появятся словарные слова с двумя ошибками в одной букве за пять последних заполнений.':'Добавьте слово и выберите букву для тренировки.'}</small>}
+      {group.map(c=><div className="word-row" key={c.id}>
         <button onClick={()=>start([c.id])}><span>{c.word.slice(0,c.pos)}<strong>{c.word[c.pos]}</strong>{c.word.slice(c.pos+1)}</span>
         {c.context&&<small className="word-context">{c.context}</small>}
         <small>{book[c.id].due<=today?'Сегодня':date(book[c.id].due)}</small></button>
@@ -138,6 +144,6 @@ export function Vocabulary({storage,book}:{storage:string;book:Lexicon}){
           setRemove('')
         }}>Удалить</button><button className="link" onClick={()=>setRemove('')}>Отмена</button></>:
         <button className="icon" aria-label={'Удалить '+c.word} onClick={()=>setRemove(c.id)}><Trash2/></button>}
-      </div>)}</section>}
+      </div>)}</section>})}
   </div>
 }

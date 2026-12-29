@@ -1,3 +1,8 @@
+import {FocusHint,useFocus} from './Focus'
+import {Reflection} from './Reflection'
+import {WordMemory} from './WordMemory'
+import {needsNotes} from '../engine/wordMemory'
+import {variedTail} from '../engine/diversity'
 import {type Proof,proofLabel,proofCard,unchanged,oneError,correction} from '../engine/practice'
 import {ProofCard} from './ProofCard'
 import type {Attachment} from '../engine/chat'
@@ -52,6 +57,8 @@ import { coverage, makeDeck, compare, solution, matchingVariant } from '../engin
 import { byTag, topic } from '../rules'
 import { breakdown, readingNotes } from '../engine/explanations'
 import { Correction } from './Correction'
+import { pacing,checkAction,weakNumber } from '../engine/pacing'
+import { useCountdown,Countdown,Recheck } from './Pacing'
 
 export interface Session extends FeedState {
   trial?:Attempt['trial']
@@ -66,6 +73,8 @@ export interface Session extends FeedState {
   limit?: number
 }
 interface Props {
+  minEnabled:boolean
+  recheckEnabled:boolean
   toggleLight:()=>void
   openChat:(task:Attachment)=>void
   askConfidence:boolean
@@ -179,6 +188,7 @@ function MiniPractice({openChat,pool,progress,visible,pronounKey,counts,today,pr
 }
 
 function ExamTrainer({
+  minEnabled,recheckEnabled,
   state: s, elapsed, askConfidence, quickAuto,toggleLight,openChat, autoMini, pronounKey,book,wordAuto,
   counts, pool, progress, today, practiced,
   update,
@@ -192,6 +202,11 @@ function ExamTrainer({
 }: Props & {book:Lexicon}) {
   const { mode, tag, deck, index, result, selected } = s
   const q = result && deck[index] ? matchingVariant(deck[index], selected) : deck[index]
+  const {quiet}=useFocus()
+  const required=useMemo(()=>!!q&&q.taskNumber>=9&&q.taskNumber<=15&&!result&&
+    weakNumber(progress.history,q.taskNumber),[progress.history,q,result])
+  const activeNotes=required?s.notes:undefined
+  const missingNotes=required&&needsNotes(q,activeNotes??[])
   const enabled = (autoMini.length>0||wordAuto||quickAuto.length>0) && mode==='auto'
   const quizzes=s.quizzes??{}
   const memory=(label:string)=>read<Memory>(pronounKey+suffixFor(label),{schedule:{}})
@@ -239,7 +254,11 @@ function ExamTrainer({
   const [passageState,setPassageState]=useState<'idle'|'ready'|'failed'>('idle')
   const waiting=!!q&&!!passageLength(q)
   const canSubmit = !waiting && !bonus && !!q && !result && visible
-  const running = canSubmit && inView
+  const [reviewing,setReviewing]=useState(false)
+  const running = canSubmit && inView && !reviewing
+  const pace=useMemo(()=>pacing(progress.history,q,{retry:!!s.second||!!result,minEnabled,recheckEnabled}),
+    [progress.history,q,s.second,result,minEnabled,recheckEnabled])
+  useLayoutEffect(()=>setReviewing(false),[s.serial,canSubmit])
   useEffect(() => {
     const change = () => setInView(!document.hidden)
     document.addEventListener('visibilitychange', change)
@@ -260,6 +279,7 @@ function ExamTrainer({
     }
   }, [running, s.serial])
   const activeTime = () => banked.current + (running ? performance.now() - launch.current : 0)
+  const left=useCountdown(pace.minimum,running,s.serial,activeTime)
   useLayoutEffect(()=>{
     elapsed.current=activeTime
     return ()=>{elapsed.current=()=>0}
@@ -267,12 +287,15 @@ function ExamTrainer({
   const traces=useMemo(()=>retention(progress.history),[progress.history])
   const canReorder = index < deck.length && !s.frames[frameKey(deck[index+1])]
   const upcoming = useMemo(() => {
-    if (mode !== 'auto' || !canReorder || !result) return deck
+    if (!canReorder || !result) return deck
+    if(typeof mode==='number'&&!s.review&&!s.trial)
+      return [...deck.slice(0,index+1),...variedTail(progress.history,deck.slice(index+1))]
+    if(mode!=='auto')return deck
     const retries = s.review ? [] : pool.filter(item=>item.id!==q.id)
     const rest = recommend(progress.history, deck.slice(index+1), Date.now(), [], true, retries,{},q).deck
       .filter(item=>!s.frames[frameKey(item)])
     return [...deck.slice(0,index+1), ...rest]
-  }, [mode,deck,index,progress.history,canReorder,result,pool,s.review,q,s.frames])
+  }, [mode,deck,index,progress.history,canReorder,result,pool,s.review,s.trial,q,s.frames])
   const linked=q&&upcoming[index+1]&&passageId(q)!==undefined&&passageId(q)===passageId(upcoming[index+1])
   const quiz=enabled&&!removed ? cachedQuiz??(linked?undefined:preview) : undefined
   const locked=bonus?!quiz?.checked:!!q&&!result
@@ -323,12 +346,20 @@ function ExamTrainer({
   })
   const trackedDeck=useMemo(()=>deck.filter(q=>q.key!=='pending'),[deck])
   const {score} = useMemo(() => sessionSummary(trackedDeck,s.frames), [trackedDeck,s.frames])
-  const submit = (unknown=false) => {
+  const submit = (unknown=false,confirm=false) => {
     if (result) {
       move(1)
       return
     }
     if (!canSubmit || (!unknown && (unchanged(s.second,selected,s.draft) || incomplete(q,s.draft) || (q.stress && !selected.length) || ((q.paronym || q.lexical || q.grammar) && !s.draft?.trim())))) return
+    if(!unknown&&missingNotes)return
+    const action=checkAction(pace,activeTime(),unknown,reviewing,confirm)
+    if(!inView || action==='block')return
+    if(action==='review'){
+      setReviewing(true)
+      return
+    }
+    setReviewing(false)
     const {correct,mistakes}=unknown ? {correct:false,mistakes:q.ruleTags.map(tag=>({tag,kind:'missing' as const}))}:compare(q,selected,s.draft)
     if(s.second){
       const original=progress.history.find(a=>a.uid===s.second!.uid)
@@ -336,7 +367,7 @@ function ExamTrainer({
         setReading(false)
         setHint(false)
         if(unknown){
-          update({result:original,draft:s.second.draft,selected:s.second.selected,second:undefined})
+          update({result:original,notes:original.notes,draft:s.second.draft,selected:s.second.selected,second:undefined})
         }else{
           const checked=correction(original,q,selected,s.draft)
           correctPulse(checked.correct)
@@ -348,6 +379,7 @@ function ExamTrainer({
     }
     if(unknown)update({draft:'',selected:[]})
     const attempt: Attempt = {
+      ...(pace.minimum?{paced:true}:{}),
       ...(!unknown&&s.confidence?{confidence:s.confidence}:{}),
       ...(s.hintUsed?{hintUsed:true}:{}),
       uid: crypto.randomUUID(),
@@ -355,7 +387,8 @@ function ExamTrainer({
       task: q.taskNumber,
       id: q.id,
       tags: q.ruleTags,
-      ...observations(q,s.draft??'',unknown),
+      ...(activeNotes?.some(Boolean)?{notes:activeNotes}:{}),
+      ...observations(q,s.draft??'',unknown,activeNotes),
       correct,
       mistakes,
       seconds: Math.floor(activeTime() / 1000),
@@ -421,6 +454,7 @@ function ExamTrainer({
     const result = current ? s.result : frame?.result ?? null
     const q = result ? matchingVariant(item, selected) : item
     const second=current?s.second:frame?.second
+    const original=second?.done?progress.history.find(a=>a.uid===second.uid)??result:result
     const fresh = active && !!result && result.uid === justChecked
     // A hint must not identify the answer to the first letter of task 22.
     const primary = byTag.get(result?.mistakes[0]?.tag || tag || q.ruleTags[0])
@@ -432,8 +466,11 @@ function ExamTrainer({
     const written = !!(q.paper || q.paronym || q.lexical || q.grammar)
     const Editor = q.stress ? StressEditor : SentenceEditor
     const full=active && visible && reading && !result
-    const disabled=unchanged(second,selected,draft) || !!q.stress && !selected.length || incomplete(q,draft) || written && !draft.trim()
-    const blockedLabel=disabled&&(q.paper?.left&&incomplete(q,draft)
+    const notes=(current?(result?s.notes:activeNotes):frame?.notes)??[]
+    const memoryPanel=(result||current&&required)&&<WordMemory key={"memory-"+frameKey(item)} q={q} notes={notes}
+      checked={!!result} change={notes=>{if(active&&!result)update({notes})}}/>
+    const disabled=current&&missingNotes || unchanged(second,selected,draft) || !!q.stress && !selected.length || incomplete(q,draft) || written && !draft.trim()
+    const blockedLabel=current&&missingNotes?'Заполните черновик':disabled&&(q.paper?.left&&incomplete(q,draft)
       ? 'Выбрано '+draft.replaceAll('_','').length+' из '+q.paper.left.length
       : second?'Измените ответ':'')
     const editor=q.paper ? <PaperEditor key={q.id} item={q} draft={draft} checked={!!result} submit={()=>submit()}
@@ -449,7 +486,8 @@ function ExamTrainer({
                   />
     return (
         <>
-          {full&&<Suspense fallback={<p>Открываем текст…</p>}><Reader q={q} draft={draft} change={draft=>update({draft})} editor={editor} disabled={disabled} close={()=>setReading(false)} check={()=>submit()} unknown={()=>submit(true)} second={!!second}/></Suspense>}
+          {full&&<Suspense fallback={<p>Открываем текст…</p>}><Reader q={q} memory={memoryPanel} left={left} draft={draft} change={draft=>update({draft})} editor={editor} disabled={disabled} close={()=>setReading(false)} check={()=>submit()} unknown={()=>submit(true)} second={!!second}/></Suspense>}
+          {active&&canSubmit&&reviewing&&<Recheck q={q} notes={notes} draft={draft} selected={selected} back={()=>setReviewing(false)} confirm={()=>submit(false,true)}/>}
           <article className="sheet exercise" data-reviewed={!!result}
             data-split={!!(q.paper?.left || (q.paper?.body && q.taskNumber!==15))}>
             <div className={'question' + (result?.correct ? ' success' : '') + (fresh ? ' reveal' : '')}>
@@ -458,7 +496,7 @@ function ExamTrainer({
                 <div className="section-id">№ {q.taskNumber}</div>
                 <h2>{tag ? topic(tag) : titles[q.taskNumber]}</h2>
                 <div className="q-tools">
-                  <TaskInfo q={q} why={mode==='auto'?()=>{
+                  <TaskInfo q={q} why={mode==='auto'&&!quiet?()=>{
                     const at=result?progress.history.findIndex(a=>a.uid===result.uid):-1
                     return reasonFor(q,at===-1?progress.history:progress.history.slice(0,at))
                   }:undefined}/>
@@ -492,6 +530,7 @@ function ExamTrainer({
                   <p className="instruction">{instruction(q)}</p>
                   {!result && q.key === 'pending' && <small>Ответ требует сверки с ФИПИ · вне статистики</small>}
                   {(!full||q.paper) && editor}
+                  {!full&&memoryPanel}
               </div>
             </div>
             {result && (
@@ -575,12 +614,18 @@ function ExamTrainer({
                   </div>
                   </>}
                 </details>
+                {active&&visible&&q.key!=='pending'&&original&&!original.correct&&
+                  <Reflection key={result.uid} storage={pronounKey} attempt={original} openChat={openChat}
+                    q={second?matchingVariant(item,second.selected):q} instruction={instruction(item)}
+                    draft={second?.done?second.draft??'':draft} selected={second?.selected??selected}
+                    rule={byTag.get(original.mistakes[0]?.tag)?.summary??primary?.summary??''}/>}
                 {active&&visible&&q.key!=='pending'&&<ChatLink openChat={openChat} label={'Задание №'+q.taskNumber}
                   context={()=>contextFor(q,instruction(q),draft,selected,primary?.summary??'',result.correct)}/>}
               </div>
             )}
             {!full&&!result&&second&&<div className="retry-note" role="status">{oneError(q,second.selected,second.draft)?'Одна ошибка.':'Есть ошибки.'} Измените ответ или откройте разбор. Учитывается первая попытка.</div>}
             <div className={'actions' + (!result ? ' checking' : '')}>
+              {active&&!full&&!result&&<Countdown left={left}/>}
               {!result&&!second&&askConfidence&&(slot%3===0||s.confidence)&&<div className="certainty" role="group" aria-label="Оценка уверенности по желанию">
                 {(['sure','unsure'] as const).map(value=><button key={value} aria-pressed={active&&s.confidence===value}
                   onClick={()=>update({confidence:s.confidence===value?undefined:value})}>{value==='sure'?'Уверен':'Сомневаюсь'}</button>)}
@@ -589,11 +634,11 @@ function ExamTrainer({
                 <button className="plain"  onClick={() => {
                   const frames = {...s.frames}
                   delete frames[frameKey(item)]
-                  update({frames, second:undefined,draft:'', confidence:undefined,hintUsed:false,result:null, selected:[], serial:s.serial+1})
+                  update({frames, notes:undefined,second:undefined,draft:'', confidence:undefined,hintUsed:false,result:null, selected:[], serial:s.serial+1})
                 }}><RotateCcw />Повторить</button>
               )}
-              {!result&&<button className="plain" onClick={()=>submit(true)}>{second?'К разбору':'Не знаю'}</button>}
-              <button className="primary check" disabled={!result && disabled} onClick={e => {
+              {!result&&<button className="plain" disabled={active&&left>0} onClick={()=>submit(true)}>{second?'К разбору':'Не знаю'}</button>}
+              <button className="primary check" disabled={!result && (disabled||active&&left>0)} onClick={e => {
                 e.currentTarget.blur()
                 submit()
               }}>
@@ -617,10 +662,11 @@ function ExamTrainer({
             title="Следующее задание (Shift + ↓)" aria-keyshortcuts="Shift+ArrowDown" onClick={()=>move(1)}><ChevronDown /></button>
         </div>
       </div>}
+      {visible&&!bonus&&!!result&&<FocusHint/>}
       <div className="coverage">
         {s.review && <span>Повторение</span>}
       </div>
-      {special && !!q && (
+      {!quiet && special && !!q && (
         <div className="run">
           <b>{title}</b>
           <progress value={index + (result ? 1 : 0)} max={deck.length} aria-label="Прогресс" />
@@ -637,10 +683,10 @@ function ExamTrainer({
           {mode === 'saved' ? <Bookmark /> : <ListChecks />}
           <h2>{s.light?'Коротких заданий больше нет':heading}</h2>
           {s.light&&<button className="secondary" onClick={toggleLight}>Вернуться к обычной ленте</button>}
-          {trackedDeck.length > 0 && <p>За тренировку верно {score} из {trackedDeck.length}</p>}
-          {done && <p>Всего попыток — {progress.history.length}. Точность за всё время — {Math.round(100 * progress.history.filter(a => a.correct).length / progress.history.length)}%.</p>}
+          {!quiet && trackedDeck.length > 0 && <p>За тренировку верно {score} из {trackedDeck.length}</p>}
+          {!quiet && done && <p>Всего попыток — {progress.history.length}. Точность за всё время — {Math.round(100 * progress.history.filter(a => a.correct).length / progress.history.length)}%.</p>}
           {!done && mode === 'saved' && !deck.length && <p>Добавляйте задания в закладки, чтобы вернуться к ним позже.</p>}
-          {!done && errors > 0 && <p>Заданий с ошибками — {errors}.</p>}
+          {!quiet && !done && errors > 0 && <p>Заданий с ошибками — {errors}.</p>}
           <div className="buttons">
             {enabled&&wordAuto&&<button className="secondary" onClick={()=>start('vocab')}>Мой словарик</button>}
             {enabled&&autoMini.length>0 && <button className="secondary" onClick={()=>start('mini')}>Мини-тренировки</button>}

@@ -1,14 +1,17 @@
+import {FocusProvider,QuietProfile,FocusReport,StatsVisible} from './components/Focus'
+import {ErrorReport} from './components/Reflection'
+import {automaticWords} from './engine/automaticWords'
+import {saveWord,vocabulary,useDrillSync} from './sync/drills'
 import {Loading} from './components/Loading'
 import {proofLabel} from './engine/practice'
 import {checkpoint,restore} from './engine/resume'
 import {GeminiChat,GeminiProvider,WeeklyAnalysis} from './components/Gemini'
 import {chatKey,readChat,saveChat} from './engine/chat'
 import {shortCard} from './engine/adaptive'
-import {frameKey} from './engine/feed'
+import {frameKey,reconcileDeck,untouched} from './engine/feed'
 import {fragmentTopic,microTasks} from './engine/micro'
 import {vocabLabel} from './engine/vocabulary'
 import {miniTopics,pronounLabel} from './engine/mini'
-import {useDrillSync} from './sync/drills'
 import './desktop.css'
 import { TaskRail } from './components/TaskRail'
 import { useProgress } from './sync/useProgress'
@@ -19,7 +22,6 @@ import { Settings } from './components/Settings'
 import { Saved } from './components/Saved'
 import { ALL_TASKS,titles,type Page, type Progress, type Mode, type Task, type Exercise } from './engine/model'
 import { keys, read, write, builtIn, uniqueImports } from './engine/storage'
-import { reconcileDeck } from './engine/feed'
 import { makeDeck, coverage } from './engine/training'
 import { byTag } from './rules'
 import { Trainer, type Session } from './components/Trainer'
@@ -126,6 +128,9 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   const daily = useMemo(() => activity(progress.history,today,tracked), [progress.history,today,tracked])
   const modeKey = 'zap.trainer.mode.' + (userId ?? 'local')
   const pronounKey = 'zap.pronouns.' + (userId ?? 'local')
+  const [minEnabled,setMin]=useState(()=>read(pronounKey+'.minimum',true))
+  const [recheckEnabled,setRecheck]=useState(()=>read(pronounKey+'.recheck',true))
+  const [wordWarning,setWordWarning]=useState(false)
   const drills=useDrillSync(pronounKey,userId)
   const [excluded,setExcluded]=useState(()=>read<Task[]>(modeKey+'.excluded',[]))
   const parked=useRef<Session|undefined>(undefined)
@@ -212,7 +217,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     setSession(prev => {
       if(prev.light)return prev
       const fresh = session(pool,progress,prev.mode,prev.tag,prev.limit,prev.review)
-      if (!prev.bonus && !prev.second && !prev.index && !prev.draft && !prev.selected.length && !prev.result && !Object.keys(prev.frames).length)
+      if (untouched(prev))
         return {...fresh,serial:prev.serial+1}
       const deck = reconcileDeck(prev,fresh.deck,prev.mode==='saved'||prev.mode==='mistakes')
       return {...prev,deck}
@@ -258,7 +263,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   function currentSession(){
     const item=s.deck[s.index]
     return item?{...s,frames:{...s.frames,[frameKey(item)]:{
-      second:s.second,draft:s.draft,selected:s.selected,result:s.result,elapsed:elapsed.current(),
+      notes:s.notes,second:s.second,draft:s.draft,selected:s.selected,result:s.result,elapsed:elapsed.current(),
       hintUsed:s.hintUsed,confidence:s.confidence
     }}}:s
   }
@@ -313,7 +318,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   const [totalOpen,setTotalOpen]=useState(()=>read(totalKey,true))
   const active = page === 'sources' ? 'settings' : page
   return (
-    <>
+    <FocusProvider storage={pronounKey} history={progress.history}>
       <main data-page={page} className={page === 'trainer' ? 'training-page' : undefined}>
         {page === 'sources' && (
           <button className="link back-settings" onClick={() => go('settings')}><ArrowLeft /> Настройки</button>
@@ -325,12 +330,14 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           </div>
         </div>}
         {warning && <p role="alert">{warning}</p>}
+        {wordWarning&&<p role="alert">Не удалось пополнить словарик. Проверьте свободное место на устройстве.</p>}
         <div className="trainer-root" hidden={page !== 'trainer'}>
           <Trainer
             pronounKey={pronounKey}
             wordAuto={wordAuto}
             autoMini={short}
             quickAuto={quick}
+            minEnabled={minEnabled} recheckEnabled={recheckEnabled}
             askConfidence={confidence}
             toggleLight={toggleLight}
             today={daily.count(today)} practiced={daily.practiced(today)}
@@ -344,7 +351,14 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             saved={progress.saved}
             save={save}
             start={start}
-            record={a=>commit({...raw,history:[...raw.history,a]})}
+            record={a=>{
+              commit({...raw,history:[...raw.history,a]})
+              if(a.task===9&&a.notes){
+                for(const word of automaticWords(progress.history,a,vocabulary(pronounKey))){
+                  if(!saveWord(pronounKey,word.word+':'+word.pos,{level:-1,due:today},word))setWordWarning(true)
+                }
+              }
+            }}
             openChat={pending=>{setChat(current=>({...current,pending}));go('chat')}}
             openStats={() => go('stats')}
             showTheory={(tag) => {
@@ -367,9 +381,11 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             start={start}
           /></Suspense>
         )}
-        {page === 'stats' && <>
+        {page === 'stats' && <StatsVisible fallback={<QuietProfile/>}>
           <WeeklyAnalysis storage={pronounKey} history={progress.history} today={today} settings={()=>go('settings')}/>
           <Stats daily={daily} progress={progress} start={start} />
+          <FocusReport/>
+          <ErrorReport storage={pronounKey} history={progress.history}/>
           <details className="sheet block all-progress" open={totalOpen} onToggle={e=>{
             setTotalOpen(e.currentTarget.open)
             write(totalKey,e.currentTarget.open)
@@ -378,7 +394,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             <div>{counts.map(t => <span key={t.task}><b>№{t.task}</b> {t.solved}/{t.total}</span>)}</div>
             <p className="profile-total">Решено {solved} из {tracked.length} заданий</p>
           </details>
-        </>}
+        </StatsVisible>}
         {page === 'saved' && (
           <Saved items={saved} remove={save} practice={(index) => {
             leaveAuto()
@@ -408,7 +424,9 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           <button className="link" onClick={()=>changeMini(mini.length===options.length?[]:options)}>
             {mini.length===options.length?'Отключить все мини-тренировки':'Включить все мини-тренировки'}</button></details>
           {drills.failed&&<p role="status">Словарик и прогресс мини-тренировок пока сохранены только на устройстве. Повторите синхронизацию.</p>}
-          <Settings
+          <Settings storage={pronounKey} minEnabled={minEnabled} recheckEnabled={recheckEnabled}
+            toggleMin={()=>{write(pronounKey+'.minimum',!minEnabled);setMin(!minEnabled)}}
+            toggleRecheck={()=>{write(pronounKey+'.recheck',!recheckEnabled);setRecheck(!recheckEnabled)}}
             confidence={confidence} toggleConfidence={()=>{write('zap.confidence',!confidence);setConfidence(!confidence)}}
             sync={userId ? async()=>{drills.retry();await cloud.sync()} : undefined} status={cloud.status} night={night} toggle={() => setNight(!night)} progress={raw}
             size={pool.length} sources={() => go('sources')}
@@ -457,11 +475,11 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             window.scrollTo({top:0,behavior:'instant'})
           } else start(mode)
         }} />}
-      <button className="rail-progress" onClick={()=>go('stats')}>
+      <StatsVisible><button className="rail-progress" onClick={()=>go('stats')}>
         <span>Решено <b>{solved} из {tracked.length}</b></span>
         <progress value={solved} max={tracked.length} />
-      </button>
+      </button></StatsVisible>
       </div>
-    </>
+    </FocusProvider>
   )
 }

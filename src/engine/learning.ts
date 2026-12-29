@@ -2,6 +2,7 @@ import type {Attempt,Exercise} from './model.ts'
 import {dayNumber} from './activity.ts'
 import {lapse,nextInterval,type Interval} from './repetition.ts'
 import {fillReview} from './letters.ts'
+import {noteRows,normalizeNote,wordResults} from './wordMemory.ts'
 import {comparePaper,passageLength,passageId,paperById} from './paper.ts'
 
 const spelling:[RegExp,string][]=[
@@ -17,33 +18,62 @@ const reading:[RegExp,string][]=[
   [/противопостав/i,'Противопоставление'],[/поясн|раскрыва|конкретизи/i,'Пояснение'],[/стил/iu,'Стиль речи'],[/лексик|термин/i,'Лексика'],[/синтакс/i,'Синтаксис'],
   [/местоим/i,'Местоименная связь'],[/повтор/i,'Повтор'],[/союз/i,'Союзная связь'],[/синоним/i,'Синонимы'],
 ]
-const cache=new WeakMap<Exercise,string[][]>()
+const cache=new WeakMap<Exercise,{body?:string;rows:string[][]}>()
+function wordFacets(q:Exercise){
+  const n=q.taskNumber,p=q.paper!
+  return noteRows(q).map((row,i)=>{
+    const reasons=p.fill?fillReview(n,p.opts![i],p.fill[i]).notes:[]
+    return row.map((field,j)=>{
+      const reason=reasons[j]
+      const rule=reason&&spelling.find(([re])=>re.test(reason))?.[1]
+      const terms=['№'+n+' · «'+field.word+'»']
+      if(rule&&(n!==9||rule!=='Словарное слово'||field.dictionary))
+        terms.push('№'+n+' · '+rule)
+      return terms
+    })
+  })
+}
 export function topics(q:Exercise){
   const known=cache.get(q)
-  if(known)return known
+  if(known&&known.body===q.paper?.body)return known.rows
   const p=q.paper,n=q.taskNumber
-  const rows=p&&[2,3,9,10,11,12,23,24,26].includes(n)?(p.opts??[p.ask]).map((s,i)=>{
-    const notes=p.fill?fillReview(n,s,p.fill[i]).notes:[s]
-    const terms=notes.map(note=>{
-      if(n===2)return s.split(/[ .]/)[0].toLowerCase()
-      if(n===23)return /не соответствуют/i.test(p.ask)?'Опровержение по тексту':'Подтверждение по тексту'
-      if(n===26)return s.match(/личного местоимения|указательного местоимения|форм слова|однокоренных слов|лексического повтора|сочинительного союза|частицы|наречия/i)?.[0].toLowerCase()??'Средства связи'
-      const candidates=p.fill?spelling:reading
-      return candidates.find(([re])=>re.test(note))?.[1]
-    })
-    if(p.fill)for(const note of notes)terms.push('«'+note.split(' — ')[0]+'»')
-    return [...new Set(terms.filter(Boolean).map(t=>'№'+n+' · '+t))]
+  const rows=n>=9&&n<=15?wordFacets(q).map(row=>[...new Set(row.flat())]):
+    p&&[2,3,23,24,26].includes(n)?(p.opts??[p.ask]).map(s=>{
+    const term=n===2?s.split(/[ .]/)[0].toLowerCase()
+      :n===23?(/не соответствуют/i.test(p.ask)?'Опровержение по тексту':'Подтверждение по тексту')
+      :n===26?s.match(/личного местоимения|указательного местоимения|форм слова|однокоренных слов|лексического повтора|сочинительного союза|частицы|наречия/i)?.[0].toLowerCase()??'Средства связи'
+      :reading.find(([re])=>re.test(s))?.[1]
+    return term?['№'+n+' · '+term]:[]
   }):[]
-  cache.set(q,rows)
+  cache.set(q,{body:p?.body,rows})
   return rows
 }
-// A row answer cannot tell us which of its words caused the error.
-export function observations(q:Exercise,draft:string,unknown=false){
+// Explicit entries are independent of the final row selection. Neither
+// reward nor penalize an untouched word in a partial worksheet.
+export function observations(q:Exercise,draft:string,unknown=false,notes:string[]=[]){
+  const n=q.taskNumber,p=q.paper
+  if(p&&n>=9&&n<=15&&notes.some(value=>normalizeNote(n,value))){
+    const results=new Map<string,boolean>()
+    const tags=wordFacets(q).flat()
+    for(const [i,field] of noteRows(q).flat().entries()){
+      const entered=normalizeNote(n,notes[i])
+      if(!entered)continue
+      for(const tag of tags[i])results.set(tag,!!results.get(tag)||entered!==field.expected)
+    }
+    return {facets:Array.from(results,([tag,failed])=>failed?'!'+tag:tag)}
+  }
+  if(n>=13&&n<=15)return {}
   const rows=topics(q)
   if(!rows.length)return {}
   const {missing,extra,correct}=comparePaper(q,draft)
   const failed=new Set(rows.flatMap((row,i)=>unknown||missing.includes(i+1)||extra.includes(i+1)||(!q.paper?.opts&&!correct)?row:[]))
   return {facets:[...new Set(rows.flat())].map(t=>failed.has(t)?'!'+t:t)}
+}
+// Keep general topics for the old row-level model. Only explicit entries can
+// establish mastery of a particular gap, even in different forms of one task.
+const positionKey=(n:number,word:string,pos:number)=>'№'+n+' · «'+word+'» · '+(pos+1)
+export function positionTopics(q:Exercise){
+  return noteRows(q).flat().map(f=>positionKey(q.taskNumber,f.word,f.pos))
 }
 type Skill={error?:string;fixed:boolean;wins:Set<string>;interval?:Interval;reset?:Interval}
 const initial=()=>new Map<string,Skill>()
@@ -73,6 +103,15 @@ export function learning(history:Attempt[]){
       index.set(tag,state)
     }
     for(const t of a.tags)if(!failures.has('outside')||failures.has(t))add(t,failures.has(t))
+    const item=a.notes&&paperById.get(a.id)
+    if(item&&a.notes){
+      const positions=new Map<string,boolean>()
+      for(const f of wordResults(item,a.notes)){
+        const key=positionKey(item.taskNumber,f.word,f.pos)
+        positions.set(key,!f.correct||!!positions.get(key))
+      }
+      for(const [key,failed] of positions)add(key,failed)
+    }
     for(const t of a.facets??[])add(t.replace(/^!/,''),t.startsWith('!'))
   }
   return index
@@ -86,7 +125,7 @@ export function reasonFor(q:Exercise,h:Attempt[]){
   const prev=paperById.get(h.at(-1)?.id??'')
   if(prev&&passageId(q)!==undefined&&passageId(prev)===passageId(q))return 'Ещё один вопрос по тексту, который вы только что прочитали.'
   const skills=learning(h)
-  const states=[...q.ruleTags,...topics(q).flat()].map(t=>skills.get(t))
+  const states=[...q.ruleTags,...topics(q).flat(),...positionTopics(q)].map(t=>skills.get(t))
   const count=h.filter(a=>a.task===q.taskNumber).length
   if(!count)return 'Этот номер ещё не встречался. Расширяем охват.'
   if(states.some(s=>s?.error&&s.wins.size<2))return 'Новый пример по теме, в которой были ошибки.'

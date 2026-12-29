@@ -46,7 +46,7 @@ export function GeminiSettings(){
   const request=useRequest()
   return <section id="gemini-settings" className="sheet block gemini">
     <h2>Gemini · {session.connected?'ключ подключён':'ИИ-помощник'}</h2>
-    <p>Gemini 3.1 Flash-Lite отвечает на вопросы по русскому языку. На устройстве хранятся последние 100 сообщений. При отправке вопроса Google получает до пяти последних реплик по текущей теме и, если есть, последнее задание с вашим ответом и разбором. Для анализа недели по запросу отправляется сводная статистика. Расходуется квота вашего ключа.</p>
+    <p>Gemini 3.1 Flash-Lite отвечает на вопросы по русскому языку. На устройстве хранятся последние 100 сообщений. При отправке вопроса Google получает до пяти последних реплик по текущей теме и, если есть, последнее задание с вашим ответом и разбором. При разборе хода решения также передаются заполненные слова и выбранная метка ошибки. Для анализа недели по запросу отправляется сводная статистика. Расходуется квота вашего ключа.</p>
     <p>Ключ сохраняется на этом устройстве в зашифрованном виде до выхода из аккаунта или удаления. Проверка отправляет короткий запрос.</p>
     <form onSubmit={e=>{
       e.preventDefault()
@@ -135,10 +135,10 @@ export function GeminiChat({chat,setChat,visible,settings,unsaved}:{
     <div className="chat-feed" ref={feed} role="log" aria-label="Сообщения">
       {!messages.length&&<div className="chat-welcome">
         <Sparkles aria-hidden/>
-        <h2>{pending?'Что осталось непонятным?':'Что разберём?'}</h2>
-        <p>{pending?'Ваш ответ и разбор отправятся вместе с первым вопросом.':
+        <h2>{pending?.diagnostic?'Как вы рассуждали?':pending?'Что осталось непонятным?':'Что разберём?'}</h2>
+        <p>{pending?.diagnostic?'Опишите первый шаг и выбор ответа. С сообщением уйдут первая попытка, заполненные слова и ваша метка, если она есть.':pending?'Ваш ответ и разбор отправятся вместе с первым вопросом.':
           'Спросите о правиле или прикрепите задание из разбора в тренажёре.'}</p>
-        <div>{(pending?['Объясни решение по шагам','Приведи похожий пример']:
+        <div>{(pending?.diagnostic?['Помоги найти ошибку. Задай мне вопрос.']:pending?['Объясни решение по шагам','Приведи похожий пример']:
           ['Когда перед «и» нужна запятая?','Как различать «не» и «ни»?']).map(text=>
           <button className="secondary" key={text} onClick={()=>{setDraft(text);field.current?.focus()}}>{text}</button>)}</div>
       </div>}
@@ -158,13 +158,14 @@ export function GeminiChat({chat,setChat,visible,settings,unsaved}:{
       <KeyRound aria-hidden/>{session.connected?'Настройки Gemini':'Подключить Gemini в настройках'}
     </button>}
     <form className="chat-compose" onSubmit={e=>{e.preventDefault();send()}}>
+      {pending?.diagnostic&&messages.length>0&&<small>С вопросом отправятся первая попытка, заполненные слова и метка ошибки, если она есть.</small>}
       {pending&&<div className="chat-attachment">
         <Paperclip aria-hidden/><span>{pending.label}</span>
         <button type="button" aria-label="Открепить задание" onClick={()=>setChat({...chat,pending:undefined})}><X/></button>
       </div>}
       <div>
         <textarea aria-label="Вопрос Gemini" ref={field} rows={1} maxLength={600}
-          placeholder="Напишите сообщение…" value={draft} onChange={e=>setDraft(e.target.value)}
+          placeholder={pending?.diagnostic?"Я рассуждал так…":"Напишите сообщение…"} value={draft} onChange={e=>setDraft(e.target.value)}
           onKeyDown={e=>{
             if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){
               e.preventDefault()

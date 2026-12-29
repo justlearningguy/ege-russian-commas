@@ -1,7 +1,7 @@
 import type {Message} from './gemini.ts'
 import {read,write} from './storage.ts'
 
-export type Attachment={label:string;context:string}
+export type Attachment={diagnostic?:boolean;label:string;context:string}
 type ChatMessage=Message & {label?:string}
 export type ChatState={messages:ChatMessage[];pending?:Attachment;active?:Attachment;requestId?:string}
 

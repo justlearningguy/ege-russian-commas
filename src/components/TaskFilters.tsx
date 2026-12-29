@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Dropdown } from './Dropdown'
+import { QuietButton, useFocus } from './Focus'
 import { Flame,Zap } from 'lucide-react'
 import type { Mode, Task } from '../engine/model'
 import type { coverage } from '../engine/training'
@@ -14,17 +15,18 @@ type Props = { children?:ReactNode; light?:boolean;toggleLight?:()=>void;counts:
 )
 
 export function TaskFilters(props: Props) {
+  const {quiet}=useFocus()
   const { counts, mode, tag } = props
   const current = counts.find(t=>t.task===mode)
   const options = counts.map(({task, solved, total}) => ({
-    value: String(task), label: '№' + task + (props.theory ? '' : ' · ' + solved + '/' + total),
+    value: String(task), label: '№' + task + (props.theory || quiet ? '' : ' · ' + solved + '/' + total),
   }))
   if (props.theory) options.unshift({value:'pronouns',label:'Разряды местоимений'})
   if (!props.theory) {
     const errors = counts.reduce((n, task) => n + task.errors, 0)
     options.unshift({value:'auto', label:'Авто'})
     options.splice(1,0,{value:'vocab',label:'Мой словарик'},{value:'mini',label:'Мини-тренировки'})
-    options.push({value:'mistakes', label:'Ошибки · ' + errors})
+    options.push({value:'mistakes', label:quiet?'Ошибки':'Ошибки · ' + errors})
     options.push({value:'saved', label:'Закладки'})
     if (mode === 'import') options.push({value:'import', label:'Загруженные задания'})
   }
@@ -39,7 +41,7 @@ export function TaskFilters(props: Props) {
             props.change(value, '')
         }} />
       <div className="desktop-only filter-current">
-        {current ? <>№{current.task}{!props.theory && <span>{current.solved}/{current.total}</span>}</>
+        {current ? <>№{current.task}{!props.theory && !quiet && <span>{current.solved}/{current.total}</span>}</>
           : options.find(o=>o.value===mode)?.label}
       </div>
       {typeof mode === 'number' && !(props.theory && props.hideFilter) && (
@@ -51,10 +53,11 @@ export function TaskFilters(props: Props) {
       {mode==='auto'&&props.toggleLight&&<button className="short-switch icon" title="Только короткие задания"
         aria-label="Только короткие задания" aria-pressed={!!props.light} onClick={props.toggleLight}><Zap/></button>}
       {props.children}
-      {!props.theory && <button className="daily-count" onClick={props.openStats}
+      {!props.theory && !quiet && <button className="daily-count" onClick={props.openStats}
         aria-label={'Решено сегодня — ' + props.today + '. Открыть профиль'} title="Решено сегодня">
         <Flame key={props.today} className={props.practiced ? 'lit' : ''} />{props.today}
       </button>}
+      {!props.theory && <QuietButton/>}
     </div>
   )
 }

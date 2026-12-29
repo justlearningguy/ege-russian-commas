@@ -1,7 +1,7 @@
 import {correction} from './practice.ts'
 import type {Session} from '../components/Trainer'
 import {frameKey,type Frame,type Slide} from './feed.ts'
-import type {Attempt,Exercise,Mode} from './model.ts'
+import {validNotes,type Attempt,type Exercise,type Mode} from './model.ts'
 
 type SavedFrame=Omit<Frame,'result'>&{uid?:string}
 type Snapshot={
@@ -10,7 +10,7 @@ type Snapshot={
   quizzes?:Session['quizzes'];trial?:Session['trial'];parent?:Snapshot;bonus?:boolean;quiz?:NonNullable<Session['quizzes']>[number]
 }
 function saveFrame(f:Frame):SavedFrame{
-  return {second:f.second,selected:f.selected,draft:f.draft,elapsed:f.elapsed,confidence:f.confidence,hintUsed:f.hintUsed,uid:f.result?.uid}
+  return {notes:f.notes,second:f.second,selected:f.selected,draft:f.draft,elapsed:f.elapsed,confidence:f.confidence,hintUsed:f.hintUsed,uid:f.result?.uid}
 }
 // Store identifiers rather than copies of exercises. Auto will rank the remaining
 // pool again on startup. Fixed sets (including tests) keep their exact order.
@@ -67,7 +67,7 @@ export function restore(raw:unknown,mode:Mode,pool:Exercise[],history:Attempt[],
       if(second&&(!original||original.id!==id||original.correct||!!second.done!==!!result||
         (result&&result.uid!==second.uid)||!Array.isArray(second.selected)||
         !second.selected.every(Number.isInteger)||typeof (second.draft??'')!=='string'))return
-      frames[key]={second,draft:saved.draft,selected:saved.selected,confidence:saved.confidence,
+      frames[key]={notes:validNotes(saved.notes)?saved.notes:undefined,second,draft:saved.draft,selected:saved.selected,confidence:saved.confidence,
         hintUsed:saved.hintUsed,elapsed:Math.max(0,Number(saved.elapsed)||0),result:second?.done&&original?correction(original,q,saved.selected,saved.draft):result??null}
     }
     const current=frames[frameKey(deck[s.index])]
@@ -75,7 +75,7 @@ export function restore(raw:unknown,mode:Mode,pool:Exercise[],history:Attempt[],
     if(!s.trial&&!nested&&s.mode!=='auto'){
       const allowed=new Set(fresh.deck.map(q=>q.id))
       if((s.mode==='saved'||s.mode==='mistakes')&&!allowed.has(deck[s.index].id)&&
-        !current.result&&!current.second&&!current.draft&&!current.selected.length)return fresh
+        !current.result&&!current.second&&!current.draft&&!current.notes?.some(Boolean)&&!current.selected.length)return fresh
       // The account may have changed on another device since the snapshot.
       const tail=deck.slice(s.index+1).filter(q=>allowed.has(q.id)||frames[frameKey(q)])
       deck.splice(s.index+1,deck.length,...tail)

@@ -1,0 +1,32 @@
+.word-memory {
+  margin-top:16px;
+  border-top:1px solid var(--line);
+  padding-top:12px;
+  font-size:1rem;
+  color:var(--regular);
+  line-height:1.38;
+}
+.word-memory summary {cursor:pointer;font-weight:570;padding-block:6px;color:var(--purple-strong)}
+.word-memory p {color:var(--muted);font-size:.9em;margin:6px 0 10px}
+.memory-row {display:flex;gap:10px;padding:7px 0}
+.memory-row + .memory-row {border-top:1px solid var(--line)}
+.memory-row b {color:var(--quiet);font-size:.86em;min-width:1.1em}
+.memory-row:has(label) b {padding-top:8px}
+.memory-row > div {display:flex;flex-wrap:wrap;gap:7px 18px;min-width:0;align-items:center}
+.memory-row label {max-width:100%;overflow-wrap:anywhere}
+.memory-row :is(input,select) {
+  color:var(--ink);background:var(--paper);border:1px solid var(--stroke);
+  border-radius:8px;min-height:38px;font-size:max(16px,1em);font-weight:530;
+}
+.memory-row select {margin-left:6px;padding:5px}
+.memory-row input {width:1.94em;text-align:center;margin-inline:2px;padding:3px;cursor:text}
+.memory-row input:focus {border-color:var(--purple-strong);background:var(--tint)}
+.memory-row :is(.memory-wrong,.memory-right) {overflow-wrap:anywhere}
+.memory-right {color:var(--green)}
+.memory-wrong {color:var(--red);font-weight:600}
+.memory-wrong small {font-weight:500}
+@media(max-width:540px) {
+  .memory-row > div {column-gap:12px}
+  .memory-row label:not(.memory-gap) {display:flex;justify-content:space-between;align-items:center;width:100%}
+  .memory-row > div:has(select) {flex:1}
+}

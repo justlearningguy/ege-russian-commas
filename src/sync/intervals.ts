@@ -18,7 +18,7 @@ export function unpackDrill(level:number,due:number,stamp:number,meta?:Metadata|
   if(!due)return row
   if(pace)row.pace=pace
   if(meta&&typeof meta.word==='string'&&typeof meta.pos==='number'&&typeof meta.context==='string'){
-    row.details={word:meta.word,pos:meta.pos,context:meta.context}
+    row.details={...(meta.origin==='auto'?{origin:'auto'}:{}),word:meta.word,pos:meta.pos,context:meta.context}
   }
   return row
 }

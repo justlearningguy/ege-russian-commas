@@ -11,8 +11,10 @@ export default defineConfig(({ command }) => ({
       if(!id.endsWith('/reshu.json')&&!id.endsWith('/reshu.json?passages'))return
       const bank=JSON.parse(code)
       if(id.endsWith('?passages'))return JSON.stringify(bank.texts)
-      bank.deferred=bank.texts.map((s:string)=>s.length>500?s.length:0)
-      bank.texts=bank.texts.map((s:string)=>s.length>500?s.slice(0,200)+'…':s)
+      // Word-level history and recommendations need all gaps even on a cold profile visit.
+      const spelling=new Set(bank.rows.filter((r:{task:number})=>r.task===15).map((r:{text:number})=>r.text))
+      bank.deferred=bank.texts.map((s:string,i:number)=>s.length>500&&!spelling.has(i)?s.length:0)
+      bank.texts=bank.texts.map((s:string,i:number)=>bank.deferred[i]?s.slice(0,200)+'…':s)
       return JSON.stringify(bank)
     },
   }],

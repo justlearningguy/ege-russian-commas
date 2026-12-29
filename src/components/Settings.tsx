@@ -1,3 +1,6 @@
+import {Timer,ListChecks} from 'lucide-react'
+import {classifications,type Labels} from '../engine/reflection'
+import {read} from '../engine/storage'
 import {GeminiSettings} from './Gemini'
 import {Info,X} from 'lucide-react'
 import {useRef,useState} from 'react'
@@ -18,6 +21,11 @@ const keyTitle = {
 }
 
 interface Props {
+  storage:string
+  minEnabled:boolean
+  recheckEnabled:boolean
+  toggleMin:()=>void
+  toggleRecheck:()=>void
   confidence:boolean
   toggleConfidence:()=>void
   sync?: () => Promise<void>
@@ -30,7 +38,7 @@ interface Props {
   sources: () => void
 }
 
-export function Settings({confidence,toggleConfidence,sync,status,night, toggle, progress, commit, size, sources}: Props) {
+export function Settings({storage,minEnabled,recheckEnabled,toggleMin,toggleRecheck,confidence,toggleConfidence,sync,status,night, toggle, progress, commit, size, sources}: Props) {
   const [vibration,setVibration]=useState(vibrationEnabled)
   return (
     <div className="stack">
@@ -41,6 +49,12 @@ export function Settings({confidence,toggleConfidence,sync,status,night, toggle,
           <i aria-hidden="true" />
         </button>
         <InstallApp/>
+        <button className="setting" role="switch" aria-checked={minEnabled} onClick={toggleMin}>
+          <Timer/><span>Минимальное время решения<small>Если верно меньше 8 из 10 новых заданий номера, время зависит от вашего темпа.</small></span><i aria-hidden="true"/>
+        </button>
+        <button className="setting" role="switch" aria-checked={recheckEnabled} onClick={toggleRecheck}>
+          <ListChecks/><span>Перепроверка ответа<small>На слабых номерах сверяйте ответ перед отправкой. Повторы без перепроверки.</small></span><i aria-hidden="true"/>
+        </button>
         <button className="setting" role="switch" aria-checked={confidence} onClick={toggleConfidence}>
           <MessageCircleQuestion/><span>Оценка уверенности<small>Иногда показывать «Уверен» и «Сомневаюсь» перед проверкой</small></span><i aria-hidden="true"/>
         </button>
@@ -71,14 +85,18 @@ export function Settings({confidence,toggleConfidence,sync,status,night, toggle,
           без повторов.
         </p>
         <div className="buttons">
-          <button className="secondary" onClick={() => download({history:progress.history,saved:progress.saved}, 'RusEGE-progress')}>
+          <button className="secondary" onClick={() => download({history:progress.history,saved:progress.saved,causes:classifications(progress.history,read(storage+'.causes',{}))}, 'RusEGE-progress')}>
             <Download />
             Экспорт JSON
           </button>
           <UploadFile
             label="Импорт JSON"
             load={(s) => {
-              const p = mergeProgress(progress, JSON.parse(s))
+              const imported=JSON.parse(s)
+              const p = mergeProgress(progress, imported)
+              const key=storage+'.causes'
+              if(imported.causes&&!write(key,classifications(p.history,imported.causes,read<Labels>(key,{}))))
+                throw Error('Не удалось сохранить метки на устройстве.')
               commit(p)
               return 'Добавлено попыток — ' + (p.history.length - progress.history.length)
             }}

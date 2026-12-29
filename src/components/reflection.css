@@ -1,0 +1,9 @@
+.reflection {margin-top:12px; color:var(--ink); font-size:.92rem}
+.reflection summary,.reflection-report summary {cursor:pointer; font-weight:600}
+.reflection .buttons {gap:6px; margin-top:10px; flex-wrap:wrap}
+.reflection .link {margin-top:8px; text-align:left; white-space:normal}
+.reflection-report > div {display:flex; justify-content:space-between; gap:12px; padding:8px 0; border-bottom:1px solid var(--line)}
+.reflection-report > div > b {white-space:nowrap}
+.reflection-report > div > span {overflow-wrap:anywhere}
+.reflection-report h3 {margin-top:18px}
+.reflection-report strong {color:var(--purple-strong); text-decoration:underline}

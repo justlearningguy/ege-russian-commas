@@ -32,7 +32,9 @@ function generationConfig(maxOutputTokens:number){
 export function payload(context:string,messages:Message[],weekly=false){
   const turns=messages.slice(-5).map(m=>({role:m.role,parts:[{text:m.text.slice(0,1500)}]}))
   if(context)turns[0].parts.unshift({text:(weekly?'Сводка за неделю\n':'Данные задания\n')+context+'\n'})
-  const text=weekly?weekGuide:context?taskGuide:guide
+  const diagnosis=context.includes('"режим":"ход решения"')
+  const text=weekly?weekGuide:!context?guide:!diagnosis?taskGuide:taskGuide+
+    ' Если вопрос о задании, разбери ход решения ученика. Сопоставь его объяснение, первый ответ и заполненные позиции черновика с ключом. Найди первый неверный шаг. Различай незнание правила, неверное применение, чтение условия и перенос цифр. Если сведений мало, задай один уточняющий вопрос. Назови причину только как гипотезу, укажи свидетельство, попроси подтвердить и предложи один способ самопроверки. Не приписывай ученику мысли и диагнозы.'
   return {contents:turns,systemInstruction:{parts:[{text}]},generationConfig:generationConfig(540)}
 }
 export function ask(key:string,context:string,messages:Message[],controller:AbortController,weekly=false){

@@ -4,9 +4,11 @@ import {hyphenateSync} from 'hyphen/ru'
 import type {Exercise} from '../engine/model'
 import {instruction} from './Feed'
 import {PaperEditor} from './PaperEditor'
+import {Countdown} from './Pacing'
 
 const offsets=new Map<string,number>()
-export default function Reader({q,close,check,unknown,second,draft,change,editor,disabled}:{
+export default function Reader({q,close,check,unknown,second,draft,change,editor,disabled,memory,left}:{
+  memory?:ReactNode;left:number
   q:Exercise;close:()=>void;check:()=>void;unknown:()=>void;second:boolean;draft:string;change:(draft:string)=>void;editor:ReactNode;disabled:boolean
 }){
   const dialog=useRef<HTMLDialogElement>(null),rail=useRef<HTMLDivElement>(null),text=useRef<HTMLElement>(null)
@@ -44,9 +46,13 @@ export default function Reader({q,close,check,unknown,second,draft,change,editor
         <button className="link" onClick={()=>go(true)}>К ответам →</button></section>
       <section tabIndex={0} aria-label="Ответы"><p>{instruction(q)}</p>
         {q.paper?<PaperEditor answersOnly item={q} checked={false} draft={draft} change={change} submit={check}/>:editor}
+        {memory}
         {second&&<p role="status">Есть ошибка. Исправьте ответ или откройте разбор. В статистике останется первый ответ.</p>}
-        <div className="actions checking"><button className="plain" onClick={unknown}>{second?'К разбору':'Не знаю'}</button>
-        <button className="primary check" onClick={check} disabled={disabled}>{second?'Ещё раз':'Проверить'}</button></div>
+        <div className="actions checking">
+          <Countdown left={left}/>
+          <button className="plain" disabled={left>0} onClick={unknown}>{second?'К разбору':'Не знаю'}</button>
+          <button className="primary check" onClick={check} disabled={disabled||left>0}>{second?'Ещё раз':'Проверить'}</button>
+        </div>
       </section>
     </div>
   </dialog>

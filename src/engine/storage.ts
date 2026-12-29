@@ -4,7 +4,7 @@ import { grammarPool } from './grammar.ts'
 import { lexicalPool } from './lexicon.ts'
 import { paronymPool } from './paronyms.ts'
 import { stressPool } from './stress.ts'
-import { TASKS, ALL_TASKS, type Progress, type Exercise, type Attempt } from './model.ts'
+import { TASKS, ALL_TASKS, validNotes, type Progress, type Exercise, type Attempt } from './model.ts'
 import { byTag } from '../rules/index.ts'
 import { slotsFor } from './training.ts'
 import seed from '../data/fipi-seed.json' with { type: 'json' }
@@ -206,6 +206,8 @@ export function validateProgress(data: unknown): Progress {
         strings(a.tags) &&
         a.tags.length &&
         a.tags.every((t) => byTag.get(t)?.task === a.task) &&
+        (a.notes===undefined||validNotes(a.notes)) &&
+        (a.paced===undefined||a.paced===true) &&
         (a.goalsWon===undefined||a.goalsWon===true) &&
         (a.confidence===undefined||a.confidence==='sure'||a.confidence==='unsure') &&
         (a.hintUsed===undefined||typeof a.hintUsed==='boolean') &&

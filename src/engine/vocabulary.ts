@@ -2,7 +2,7 @@ import {lapse,nextInterval,type Interval} from './repetition.ts'
 
 export const vocabLabel='Мой словарик'
 export const vocabSuffix='.words'
-export type Details={word:string;pos:number;context:string}
+export type Details={origin?:'auto';word:string;pos:number;context:string}
 export type Entry=Interval & {stamp:number;synced?:boolean;details?:Details}
 export type Lexicon=Record<string,Entry>
 export type WordCard={topic:typeof vocabLabel;id:string;context?:string;word:string;pos:number;answer:string;checked:boolean;due?:number}

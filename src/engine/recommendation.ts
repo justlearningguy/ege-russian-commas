@@ -1,7 +1,8 @@
+import {diversity} from './diversity.ts'
 import {difficultyFit} from './practice.ts'
 import {retention,established,distinguish} from './adaptive.ts'
 import {passageId} from './paper.ts'
-import {learning,load,topics} from './learning.ts'
+import {learning,load,topics,positionTopics} from './learning.ts'
 import {dayNumber} from './activity.ts'
 
 // Reproducible Gumbel noise gives close alternatives a weighted chance.
@@ -165,6 +166,7 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
     if(last?.confidence==='sure'&&last.mistakes.some(m=>m.tag===tag))state.priority+=8
     if(memory.get(tag)?.fragile)state.due+=4
   }
+  const varietyOfKeys=diversity(history)
   const fit=difficultyFit(history,candidates)
   const varied=candidates.length>=30
   const seed=turn+'-'+(history.at(-1)?.uid??'start')
@@ -183,7 +185,9 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
   let reason: Reason | undefined
   candidates.forEach((q,i) => {
     const n=q.taskNumber
-    const facets=varied?topics(q).flat():[]
+    const positions=varied?positionTopics(q):[]
+    const positionError=positions.some(t=>{const x=mastery.get(t);return x?.error&&x.wins.size<2})
+    const facets=varied?[...topics(q).flat(),...positions]:[]
     const weakFacet=facets.some(t=>{const x=mastery.get(t);return x?.error&&x.wins.size<2})
     const refresh=varied&&n!==4&&[...facets,...q.ruleTags].some(dueRule)
     const difficultyCost=varied?load(q)*((weights.get(n)??0)>2?3:0):0
@@ -212,6 +216,7 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
         score -= Math.min(24, 6 * Math.log2(1 + excess / (least + 1)))
       }
       score+=variety+fit(q)
+      if(!explore&&!spaced)score+=varietyOfKeys(q)+(positionError&&!seen.has(q.id)?3:0)
       if(refresh&&!explore)score+=Math.min(25,Math.max(0,65-score))
       if(turn>1&&varied&&last?.task===n)score-=32
       if(n!==4){
