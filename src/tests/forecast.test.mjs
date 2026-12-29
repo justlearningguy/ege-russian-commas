@@ -98,15 +98,16 @@ test('Профиль и прогноз сохраняют первый отве�
   assert.equal(mixed[0],retry)
 })
 
-test('Время варианта складывает средние последних 10 попыток каждого номера, включая повторы',()=>{
+test('Время варианта складывает средние первых попыток по 10 последним разным заданиям каждого номера',()=>{
   const rows=Array.from({length:26},(_,i)=>({id:String(i+1),task:i+1,date:i,seconds:60}))
   rows[3].seconds=999
-  for(let i=0;i<10;i++)rows.push({...rows[3],date:30+i,seconds:i===9?120:60,correct:i!==9})
-  rows.push({...rows[1],date:50,seconds:120})
+  for(let i=0;i<10;i++)rows.push({...rows[3],id:"новое-"+i,date:30+i,seconds:i===9?120:60,correct:i!==9})
+  rows.push({...rows[1],id:"другое",date:50,seconds:120})
+  rows.push({...rows[3],date:52,seconds:1},{...rows[35],date:53,seconds:2,correct:true})
   assert.deepEqual(variantTime(rows.reverse()),{covered:26,seconds:1596})
 })
 test('Ноль секунд учитывается, без данных по всем номерам итог не показывается',()=>{
   assert.deepEqual(variantTime([]),{covered:0})
-  assert.deepEqual(variantTime([{task:1,seconds:60},{task:1,seconds:15},{task:2,seconds:0},
-    {task:3,seconds:NaN},{task:27,seconds:100}]),{covered:2})
+  assert.deepEqual(variantTime([{id:"a",task:1,seconds:60},{id:"a",task:1,seconds:15},{id:"b",task:2,seconds:0},
+    {id:"c",task:3,seconds:NaN},{id:"d",task:27,seconds:100}]),{covered:2})
 })

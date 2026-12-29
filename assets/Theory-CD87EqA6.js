@@ -1,4 +1,4 @@
-import{r as g,j as t}from"./index-BiDgzrJI.js";import{w as N,P as q,t as L,T as v,a as T,p as A,b as P,S as W,C as _,X as z}from"./App-G3RM2RVP.js";import{Workshop as E}from"./Workshop-CHNHduDK.js";import"./reading-bank-jQ0aGcOu.js";import"./punctuation-bank-pGi7XK_E.js";const $={1:[{title:"Часть речи по функции",text:`! Сначала определите роль пропущенного слова в предложении.
+import{r as g,j as t}from"./index-DREq954Z.js";import{w as N,P as q,t as L,T as v,a as T,p as A,b as P,S as W,C as _,X as z}from"./App-Du40jzcl.js";import{Workshop as E}from"./Workshop-D_e8ISi7.js";import"./reading-bank-jQ0aGcOu.js";import"./punctuation-bank-pGi7XK_E.js";const $={1:[{title:"Часть речи по функции",text:`! Сначала определите роль пропущенного слова в предложении.
 > Я знаю, что случилось.
 «Что» занимает место подлежащего в придаточной части. Это союзное слово.
 > Я знаю, что поезд ушёл.

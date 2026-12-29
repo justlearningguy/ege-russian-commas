@@ -2,7 +2,7 @@ import { ALL_TASKS, type Attempt, type Task } from './model.ts'
 
 export function variantTime(history: Attempt[]): {covered:number;seconds?:number} {
   const times = new Map<Task, {total:number;count:number}>()
-  for (const {task,seconds} of [...history].sort((a,b)=>b.date-a.date)) {
+  for (const {task,seconds} of firstAttempts(history,Infinity).reverse()) {
     if (!ALL_TASKS.includes(task) || !Number.isFinite(seconds) || seconds<0) continue
     const row = times.get(task) ?? {total:0,count:0}
     if (row.count===10) continue
