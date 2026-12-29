@@ -1,4 +1,20 @@
-import type { Attempt } from './model.ts'
+import { ALL_TASKS, type Attempt, type Task } from './model.ts'
+
+export function variantTime(history: Attempt[]): {covered:number;seconds?:number} {
+  const times = new Map<Task, {total:number;count:number}>()
+  for (const {task,seconds} of [...history].sort((a,b)=>b.date-a.date)) {
+    if (!ALL_TASKS.includes(task) || !Number.isFinite(seconds) || seconds<0) continue
+    const row = times.get(task) ?? {total:0,count:0}
+    if (row.count===10) continue
+    row.total+=seconds
+    row.count++
+    times.set(task,row)
+  }
+  const covered=times.size
+  if (covered<ALL_TASKS.length) return {covered}
+  const total=Array.from(times.values()).reduce((sum,row)=>sum+row.total/row.count,0)
+  return {covered,seconds:Math.round(total)}
+}
 
 // Convert local calendar dates to day numbers. Advancing a day works across DST.
 export const dayNumber = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { activity,dayNumber,firstAttempts } from '../engine/activity.ts'
+import { activity,dayNumber,firstAttempts,variantTime } from '../engine/activity.ts'
 import { forecast, outlook } from '../engine/forecast.ts'
 import { ALL_TASKS } from '../engine/model.ts'
 import { paperPool,comparePaper } from '../engine/paper.ts'
@@ -96,4 +96,17 @@ test('Профиль и прогноз сохраняют первый отве�
   mixed.push(row(9,61))
   assert.equal(hits(),50)
   assert.equal(mixed[0],retry)
+})
+
+test('Время варианта складывает средние последних 10 попыток каждого номера, включая повторы',()=>{
+  const rows=Array.from({length:26},(_,i)=>({id:String(i+1),task:i+1,date:i,seconds:60}))
+  rows[3].seconds=999
+  for(let i=0;i<10;i++)rows.push({...rows[3],date:30+i,seconds:i===9?120:60,correct:i!==9})
+  rows.push({...rows[1],date:50,seconds:120})
+  assert.deepEqual(variantTime(rows.reverse()),{covered:26,seconds:1596})
+})
+test('Ноль секунд учитывается, без данных по всем номерам итог не показывается',()=>{
+  assert.deepEqual(variantTime([]),{covered:0})
+  assert.deepEqual(variantTime([{task:1,seconds:60},{task:1,seconds:15},{task:2,seconds:0},
+    {task:3,seconds:NaN},{task:27,seconds:100}]),{covered:2})
 })

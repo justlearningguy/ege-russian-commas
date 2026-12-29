@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react'
 import type { Attempt } from '../engine/model'
-import { dayDate } from '../engine/activity'
+import { dayDate, variantTime } from '../engine/activity'
 import { minimumCards, forecast, outlook, sampleSize, type ScorePoint } from '../engine/forecast'
 
 const date = (day:number) => dayDate(day).toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'2-digit'})
@@ -55,13 +55,26 @@ function Chart({points}:{points:ScorePoint[]}) {
   }
 }
 
+function duration(seconds:number) {
+  const minutes=Math.round(seconds/60)
+  if (!minutes) return seconds+' с'
+  if (minutes<60) return minutes+' мин'
+  return Math.floor(minutes/60)+' ч'+(minutes%60?' '+minutes%60+' мин':'')
+}
+
 export function Forecast({history}:{history:Attempt[]}) {
+  const {covered,seconds}=useMemo(()=>variantTime(history),[history])
   const points=useMemo(()=>forecast(history),[history])
   const {incomplete}=useMemo(()=>outlook(history),[history])
   const now=points.at(-1)
   return <section className="sheet block forecast">
     <h2>Прогноз ЕГЭ</h2>
     <p>Тестовая часть · без сочинения</p>
+    <details className="variant-time">
+      <summary>Среднее время варианта №1–26 <strong>{seconds===undefined
+        ? `Данные по ${covered} из 26` : duration(seconds)}</strong></summary>
+      <p>Складываем среднее время по каждому номеру. Берём до 10 последних попыток с замеренным временем, включая ошибки и повторы. {seconds===undefined&&'Оценка появится, когда будет время по всем 26 номерам.'}</p>
+    </details>
     {now ? <>
       <div className="score-pair">
         <div>Первичные<strong>{now.primary} <small>из 28</small></strong></div>
