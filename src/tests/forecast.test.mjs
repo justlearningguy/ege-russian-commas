@@ -104,10 +104,16 @@ test('Время варианта складывает средние первы
   for(let i=0;i<10;i++)rows.push({...rows[3],id:"новое-"+i,date:30+i,seconds:i===9?120:60,correct:i!==9})
   rows.push({...rows[1],id:"другое",date:50,seconds:120})
   rows.push({...rows[3],date:52,seconds:1},{...rows[35],date:53,seconds:2,correct:true})
-  assert.deepEqual(variantTime(rows.reverse()),{covered:26,seconds:1596})
+  assert.deepEqual(variantTime(rows.reverse()),{covered:26,seconds:1860})
 })
 test('Ноль секунд учитывается, без данных по всем номерам итог не показывается',()=>{
   assert.deepEqual(variantTime([]),{covered:0})
   assert.deepEqual(variantTime([{id:"a",task:1,seconds:60},{id:"a",task:1,seconds:15},{id:"b",task:2,seconds:0},
     {id:"c",task:3,seconds:NaN},{id:"d",task:27,seconds:100}]),{covered:2})
+})
+test('Только для №4 среднее время одного слова умножается на пять',()=>{
+  const rows=Array.from({length:26},(_,i)=>({id:String(i+1),task:i+1,date:i,seconds:10}))
+  rows[3].seconds=4
+  rows.push({id:'второе слово',task:4,date:27,seconds:8})
+  assert.deepEqual(variantTime(rows),{covered:26,seconds:280})
 })

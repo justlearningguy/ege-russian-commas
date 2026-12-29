@@ -12,7 +12,8 @@ export function variantTime(history: Attempt[]): {covered:number;seconds?:number
   }
   const covered=times.size
   if (covered<ALL_TASKS.length) return {covered}
-  const total=Array.from(times.values()).reduce((sum,row)=>sum+row.total/row.count,0)
+  let total=0
+  for (const [task,row] of times) total+=(row.total/row.count)*(task===4?5:1)
   return {covered,seconds:Math.round(total)}
 }
 
