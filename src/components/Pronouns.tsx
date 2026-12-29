@@ -1,14 +1,15 @@
-import {GeminiChat} from './Gemini'
+import type {Attachment} from '../engine/chat'
+import {ChatLink} from './Gemini'
 import {adverbLabel,pronounLabel} from '../engine/mini'
 import { matches,type Quiz } from '../engine/pronouns'
 
-export function Pronouns({settings,quiz:q,change,advance,topic}:{settings?:()=>void;topic?:string;quiz:Quiz;change:(q:Quiz)=>void;advance:()=>void}){
+export function Pronouns({openChat,quiz:q,change,advance,topic}:{openChat?:(task:Attachment)=>void;topic?:string;quiz:Quiz;change:(q:Quiz)=>void;advance:()=>void}){
   const prompt=topic===adverbLabel?'Найдите все наречия '+q.target.replace('Наречие ',''):topic&&topic!==pronounLabel?'Выберите все примеры — '+q.target:'Выберите '+q.target+' местоимения'
   const correct=q.items.every((_,i)=>matches(q,i))
   const submit=()=>q.checked?advance():change({...q,checked:true})
   return <article className="sheet exercise pronouns">
     <div className="question">
-      <div className="section-id">{topic||'Разряды местоимений'} · вне ЕГЭ</div>
+      <div className="section-id">{topic||pronounLabel} · вне ЕГЭ</div>
       <h2>{prompt}</h2>
       <div className="pronoun-grid">
         {q.items.map((w,i)=>{
@@ -23,7 +24,7 @@ export function Pronouns({settings,quiz:q,change,advance,topic}:{settings?:()=>v
         })}
       </div>
       {q.checked&&<p role="status"><b>{correct?'Верно!':'Есть ошибки.'}</b> Верные варианты — {q.items.flatMap((w,i)=>w.group===q.target?[i+1]:[]).join(', ')}.</p>}
-      {q.checked&&settings&&<GeminiChat settings={settings} correct={correct} context={()=>JSON.stringify({
+      {q.checked&&openChat&&<ChatLink openChat={openChat} label={topic||pronounLabel} context={()=>JSON.stringify({
         условие:prompt,верно:correct,ответ:q.picks.map(i=>i+1),
         ключ:q.items.flatMap((w,i)=>w.group===q.target?[i+1]:[]),
         варианты:q.items.map((w,i)=> (i+1)+'. '+w.before+'['+w.word+']'+w.after+' — '+w.group)

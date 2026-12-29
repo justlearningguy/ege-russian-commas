@@ -1,5 +1,6 @@
 import {contextFor} from '../engine/gemini'
-import {GeminiChat} from './Gemini'
+import type {Attachment} from '../engine/chat'
+import {ChatLink} from './Gemini'
 import {SentenceEditor} from './SentenceEditor'
 import {solution,compare} from '../engine/training'
 import {type Proof} from '../engine/practice'
@@ -9,7 +10,7 @@ import {correctPulse} from '../engine/haptics'
 import {countDrill} from '../sync/drills'
 import {feedbackNotes} from '../engine/feedback'
 
-export function ProofCard({settings,card,active,change,next,storage}:{settings?:()=>void;card:Proof;active:boolean;change:(c:Proof)=>void;next:()=>void;storage:string}){
+export function ProofCard({openChat,card,active,change,next,storage}:{openChat?:(task:Attachment)=>void;card:Proof;active:boolean;change:(c:Proof)=>void;next:()=>void;storage:string}){
   const item=builtIn.find(q=>q.id===card.id)!
   const prompt='Добавьте одну пропущенную запятую или уберите одну лишнюю.'
   const {correct}=compare(item,card.selected)
@@ -36,7 +37,7 @@ export function ProofCard({settings,card,active,change,next,storage}:{settings?:
       {note&&<p>{note.places[0].replace(/ · позиция [0-9]+/,'')}</p>}
       <p>{note?.rule??item.explanation}</p>
       <details className="breakdown"><summary>Всё предложение</summary><p>{solution(item)}</p></details></div>}
-    {card.checked&&settings&&<GeminiChat settings={settings} correct={correct} context={()=>{
+    {card.checked&&openChat&&<ChatLink openChat={openChat} label={'Мини · №'+item.taskNumber} context={()=>{
       const original=item.sentence!.split(' ').map((w,i)=>w+(card.initial.includes(i+1)?',':'')).join(' ')
       return contextFor(item,prompt+' '+original,'',card.selected,note?.rule??item.explanation,correct)
     }}/>}

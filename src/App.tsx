@@ -1,8 +1,8 @@
 import {Loading} from './components/Loading'
 import {proofLabel} from './engine/practice'
 import {checkpoint,restore} from './engine/resume'
-import {GeminiProvider} from './components/Gemini'
-import {WeeklyAnalysis} from './components/Gemini'
+import {GeminiChat,GeminiProvider,WeeklyAnalysis} from './components/Gemini'
+import {chatKey,readChat,saveChat} from './engine/chat'
 import {shortCard} from './engine/adaptive'
 import {frameKey} from './engine/feed'
 import {fragmentTopic,microTasks} from './engine/micro'
@@ -14,7 +14,7 @@ import { TaskRail } from './components/TaskRail'
 import { useProgress } from './sync/useProgress'
 import { lazy,Suspense,useEffect, useState, useMemo, useRef } from 'react'
 import { Account } from './auth/AuthGate'
-import { BookOpen, PencilLine, Bookmark, UserRound, Settings as Gear, ArrowLeft } from 'lucide-react'
+import { BookOpen, PencilLine, MessageCircle, Bookmark, UserRound, Settings as Gear, ArrowLeft } from 'lucide-react'
 import { Settings } from './components/Settings'
 import { Saved } from './components/Saved'
 import { ALL_TASKS,titles,type Page, type Progress, type Mode, type Task, type Exercise } from './engine/model'
@@ -35,11 +35,13 @@ const nav = [
   ['theory', 'Теория', BookOpen],
   ['saved', 'Закладки', Bookmark],
   ['trainer', 'Тренажёр', PencilLine],
+  ['chat', 'ИИ-чат', MessageCircle],
   ['stats', 'Профиль', UserRound],
   ['settings', 'Настройки', Gear],
 ] as const
 const pageText: Record<Page, [string, string]> = {
   trainer: ['Тренажёр', ''],
+  chat: ['ИИ-чат', ''],
   theory: ['Теория', ''],
   stats: ['Профиль', ''],
   saved: ['Закладки', 'Сохранённые задания'],
@@ -74,6 +76,25 @@ export default function App({ email,userId,scope }: { email:string; userId?:stri
 function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<typeof useProgress>; userId?:string }) {
   const {data:raw,warning} = cloud
   const [page, setPage] = useState(currentPage)
+  const [chat,setChat]=useState(()=>readChat(userId))
+  const [unsaved,setUnsaved]=useState(false)
+  const savedChat=useRef(chat)
+  useEffect(()=>{
+    function syncChat(event:StorageEvent){
+      if(event.key!==chatKey(userId))return
+      const latest=readChat(userId)
+      savedChat.current=latest
+      setChat(latest)
+      setUnsaved(false)
+    }
+    window.addEventListener('storage',syncChat)
+    return ()=>window.removeEventListener('storage',syncChat)
+  },[userId])
+  useEffect(()=>{
+    if(chat===savedChat.current)return
+    savedChat.current=chat
+    setUnsaved(!saveChat(chat,userId))
+  },[chat,userId])
   const [confidence,setConfidence]=useState(()=>read('zap.confidence',false))
   const [night, setNight] = useState(() => read(keys.theme, false))
   const [today, setToday] = useState(() => dayNumber(new Date()))
@@ -199,6 +220,10 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   },[cloud.remoteUpdate,pool,progress])
   const [theory, setTheory] = useState<Task|'pronouns'>(typeof s.mode === 'number' || s.mode==='pronouns' ? s.mode : 17)
   const [focus, setFocus] = useState('')
+  useEffect(()=>{
+    if(page==='settings'&&focus==='gemini')
+      document.getElementById('gemini-settings')?.scrollIntoView({block:'center'})
+  },[page,focus])
   useEffect(() => {
     document.documentElement.dataset.theme = night ? 'night' : 'day'
     document.querySelector('meta[name=theme-color]')?.setAttribute('content',night?'#1a1c19':'#faf8f2')
@@ -320,13 +345,16 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             save={save}
             start={start}
             record={a=>commit({...raw,history:[...raw.history,a]})}
-            openSettings={()=>go('settings')} openStats={() => go('stats')}
+            openChat={pending=>{setChat(current=>({...current,pending}));go('chat')}}
+            openStats={() => go('stats')}
             showTheory={(tag) => {
               setTheory(byTag.get(tag)!.task)
               go('theory', tag)
             }}
           />
         </div>
+        <GeminiChat chat={chat} setChat={setChat} visible={page==='chat'} unsaved={unsaved}
+          settings={()=>go('settings','gemini')}/>
         {page === 'theory' && (
           <Suspense fallback={<p>Загружаем теорию…</p>}><Theory key={theory}
             task={theory}

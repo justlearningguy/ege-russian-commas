@@ -1,9 +1,10 @@
 import {read} from '../engine/storage'
 import {weeklyData} from '../engine/weekly'
 import type {Attempt} from '../engine/model'
-import {lazy,Suspense,createContext,useContext,useEffect,useRef,useState,type ReactNode} from 'react'
-import {Send,Sparkles,X} from 'lucide-react'
-import {GeminiSession,type Message} from '../engine/gemini'
+import {lazy,Suspense,createContext,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode,type Dispatch,type SetStateAction} from 'react'
+import {ArrowUp,ArrowUpRight,KeyRound,Paperclip,Sparkles,X} from 'lucide-react'
+import {GeminiSession} from '../engine/gemini'
+import {answer,chatRequest,question,type Attachment,type ChatState} from '../engine/chat'
 import './gemini.css'
 
 const Session=createContext<{session:GeminiSession;warning?:string}|null>(null)
@@ -21,7 +22,11 @@ function useRequest(){
   const current=useRef<AbortController | undefined>(undefined)
   const [busy,setBusy]=useState(false)
   function cancel(){current.current?.abort();current.current=undefined}
-  useEffect(()=>cancel,[])
+  useEffect(()=>{
+    // React Activity can resume this component after cancelling its previous request.
+    setBusy(false)
+    return cancel
+  },[])
   return {busy,cancel,run:async(job:(c:AbortController)=>Promise<()=>void>)=>{
     if(current.current)return
     const controller=new AbortController()
@@ -39,9 +44,9 @@ export function GeminiSettings(){
   const input=useRef<HTMLInputElement>(null)
   const [status,setStatus]=useState('')
   const request=useRequest()
-  return <section className="sheet block gemini">
+  return <section id="gemini-settings" className="sheet block gemini">
     <h2>Gemini · {session.connected?'ключ подключён':'ИИ-помощник'}</h2>
-    <p>Gemini 3.1 Flash-Lite разбирает ответы по запросу. В Google уходят текущее задание, ваш ответ, разбор и последние реплики. Для анализа недели по запросу отправляется сводная статистика. Расходуется квота вашего ключа.</p>
+    <p>Gemini 3.1 Flash-Lite отвечает на вопросы по русскому языку. На устройстве хранятся последние 100 сообщений. При отправке вопроса Google получает до пяти последних реплик по текущей теме и, если есть, последнее задание с вашим ответом и разбором. Для анализа недели по запросу отправляется сводная статистика. Расходуется квота вашего ключа.</p>
     <p>Ключ сохраняется на этом устройстве в зашифрованном виде до выхода из аккаунта или удаления. Проверка отправляет короткий запрос.</p>
     <form onSubmit={e=>{
       e.preventDefault()
@@ -70,59 +75,109 @@ export function GeminiSettings(){
     <small role="status">{status||warning}</small>
   </section>
 }
-export function GeminiChat({context,settings,correct}:{context:()=>string;settings:()=>void;correct:boolean}){
-  const prompt=correct?'Объясни простыми словами, почему мой ответ верный и как применить правило в похожем задании.':'Объясни мою ошибку простыми словами.'
-  const {session}=useContext(Session)!
-  const [open,setOpen]=useState(false)
-  const [messages,setMessages]=useState<Message[]>([])
-  const [error,setError]=useState('')
-  const field=useRef<HTMLInputElement>(null)
-  const root=useRef<HTMLDivElement>(null)
-  const request=useRequest()
-  useEffect(()=>{
-    if(!open||!root.current)return
-    const el=root.current,feed=el.closest('.exercise-feed')!
-    const bottom=feed.getBoundingClientRect().bottom
-    const diff=el.getBoundingClientRect().bottom-bottom+90
-    if(diff>0)feed.scrollBy({top:Math.min(diff,el.closest('.feed-slide')!.getBoundingClientRect().bottom-bottom),behavior:'instant'})
-  },[open,messages,error])
-  function send(next:Message[]){
-    if(request.busy||!session.connected)return
-    setError('')
-    setMessages(next)
-    void request.run(async c=>{
-      const result=await session.send(context(),next,c)
-      return ()=>result.error?setError(result.error):setMessages([...next,{role:'model' as const,text:result.text!}].slice(-8))
-    })
-  }
-  if(!open)return <button className="secondary ai-open" onClick={()=>{
-    setOpen(true)
-    if(!messages.length)send([{role:'user',text:prompt}])
-  }}><Sparkles/>Объяснить иначе</button>
-  return <div className="gemini chat" ref={root} onKeyDown={e=>e.stopPropagation()}>
-    <header><b>Gemini</b><button className="icon" aria-label="Закрыть чат" onClick={()=>setOpen(false)}><X/></button></header>
-    {!session.connected?<><p>Для объяснения нужен ваш ключ Gemini.</p><button className="link" onClick={settings}>Подключить в настройках</button></>:<>
-      <div aria-live="polite">
-        {messages.slice(messages[0]?.role==='user'&&messages[0]?.text===prompt?1:0).map((m,i)=>
-          m.role==='model'?<Formatted key={i} text={m.text}/>:<p className="user" key={i}>{m.text}</p>)}
-        {request.busy&&<p>Разбираю задание…</p>}
-        {error&&<><p>{error}</p><div className="buttons"><button className="link" onClick={()=>send(messages)}>Повторить запрос</button>
-          <button className="link" onClick={settings}>Настройки</button></div></>}
-      </div>
-      <form onSubmit={e=>{
-        e.preventDefault()
-        const text=field.current!.value.trim()
-        if(!text||request.busy||error)return
-        field.current!.value=''
-        send([...messages,{role:'user',text}])
-      }}>
-        <input ref={field} maxLength={600} autoComplete="off" placeholder="Уточните правило…" aria-label="Вопрос Gemini"/>
-        <button className="primary" disabled={request.busy||!!error} aria-label="Отправить вопрос"><Send/></button>
-      </form>
-    </>}
-  </div>
+export function ChatLink({openChat,label,context}:{
+  openChat:(task:Attachment)=>void;label:string;context:()=>string
+}){
+  return <button type="button" className="ai-open" onClick={()=>openChat({label,context:context()})}>
+    <Sparkles aria-hidden/>Перейти в ИИ-чат<ArrowUpRight aria-hidden/>
+  </button>
 }
 
+export function GeminiChat({chat,setChat,visible,settings,unsaved}:{
+  chat:ChatState;setChat:Dispatch<SetStateAction<ChatState>>
+  visible:boolean;settings:()=>void;unsaved:boolean
+}){
+  const {session}=useContext(Session)!
+  const [draft,setDraft]=useState('')
+  const [error,setError]=useState('')
+  const field=useRef<HTMLTextAreaElement>(null)
+  const feed=useRef<HTMLDivElement>(null)
+  const request=useRequest()
+  const {messages,pending}=chat
+  const retry=!request.busy&&messages.at(-1)?.role==='user'&&!pending
+  useLayoutEffect(()=>{
+    const el=feed.current
+    if(!el)return
+    const bottom=()=>{el.scrollTop=el.scrollHeight}
+    bottom()
+    const resize=new ResizeObserver(bottom)
+    resize.observe(el)
+    return ()=>resize.disconnect()
+  },[visible,messages,pending,request.busy])
+  useLayoutEffect(()=>{
+    const el=field.current
+    if(!el)return
+    el.style.height='auto'
+    el.style.height=el.scrollHeight+'px'
+  },[visible,draft])
+  if(!visible)return null
+
+  function send(repeat=false){
+    if(request.busy||!session.connected||(!repeat&&!draft.trim()))return
+    const next=repeat?chat:question(chat,draft.trim())
+    const data=chatRequest(next)
+    setError('')
+    if(!repeat){
+      setChat(next)
+      setDraft('')
+    }
+    void request.run(async c=>{
+      const result=await session.send(data.context,data.messages,c)
+      return ()=>{
+        const text=result.text
+        if(text)setChat(current=>answer(current,text,next.requestId))
+        else setError(result.error??'Ответ не получен.')
+      }
+    })
+  }
+
+  return <section className="gemini chat" aria-label="Переписка с Gemini">
+    <div className="chat-feed" ref={feed} role="log" aria-label="Сообщения">
+      {!messages.length&&<div className="chat-welcome">
+        <Sparkles aria-hidden/>
+        <h2>{pending?'Что осталось непонятным?':'Что разберём?'}</h2>
+        <p>{pending?'Ваш ответ и разбор отправятся вместе с первым вопросом.':
+          'Спросите о правиле или прикрепите задание из разбора в тренажёре.'}</p>
+        <div>{(pending?['Объясни решение по шагам','Приведи похожий пример']:
+          ['Когда перед «и» нужна запятая?','Как различать «не» и «ни»?']).map(text=>
+          <button className="secondary" key={text} onClick={()=>{setDraft(text);field.current?.focus()}}>{text}</button>)}</div>
+      </div>}
+      {messages.map((m,i)=>m.role==='model'?<Formatted key={i} text={m.text}/>:
+        <div key={i} className="user">
+          {m.label&&<strong><Paperclip aria-hidden/>{m.label}</strong>}
+          <p>{m.text}</p>
+        </div>)}
+      {request.busy&&<p role="status">Gemini пишет…</p>}
+      {retry&&<div className="chat-retry">
+        <p>{error||'Ответ не получен.'}</p>
+        {session.connected&&<button className="link" onClick={()=>send(true)}>Повторить запрос</button>}
+      </div>}
+    </div>
+    {unsaved&&<small role="alert">Не удалось сохранить переписку на устройстве.</small>}
+    {(!session.connected||retry)&&<button className="link chat-key" onClick={settings}>
+      <KeyRound aria-hidden/>{session.connected?'Настройки Gemini':'Подключить Gemini в настройках'}
+    </button>}
+    <form className="chat-compose" onSubmit={e=>{e.preventDefault();send()}}>
+      {pending&&<div className="chat-attachment">
+        <Paperclip aria-hidden/><span>{pending.label}</span>
+        <button type="button" aria-label="Открепить задание" onClick={()=>setChat({...chat,pending:undefined})}><X/></button>
+      </div>}
+      <div>
+        <textarea aria-label="Вопрос Gemini" ref={field} rows={1} maxLength={600}
+          placeholder="Напишите сообщение…" value={draft} onChange={e=>setDraft(e.target.value)}
+          onKeyDown={e=>{
+            if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){
+              e.preventDefault()
+              send()
+            }
+          }}/>
+        <button className="primary" disabled={!session.connected||request.busy||!draft.trim()} aria-label="Отправить вопрос">
+          <ArrowUp aria-hidden/>
+        </button>
+      </div>
+    </form>
+  </section>
+}
 const Markdown=lazy(()=>import('react-markdown'))
 function Formatted({text}:{text:string}){
   return <div className="model"><Suspense fallback={<p>{text}</p>}>

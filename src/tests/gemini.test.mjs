@@ -16,6 +16,35 @@ test('Gemini получает текущую карточку и максиму�
   assert.equal(body.contents[0].parts.at(-1).text,'6')
   assert.equal(body.contents.at(-1).parts[0].text,'10')
 })
+test('Самостоятельный вопрос без задания получает полный ответ репетитора',async t=>{
+  const session=new GeminiSession()
+  const calls=[]
+  t.mock.method(globalThis,'fetch',async(_url,opts)=>{
+    calls.push(JSON.parse(opts.body))
+    return Response.json({candidates:[{content:{parts:[{text:'OK'}]}}]})
+  })
+  await session.connect(crypto.randomUUID(),new AbortController())
+  const question='Когда перед «как» нужна запятая?'
+  await session.send('',[{role:'user',text:question}],new AbortController())
+  const [check,body]=calls
+  assert.equal(check.generationConfig.maxOutputTokens,24)
+  assert.equal(check.systemInstruction,undefined)
+  assert.ok(body.generationConfig.maxOutputTokens>24)
+  assert.match(body.systemInstruction.parts[0].text,/русскому языку/)
+  assert.deepEqual(body.contents,[{role:'user',parts:[{text:question}]}])
+})
+test('Прикреплённое задание допускает отдельный вопрос и возврат к той же попытке',()=>{
+  const context='{"номер":17,"верно":true}'
+  const messages=[
+    {role:'user',text:'Не по заданию. Что такое омонимы?'},
+    {role:'model',text:'Слова с одинаковым написанием и звучанием, но разными значениями.'},
+    {role:'user',text:'А в задании почему я ответил верно?'}
+  ]
+  const body=payload(context,messages)
+  assert.match(body.systemInstruction.parts[0].text,/не по заданию/i)
+  assert.match(body.contents[0].parts[0].text,/"номер":17,"верно":true/)
+  assert.deepEqual(body.contents.map(m=>m.parts.at(-1).text),messages.map(m=>m.text))
+})
 test('Проверка и замена ключа, отказ API, удаление и отсутствие секрета в URL и теле',async t=>{
   const session=new GeminiSession()
   const key=crypto.randomUUID()

@@ -86,7 +86,7 @@ export interface Progress {
   saved: string[]
 }
 export type Mode = Task | 'vocab' | 'mini' | 'pronouns' | 'auto' | 'mistakes' | 'saved' | 'import'
-export type Page = 'trainer' | 'theory' | 'stats' | 'saved' | 'settings' | 'sources'
+export type Page = 'chat' | 'trainer' | 'theory' | 'stats' | 'saved' | 'settings' | 'sources'
 export const plural = (n: number, forms = ['задание', 'задания', 'заданий']) =>
   n +
   ' ' +

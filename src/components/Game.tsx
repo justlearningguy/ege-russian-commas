@@ -1,4 +1,5 @@
-import {GeminiChat} from './Gemini'
+import type {Attachment} from '../engine/chat'
+import {ChatLink} from './Gemini'
 import {useRef, useState} from 'react'
 import {concise} from '../engine/brief'
 import {Check,Zap} from 'lucide-react'
@@ -8,7 +9,7 @@ import {dayNumber} from '../engine/activity'
 import {recordQuick} from '../sync/drills'
 import './game.css'
 
-export function QuickCard({settings,card,storage,change,next}:{settings?:()=>void;card:Micro;storage:string;change:(c:Micro)=>void;next:()=>void}){
+export function QuickCard({openChat,card,storage,change,next}:{openChat?:(task:Attachment)=>void;card:Micro;storage:string;change:(c:Micro)=>void;next:()=>void}){
   const [warning,setWarning]=useState(false)
   const [error,setError]=useState('')
   const input=useRef<HTMLInputElement>(null)
@@ -62,7 +63,7 @@ export function QuickCard({settings,card,storage,change,next}:{settings?:()=>voi
         <b>{correct?'Верно! ':'Есть ошибка. '}Ответ — {card.revealed?card.answer:recallAnswer(card)}</b>
         <p>{concise(card.reason.split('\n')[0])}</p>
         {card.reason!==concise(card.reason.split('\n')[0])&&<details className="breakdown"><summary>Подробный разбор</summary><p>{card.reason}</p></details>}</div>}
-      {card.checked&&settings&&<GeminiChat settings={settings} correct={correct} context={()=>JSON.stringify({
+      {card.checked&&openChat&&<ChatLink openChat={openChat} label={'Мини · №'+card.task} context={()=>JSON.stringify({
         номер:card.task,условие:prompt,текст:card.quote.replaceAll('§','**'),верно:correct,
         варианты:card.revealed?card.options:undefined,ответ:card.revealed?card.pick:draft,
         ключ:card.revealed?card.answer:recallAnswer(card),разбор:card.reason

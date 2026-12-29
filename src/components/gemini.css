@@ -2,20 +2,11 @@
 .gemini small,.gemini.block p {color:var(--muted);font-size:.9rem;line-height:1.45}
 .gemini.block p {margin:10px 0}
 .gemini .buttons {margin:12px 0;flex-wrap:wrap}
-.ai-open,.chat {margin-top:16px}
-.chat {padding:12px 14px;border:1px solid var(--line);border-radius:18px;background:var(--bg);overflow-wrap:anywhere}
-.chat header,.chat form {display:flex;align-items:center;gap:8px;justify-content:space-between}
-.chat form {margin-top:12px}
-.chat form button {min-width:46px;width:46px;height:46px;padding:0;flex:none}
-.chat p {white-space:pre-wrap;user-select:text;font-size:1rem;line-height:1.45;margin:12px 0}
-.chat .user {background:var(--tint);margin-left:auto;width:fit-content;max-width:92%;padding:9px 13px;border-radius:14px 14px 3px 14px}
 dialog.current-source {margin:auto;width:min(420px,92vw);border:1px solid var(--line);color:var(--ink);background:var(--paper);padding:20px;border-radius:20px;overflow-wrap:anywhere}
 .current-source .icon {float:right}
 .current-source h2 {margin:12px 0}
 .current-source::backdrop {background:#19162866}
 .all-progress>summary {font-size:1.13rem;font-weight:650;cursor:pointer}
-.chat {scroll-margin-bottom:var(--dock-clearance)}
-.chat form .primary svg {display:block;width:20px;height:20px}
 .weekly {margin-bottom:16px}
 .weekly summary {font-weight:600;font-size:1.1rem}
 .model {user-select:text;overflow-wrap:anywhere;line-height:1.5;color:var(--ink)}
@@ -24,4 +15,57 @@ dialog.current-source {margin:auto;width:min(420px,92vw);border:1px solid var(--
 .model li {margin:6px 0}
 .model pre {white-space:pre-wrap}
 .model strong {font-weight:750}
-.chat .model p {white-space:normal}
+
+.ai-open {
+  align-self:flex-start; margin-top:12px; min-height:42px; padding:0 13px;
+  background:var(--tint); color:var(--purple-strong); border-radius:13px;
+  font-size:.94rem; font-weight:600;
+}
+.ai-open svg:last-child {width:16px}
+main[data-page=chat] {
+  display:flex; flex-direction:column; flex:none; min-height:0; height:100dvh;
+  max-width:760px; padding-top:max(16px,env(safe-area-inset-top,0px));
+  padding-bottom:var(--dock-clearance);
+}
+main .heading-chat {margin:0 0 6px; padding:0 6px 12px; border-bottom:1px solid var(--line)}
+.heading-chat h1 {font-size:clamp(1.45rem,3vw,1.85rem)}
+.chat {display:flex; flex-direction:column; flex:1; min-height:0; overflow-wrap:anywhere}
+.chat-feed {
+  display:flex; flex-direction:column; flex:1; min-height:0; overflow-y:auto;
+  padding:16px 6px; gap:18px; overscroll-behavior:contain; scrollbar-width:thin;
+}
+.chat-feed>* {flex:none}
+.chat-welcome {margin:auto; text-align:center; max-width:460px}
+.chat-welcome>svg {color:var(--purple); width:39px; height:39px; margin-bottom:12px}
+.chat-welcome h2 {font-size:clamp(1.42rem,5vw,1.85rem)}
+.chat-welcome p {color:var(--muted); margin:10px auto 20px; max-width:36ch; text-wrap:balance}
+.chat-welcome div {display:flex; flex-wrap:wrap; gap:8px; justify-content:center}
+.chat-welcome button {white-space:normal; border-radius:22px; font-size:.9rem; padding:8px 15px}
+.chat-feed .user {
+  background:var(--tint); margin-left:auto; max-width:88%; padding:10px 14px;
+  border-radius:18px 18px 4px 18px; user-select:text; white-space:pre-wrap;
+}
+.chat-feed .user strong {display:flex; align-items:center; gap:6px; color:var(--purple-strong); font-size:.84rem; margin-bottom:5px}
+.chat .model p+p {margin-top:10px}
+.chat-retry,.chat-feed [role=status] {color:var(--muted)}
+.chat .chat-key {align-self:center; font-size:.9rem}
+.chat-compose {
+  background:var(--paper); border:1px solid var(--stroke); padding:7px;
+  border-radius:24px; margin-top:4px; flex:none;
+}
+.chat-compose:focus-within {border-color:var(--purple)}
+.chat-compose>div {display:flex; gap:8px; align-items:flex-end}
+.chat-compose textarea {
+  flex:1; min-width:0; padding:0; margin:10px 0 10px 9px; max-height:min(132px,22dvh);
+  resize:none; background:none; border:none; color:inherit; outline:none;
+  font:400 16px/1.5 var(--font); user-select:text;
+}
+.chat-compose textarea::placeholder {color:var(--muted)}
+.chat-compose .primary {width:44px; min-height:44px; padding:0; border-radius:50%}
+.chat-compose .primary svg {display:block; width:22px; height:22px; opacity:1}
+.chat-compose .primary:disabled {background:var(--line); color:var(--muted)}
+.chat-compose .chat-attachment {
+  align-items:center; width:fit-content; max-width:calc(100% - 8px); margin:3px 4px 4px; padding-left:12px;
+  font-size:.88rem; font-weight:600; color:var(--purple-strong); background:var(--tint); border-radius:15px;
+}
+.chat-attachment button {width:36px; height:36px}

@@ -1,6 +1,7 @@
 import {type Proof,proofLabel,proofCard,unchanged,oneError,correction} from '../engine/practice'
 import {ProofCard} from './ProofCard'
-import {GeminiChat} from './Gemini'
+import type {Attachment} from '../engine/chat'
+import {ChatLink} from './Gemini'
 import {contextFor} from '../engine/gemini'
 import {TaskInfo} from './Settings'
 import {QuickCard} from './Game'
@@ -66,7 +67,7 @@ export interface Session extends FeedState {
 }
 interface Props {
   toggleLight:()=>void
-  openSettings:()=>void
+  openChat:(task:Attachment)=>void
   askConfidence:boolean
   quickAuto:Exercise['taskNumber'][]
   wordAuto:boolean
@@ -110,7 +111,7 @@ export function Trainer(props:Props) {
   }}/>
 }
 
-function MiniPractice({openSettings,pool,progress,visible,pronounKey,counts,today,practiced,start,openStats,topic,choose}:Props&{topic?:string;choose?:(s:string)=>void}){
+function MiniPractice({openChat,pool,progress,visible,pronounKey,counts,today,practiced,start,openStats,topic,choose}:Props&{topic?:string;choose?:(s:string)=>void}){
   const task=microTasks.find(n=>fragmentTopic(n)===topic)
   const store=pronounKey+(task?microSuffix:suffixFor(topic??pronounLabel))
   const bank=bankFor(topic??'')
@@ -154,9 +155,9 @@ function MiniPractice({openSettings,pool,progress,visible,pronounKey,counts,toda
     window.addEventListener('keydown',navigate)
     return ()=>window.removeEventListener('keydown',navigate)
   })
-  const render=(q:Quiz|Micro|Proof)=>'proof' in q?<ProofCard settings={visible&&q===card?openSettings:undefined} card={q} active={visible&&q===card} storage={pronounKey} next={()=>move(1)}
-    change={updated=>setCards(cards.map((entry,i)=>i===index?updated:entry))}/>:'micro' in q?<QuickCard settings={visible&&q===card?openSettings:undefined} storage={pronounKey} card={q} next={()=>move(1)}
-    change={updated=>setCards(cards.map((entry,i)=>i===index?updated:entry))}/>:<Pronouns settings={visible&&q===card?openSettings:undefined} topic={topic} quiz={q} advance={()=>move(1)} change={updated=>{
+  const render=(q:Quiz|Micro|Proof)=>'proof' in q?<ProofCard openChat={visible&&q===card?openChat:undefined} card={q} active={visible&&q===card} storage={pronounKey} next={()=>move(1)}
+    change={updated=>setCards(cards.map((entry,i)=>i===index?updated:entry))}/>:'micro' in q?<QuickCard openChat={visible&&q===card?openChat:undefined} storage={pronounKey} card={q} next={()=>move(1)}
+    change={updated=>setCards(cards.map((entry,i)=>i===index?updated:entry))}/>:<Pronouns openChat={visible&&q===card?openChat:undefined} topic={topic} quiz={q} advance={()=>move(1)} change={updated=>{
     if(q!==card||card.checked)return
     if(updated.checked)recordDrill(store,updated,memory(),day())
     setCards(cards.map((entry,i)=>i===index?updated:entry))
@@ -178,7 +179,7 @@ function MiniPractice({openSettings,pool,progress,visible,pronounKey,counts,toda
 }
 
 function ExamTrainer({
-  state: s, elapsed, askConfidence, quickAuto,toggleLight,openSettings, autoMini, pronounKey,book,wordAuto,
+  state: s, elapsed, askConfidence, quickAuto,toggleLight,openChat, autoMini, pronounKey,book,wordAuto,
   counts, pool, progress, today, practiced,
   update,
   saved,
@@ -393,14 +394,14 @@ function ExamTrainer({
     : mode === 'mistakes' ? errors ? 'Тренировка завершена' : 'Нет заданий с ошибками'
     : more ? 'Тренировка завершена' : 'В этой подборке нет новых заданий'
   function renderQuiz(card:MiniCard|WordCard|Micro|Proof) {
-    const settings=visible&&bonus&&card===quiz?openSettings:undefined
-    if('proof' in card)return <ProofCard settings={settings} card={card} active={visible&&bonus&&card===quiz} storage={pronounKey} next={()=>move(1)}
+    const quizChat=visible&&bonus&&card===quiz?openChat:undefined
+    if('proof' in card)return <ProofCard openChat={quizChat} card={card} active={visible&&bonus&&card===quiz} storage={pronounKey} next={()=>move(1)}
       change={updated=>update({quizzes:{...quizzes,[index]:updated}})}/>
-    if('micro' in card)return <QuickCard settings={settings} card={card} storage={pronounKey} next={()=>move(1)}
+    if('micro' in card)return <QuickCard openChat={quizChat} card={card} storage={pronounKey} next={()=>move(1)}
       change={updated=>update({quizzes:{...quizzes,[index]:updated}})}/>
     if('word' in card)return <WordExercise storage={pronounKey} card={card} advance={()=>move(1)}
       change={updated=>update({quizzes:{...quizzes,[index]:updated}})}/>
-    return <Pronouns settings={settings} topic={card.topic} quiz={card} advance={()=>move(1)} change={updated=>{
+    return <Pronouns openChat={quizChat} topic={card.topic} quiz={card} advance={()=>move(1)} change={updated=>{
       if(updated.checked && !card.checked)recordDrill(pronounKey+suffixFor(card.topic),updated,memory(card.topic),dayNumber(new Date()))
       update({quizzes:{...quizzes,[index]:{...updated,topic:card.topic}}})
     }}/>
@@ -574,7 +575,7 @@ function ExamTrainer({
                   </div>
                   </>}
                 </details>
-                {active&&visible&&q.key!=='pending'&&<GeminiChat correct={result.correct} settings={openSettings}
+                {active&&visible&&q.key!=='pending'&&<ChatLink openChat={openChat} label={'Задание №'+q.taskNumber}
                   context={()=>contextFor(q,instruction(q),draft,selected,primary?.summary??'',result.correct)}/>}
               </div>
             )}
