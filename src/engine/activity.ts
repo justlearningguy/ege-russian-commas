@@ -33,13 +33,14 @@ export function dayDate(day: number) {
 }
 // Match coverage: only cards whose latest answer is correct are solved.
 // Attribute each to its first success so spaced reviews never move a solve.
-export function activity(history: Attempt[], today = dayNumber(new Date()), pool?: readonly {id:string}[], correctionDays: readonly number[] = []) {
+export function activity(history: Attempt[], today = dayNumber(new Date()), pool?: readonly {id:string}[], correctionDays: readonly number[] = [], correctedToday: readonly string[] = []) {
   const allowed = pool && new Set(pool.map(q=>q.id))
   const attempts=new Map<number,number>(),firstRight=new Map<number,number>()
   const seen=new Set<string>()
   const successfulDays = new Set<number>()
   const firstSuccess = new Map<string,number>()
   const solved = new Set<string>()
+  const solvedToday = new Set(correctedToday.filter(id=>!allowed || allowed.has(id)))
   for (const a of [...history].sort((a,b)=>a.date-b.date)) {
     if (allowed && !allowed.has(a.id)) continue
     const day = dayNumber(new Date(a.date))
@@ -48,6 +49,7 @@ export function activity(history: Attempt[], today = dayNumber(new Date()), pool
     if(a.correct&&!seen.has(a.id))firstRight.set(day,(firstRight.get(day)??0)+1)
     seen.add(a.id)
     if (a.correct) {
+      if(day===today)solvedToday.add(a.id)
       successfulDays.add(day)
       if (!firstSuccess.has(a.id)) firstSuccess.set(a.id,day)
       solved.add(a.id)
@@ -60,7 +62,7 @@ export function activity(history: Attempt[], today = dayNumber(new Date()), pool
   }
   const count = (day:number) => totals.get(day) ?? 0
   const practiced = (day:number) => attempts.has(day)
-  // In-place corrections count only for the streak, never as extra exam attempts.
+  // Corrections never add extra exam attempts.
   for (const day of correctionDays) if (day <= today) successfulDays.add(day)
   const days = [...successfulDays].sort((a,b)=>a-b)
   let run = 0, best = 0
@@ -69,7 +71,7 @@ export function activity(history: Attempt[], today = dayNumber(new Date()), pool
     best = Math.max(run,best)
   })
   const current = (days.at(-1) ?? -Infinity) >= today-1 ? run : 0
-  return {attempts:(d:number)=>attempts.get(d)??0,firstRight:(d:number)=>firstRight.get(d)??0,count,practiced,today,current,best,earnedToday:successfulDays.has(today),first:attempts.keys().next().value ?? today}
+  return {solvedToday:solvedToday.size,attempts:(d:number)=>attempts.get(d)??0,firstRight:(d:number)=>firstRight.get(d)??0,count,practiced,today,current,best,earnedToday:successfulDays.has(today),first:attempts.keys().next().value ?? today}
 }
 export type Activity = ReturnType<typeof activity>
 export function calendar(anchor:number, month:boolean) {

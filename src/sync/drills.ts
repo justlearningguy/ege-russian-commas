@@ -59,14 +59,28 @@ const correctionPrefix='corrected|'
 function corrections(key:string){
   return read<Record<number,number>>(key+'.corrections',{})
 }
-export function recordCorrection(key:string,day:number){
+// Keep only the most recent correction per card. Older streaks use day markers.
+const cardPrefix='corrected-card|'
+function correctedCards(key:string){
+  return read<Record<string,{day:number;stamp:number;synced?:boolean}>>(key+'.correctedCards',{})
+}
+export function correctedIds(key:string,day:number){
+  return Object.entries(correctedCards(key)).filter(([,row])=>row.day===day).map(([id])=>id)
+}
+export function recordCorrection(key:string,day:number,id:string){
+  const cards=correctedCards(key)
+  if(cards[id]?.day===day)return
+  const stamp=Date.now()
+  const updated=write(key+'.correctedCards',{...cards,[id]:{day,stamp}})
   const saved=corrections(key)
-  if(Object.hasOwn(saved,day))return
-  saved[day]=Date.now()
-  if(write(key+'.corrections',saved))window.dispatchEvent(new Event(event))
+  const added=!Object.hasOwn(saved,day)&&write(key+'.corrections',{...saved,[day]:stamp})
+  if(updated||added)window.dispatchEvent(new Event(event))
 }
 async function exchange(userId:string,key:string){
   const rows=[]
+  for(const [id,row] of Object.entries(correctedCards(key))){
+    if(!row.synced)rows.push({item:cardPrefix+id,level:0,due:row.day,stamp:row.stamp,details:null})
+  }
   for(const [day,stamp] of Object.entries(corrections(key))){
     if(stamp>0)rows.push({item:correctionPrefix+day,level:0,due:Number(day),stamp,details:null})
   }
@@ -82,13 +96,24 @@ async function exchange(userId:string,key:string){
   }
   const incoming=new Map((await syncDrills(userId,rows)).map(([item,level,due,stamp,details])=>[item,unpackDrill(level,due,stamp,details)]))
   const saved=corrections(key)
+  const cards=new Map(Object.entries(correctedCards(key)))
+  let changedCards=false
   let changedDays=false
   for(const [item,row] of incoming){
+    if(item.startsWith(cardPrefix)){
+      const id=item.slice(cardPrefix.length)
+      const old=cards.get(id)
+      if(!old || row.stamp>old.stamp || (row.stamp===old.stamp&&!old.synced)){
+        cards.set(id,{day:row.due,stamp:row.stamp,synced:true})
+        changedCards=true
+      }
+    }
     if(item===correctionPrefix+row.due && saved[row.due]!==0){
       saved[row.due]=0
       changedDays=true
     }
   }
+  if(changedCards&&!write(key+'.correctedCards',Object.fromEntries(cards)))throw Error('Storage full')
   if(changedDays&&!write(key+'.corrections',saved))throw Error('Storage full')
   const book=vocabulary(key)
   let updated=false

@@ -1,7 +1,7 @@
 import {alignAuto,autoDeck,encodeFilters,readFilters,type Filters} from './engine/sharedFeed'
 import {keyCode} from './auth/transferLink'
 import {automaticWords} from './engine/automaticWords'
-import {saveWord,vocabulary,useDrillSync} from './sync/drills'
+import {correctedIds,saveWord,vocabulary,useDrillSync} from './sync/drills'
 import {Loading} from './components/Loading'
 import {proofLabel} from './engine/practice'
 import {checkpoint,restore} from './engine/resume'
@@ -402,7 +402,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
         )}
         {page === 'stats' && <>
           <WeeklyAnalysis storage={pronounKey} history={reportHistory} today={yesterday} settings={()=>go('settings')}/>
-          <Stats daily={daily} streak={activity(progress.history,today,tracked,correctionDays)} progress={{...progress,history:reportHistory}} start={start} storage={pronounKey} />
+          <Stats daily={daily} streak={activity(progress.history,today,tracked,correctionDays,correctedIds(pronounKey,today))} progress={{...progress,history:reportHistory}} start={start} storage={pronounKey} />
           <details className="sheet block all-progress" open={totalOpen} onToggle={e=>{
             setTotalOpen(e.currentTarget.open)
             write(totalKey,e.currentTarget.open)

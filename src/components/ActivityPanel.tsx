@@ -29,13 +29,14 @@ export function ActivityPanel({daily,streak}: {daily: Activity; streak: Activity
         <button className="chip" aria-pressed={month} onClick={()=>{setMonth(true);setCursor(undefined)}}>Месяц</button>
       </div>
     </div>
-    <p>Статистика обновляется раз в сутки, в полночь по местному времени. Первый верный ответ за день сразу продлевает серию.</p>
-    <div className="buttons">{([['count','Решено'],['attempts','Проверки'],['firstRight','С первого раза']] as const).map(([id,label])=>
-      <button key={id} className="chip" aria-pressed={metric===id} onClick={()=>setMetric(id)}>{label}</button>)}</div>
     <div className="daily-metrics">
-      <div>Вчера<strong>{amount(count(today))}</strong></div>
+      <div>Решено сегодня<strong>{plural(streak.solvedToday)}</strong></div>
       <div>Подряд<strong>{days(streak.current)}</strong></div>
     </div>
+    <p>Счётчик за сегодня и серия обновляются сразу. Остальная статистика обновляется раз в сутки, в полночь по местному времени.</p>
+    <div className="buttons">{([['count','Решено'],['attempts','Проверки'],['firstRight','С первого раза']] as const).map(([id,label])=>
+      <button key={id} className="chip" aria-pressed={metric===id} onClick={()=>setMetric(id)}>{label}</button>)}</div>
+    <p>Вчера<strong> {amount(count(today))}</strong></p>
     <div className="calendar-nav">
       <button className="icon" disabled={start<=first} aria-label={month?'Предыдущий месяц':'Предыдущая неделя'} onClick={()=>setCursor(start-1)}><ChevronLeft/></button>
       <b aria-live="polite">{label}</b>
@@ -65,6 +66,6 @@ export function ActivityPanel({daily,streak}: {daily: Activity; streak: Activity
       </div>
       {end<today && <button className="link" onClick={()=>setCursor(undefined)}>Ко вчерашнему дню</button>}
     </div>
-    <small id={infoId} hidden={!showInfo}>«Проверки» включают все попытки. «С первого раза» учитывает только верные первые ответы. В режиме «Решено» каждая карточка с верным последним ответом учитывается один раз в день первого верного решения. Если при повторении допустить ошибку, карточка временно выпадет из прогресса и календаря. После исправления она вернётся на исходную дату. Подсветка отмечает дни с любой проверкой. Для серии нужен хотя бы один верный ответ за день. Засчитываются и повторы, и верное исправление со второй попытки. В №8 и №22 пять соответствий считаются одним заданием. Даты местные.</small>
+    <small id={infoId} hidden={!showInfo}>«Решено сегодня» учитывает каждое задание один раз за день, включая верные повторы и исправления. «Проверки» включают все попытки. «С первого раза» учитывает только верные первые ответы. В режиме «Решено» каждая карточка с верным последним ответом учитывается один раз в день первого верного решения. Если при повторении допустить ошибку, карточка временно выпадет из прогресса и календаря. После исправления она вернётся на исходную дату. Подсветка отмечает дни с любой проверкой. Для серии нужен хотя бы один верный ответ за день. Засчитываются и повторы, и верное исправление со второй попытки. В №8 и №22 пять соответствий считаются одним заданием. Даты местные.</small>
   </section>
 }

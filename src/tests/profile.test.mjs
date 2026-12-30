@@ -57,7 +57,7 @@ test('В профиле видны огонёк, вчерашний резуль
   const daily=activity([{id:'a',date:new Date(2027,0,1,12).getTime(),correct:true}],dayNumber(new Date(2027,0,1)))
   const html=renderToStaticMarkup(h(ActivityPanel,{daily,streak:activity([],daily.today+1)}))
   assert.ok(html.includes('раз в сутки')&&html.includes('полночь'))
-  assert.ok(html.includes('lucide-flame')&&html.includes('Вчера<strong>1 '))
+  assert.ok(html.includes('lucide-flame')&&html.includes('Вчера<strong> 1 '))
   assert.ok(!html.includes('Проверьте сегодня'))
 })
 
@@ -88,7 +88,8 @@ test('Огонёк учитывает первый верный ответ се�
     const html=renderToStaticMarkup(h(ActivityPanel,{daily,streak}))
     assert.equal(/lucide-flame[^"]* lit/.test(html),lit)
     assert.ok(html.includes('Подряд<strong>'+days))
-    assert.ok(html.includes('Вчера<strong>1 '))
+    assert.ok(html.includes('Решено сегодня<strong>'+(lit?1:0)+' '))
+    assert.ok(html.includes('Вчера<strong> 1 '))
   }
   check(today,false,'1 день')
   history.push({id:'a',date:midnight,correct:false})
@@ -119,7 +120,7 @@ test('Исправления в разных карточках дают одн�
   const vite=await server(t,[{name:'offline',enforce:'pre',load(id){
     if(id.endsWith('/auth/telegramAuth.ts'))return 'export const syncDrills=()=>[]'
   }}])
-  const {recordCorrection}=await vite.ssrLoadModule('/sync/drills.ts')
+  const {recordCorrection,correctedIds}=await vite.ssrLoadModule('/sync/drills.ts')
   const data=new Map()
   localStorage.getItem=k=>data.get(k)
   localStorage.setItem=(k,v)=>data.set(k,v)
@@ -127,11 +128,33 @@ test('Исправления в разных карточках дают одн�
   t.after(()=>{delete globalThis.window})
   let updates=0
   window.addEventListener('drill-update',()=>updates++)
-  recordCorrection('first',20000)
-  recordCorrection('first',20000)
-  recordCorrection('first',20001)
-  recordCorrection('second',20001)
-  assert.equal(updates,3)
+  recordCorrection('first',20000,'a')
+  recordCorrection('first',20000,'a')
+  recordCorrection('first',20000,'b')
+  assert.deepEqual(correctedIds('first',20000).sort(),['a','b'])
+  recordCorrection('first',20001,'a')
+  recordCorrection('second',20001,'a')
+  assert.equal(updates,4)
+  assert.deepEqual(correctedIds('first',20001),['a'])
+  assert.deepEqual(correctedIds('second',20000),[])
   assert.deepEqual(Object.keys(JSON.parse(data.get('first.corrections'))),['20000','20001'])
   assert.deepEqual(Object.keys(JSON.parse(data.get('second.corrections'))),['20001'])
+})
+
+test('Сегодня считаются разные верно решённые задания, включая повторы и исправления',()=>{
+  const midnight=new Date(2027,0,1)
+  const day=dayNumber(midnight)
+  const history=[
+    {id:'a',date:+midnight-1,correct:true},
+    {id:'b',date:+midnight-1,correct:true},
+    {id:'a',date:+midnight,correct:true},
+    {id:'a',date:+midnight+1,correct:true},
+    {id:'c',date:+midnight+2,correct:false},
+    {id:'d',date:+midnight+3,correct:false},
+    {id:'a',date:+midnight+4,correct:false}
+  ]
+  const live=activity(history,day,undefined,[day],['a','c'])
+  assert.equal(live.solvedToday,2)
+  assert.equal(live.count(day),0)
+  assert.equal(activity(history,day+1).solvedToday,0)
 })

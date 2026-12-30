@@ -367,7 +367,7 @@ function ExamTrainer({
           update({result:original,notes:original.notes,draft:s.second.draft,selected:s.second.selected,second:undefined})
         }else{
           const checked=correction(original,q,selected,s.draft)
-          if(checked.correct)recordCorrection(pronounKey,dayNumber(new Date()))
+          if(checked.correct)recordCorrection(pronounKey,dayNumber(new Date()),original.id)
           correctPulse(checked.correct)
           setJustChecked(original.uid)
           update({result:checked,second:{...s.second,done:true}})
