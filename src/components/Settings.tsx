@@ -1,3 +1,4 @@
+import {readChecks,importChecks} from '../sync/archive'
 import {Timer,ListChecks} from 'lucide-react'
 import {classifications,type Labels} from '../engine/reflection'
 import {read} from '../engine/storage'
@@ -77,18 +78,22 @@ export function Settings({storage,minEnabled,recheckEnabled,toggleMin,toggleRech
         <h2>Перенос прогресса</h2>
         <p>
           {sync ? 'История и закладки синхронизируются с аккаунтом. Загруженные задания остаются в браузере.' : 'История и закладки хранятся в этом браузере.'} При импорте новые попытки добавляются к существующим
-          без повторов.
+          без повторов. В JSON входят введённые ответы и исправления этого профиля.
         </p>
         <div className="buttons">
-          <button className="secondary" onClick={() => download({history:progress.history,saved:progress.saved,causes:classifications(progress.history,read(storage+'.causes',{}))}, 'RusEGE-progress')}>
+          <button className="secondary" onClick={async () => {
+            const checks=(await readChecks(storage)).map(({uid,date,detail})=>({uid,date,detail}))
+            download({checks,history:progress.history,saved:progress.saved,causes:classifications(progress.history,read(storage+'.causes',{}))}, 'RusEGE-progress')
+          }}>
             <Download />
             Экспорт JSON
           </button>
           <UploadFile
             label="Импорт JSON"
-            load={(s) => {
+            load={async (s) => {
               const imported=JSON.parse(s)
               const p = mergeProgress(progress, imported)
+              await importChecks(storage,imported.checks)
               const key=storage+'.causes'
               if(imported.causes&&!write(key,classifications(p.history,imported.causes,read<Labels>(key,{}))))
                 throw Error('Не удалось сохранить метки на устройстве.')

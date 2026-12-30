@@ -1,3 +1,4 @@
+import {recordCheck,useCheckSeconds} from '../sync/checks'
 import type {Attachment} from '../engine/chat'
 import {ChatLink} from './Gemini'
 import {useRef, useState} from 'react'
@@ -9,7 +10,8 @@ import {dayNumber} from '../engine/activity'
 import {recordQuick} from '../sync/drills'
 import './game.css'
 
-export function QuickCard({openChat,card,storage,change,next}:{openChat?:(task:Attachment)=>void;card:Micro;storage:string;change:(c:Micro)=>void;next:()=>void}){
+export function QuickCard({active,openChat,card,storage,change,next}:{active:boolean;openChat?:(task:Attachment)=>void;card:Micro;storage:string;change:(c:Micro)=>void;next:()=>void}){
+  const seconds=useCheckSeconds(active&&!card.checked)
   const [warning,setWarning]=useState(false)
   const [error,setError]=useState('')
   const input=useRef<HTMLInputElement>(null)
@@ -21,6 +23,7 @@ export function QuickCard({openChat,card,storage,change,next}:{openChat?:(task:A
   const finish=(pick?:string)=>{
     if(card.checked)return
     const checked={...card,pick,checked:true}
+    recordCheck(storage,{kind:'quick',card:checked,correct:pick===card.answer,seconds:seconds()})
     recordQuick(storage,checked,dayNumber(new Date()))
     change(checked)
   }

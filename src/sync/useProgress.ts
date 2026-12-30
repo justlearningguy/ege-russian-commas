@@ -15,6 +15,9 @@ export function useProgress(userId?:string) {
   const [warning,warn] = useState('')
   const running = useRef<Promise<void> | null>(null)
   const active = useRef(true)
+  // A restored database can reuse an old revision number. Verify the full
+  // snapshot at startup and after failures, then resume incremental polls.
+  const verify = useRef(true)
   const schedule = useRef<ReturnType<typeof scheduleProgress> | undefined>(undefined)
   const apply = useCallback((next:Replica) => {
     current.current = next
@@ -29,9 +32,11 @@ export function useProgress(userId?:string) {
     if (running.current) return running.current
     const before = current.current
     if (!background || dirty(before)) setStatus('Синхронизация…')
-    running.current = synchronize(before,progressRemote(userId)).then(result => {
+    const full = verify.current || !background
+    verify.current = false
+    running.current = synchronize(before,progressRemote(userId),full).then(result => {
       if (!active.current) return
-      if (current.current.base.rev > result.base.rev) return
+      if (current.current.base.rev !== before.base.rev && current.current.base.rev > result.base.rev) return
       const next = rebase(before,current.current,result)
       if (next !== current.current) {
         if (next.history.length > current.current.history.length ||
@@ -44,6 +49,7 @@ export function useProgress(userId?:string) {
         'Синхронизировано в ' + new Date().toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'}))
     }).catch(error => {
       if (!active.current) return
+      verify.current = true
       setStatus(error?.code === 'PGRST202' ? 'Синхронизация ещё не настроена в Supabase' :
         'Не удалось синхронизировать. Повторим автоматически.')
     }).finally(() => {
@@ -69,6 +75,7 @@ export function useProgress(userId?:string) {
     })
     schedule.current=plan
     const {refresh,flush}=plan
+    const reconnect=()=>{verify.current=true;refresh()}
     const resume=(event:PageTransitionEvent)=>{if(event.persisted)refresh()}
     const fromTab = (e:StorageEvent) => {
       if (e.key !== accountKey(userId) || !e.newValue) return
@@ -90,7 +97,7 @@ export function useProgress(userId?:string) {
     refresh()
     const fallback = setTimeout(() => setReady(true),3500)
     window.addEventListener('storage',fromTab)
-    window.addEventListener('online',refresh)
+    window.addEventListener('online',reconnect)
     window.addEventListener('offline',refresh)
     window.addEventListener('pageshow',resume)
     window.addEventListener('pagehide',flush)
@@ -101,7 +108,7 @@ export function useProgress(userId?:string) {
       plan.stop()
       schedule.current=undefined
       window.removeEventListener('storage',fromTab)
-      window.removeEventListener('online',refresh)
+      window.removeEventListener('online',reconnect)
       window.removeEventListener('offline',refresh)
       window.removeEventListener('pageshow',resume)
       window.removeEventListener('pagehide',flush)

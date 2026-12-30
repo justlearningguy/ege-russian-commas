@@ -24,12 +24,19 @@ function bookmarks(base:string[], local:string[], remote:string[]) {
 }
 
 function union(remote:Attempt[], local:Attempt[]) {
-  const known = new Set(remote.map(a=>a.uid))
-  const added = local.filter(a => !known.has(a.uid) && known.add(a.uid))
-  if (!added.length) return remote
+  // Attempts are immutable. A changed server record must not replace the
+  // original answer or strip optional fields written by a newer client.
+  const pending = new Map(local.map(a=>[a.uid,a]))
+  const merged = remote.map(a=>{
+    const original = pending.get(a.uid)
+    pending.delete(a.uid)
+    return original ?? a
+  })
+  if (!pending.size) return merged
+  const added = [...pending.values()]
   // Preserve the original sequence on first upload, even across local clock changes.
   if (!remote.length) return added
-  return [...remote,...added].sort((a,b) => a.date-b.date)
+  return [...merged,...added].sort((a,b) => a.date-b.date)
 }
 
 // New answers may arrive during an upload. Keep those edits pending for the next pass.
@@ -46,12 +53,13 @@ export function rebase(previous:Replica, current:Replica, confirmed:Replica):Rep
 }
 
 async function restore(local:Replica, delta:Delta):Promise<Replica> {
+  if (!Number.isSafeInteger(delta.rev) || delta.rev < 0) throw Error('Invalid version')
   if (delta.rev === local.base.rev) {
     return {saved:local.base.saved,skips:local.base.skips,base:local.base,history:local.history.slice(0,local.base.total)}
   }
   const {rev,total,saved,skips,blocks} = delta
-  if (total === undefined || !saved || !Array.isArray(skips) || skips.length > 12 ||
-    !skips.every(id=>typeof id==='string') || !blocks) throw Error('Incomplete response')
+  if (total === undefined || !Number.isSafeInteger(total) || total < 0 || !saved || !Array.isArray(skips) || skips.length > 12 ||
+    !skips.every(id=>typeof id==='string') || !Array.isArray(blocks)) throw Error('Incomplete response')
   const start = blocks[0]?.[0] ?? Math.ceil(total/blockSize)
   const history = local.history.slice(0,Math.min(local.base.total,start*blockSize))
   for (const [i,data] of blocks) {
@@ -63,16 +71,19 @@ async function restore(local:Replica, delta:Delta):Promise<Replica> {
   return {...progress,skips,base:{rev,total,saved:progress.saved,skips}}
 }
 
-export async function synchronize(local:Replica, remote:Remote):Promise<Replica> {
+export async function synchronize(local:Replica, remote:Remote, verify=false):Promise<Replica> {
   for (let attempt=0;attempt<4;attempt++) {
-    const delta = await remote.pull(local.base.rev)
-    if (delta.rev === local.base.rev && !dirty(local)) return local
-    const cloud = await restore(local,delta)
+    const delta = await remote.pull(verify ? 0 : local.base.rev)
+    if (!verify && delta.rev === local.base.rev && !dirty(local)) return local
+    // rusege_pull returns a full snapshot on rollback. Do not fill in
+    // missing blocks from an unrelated, newer revision on this device.
+    const rollback = delta.rev < local.base.rev
+    const cloud = await restore(verify || rollback ? initial({history:[],saved:[]}) : local,delta)
     const history = union(cloud.history,local.history)
-    const saved = bookmarks(local.base.saved,local.saved,cloud.saved)
-    const skips = same(local.skips,local.base.skips) ? cloud.skips : local.skips
+    const saved = bookmarks(rollback ? [] : local.base.saved,local.saved,cloud.saved)
+    const skips = !rollback && same(local.skips,local.base.skips) ? cloud.skips : local.skips
     const total = history.length
-    if (total === cloud.history.length && same(saved,cloud.saved) && same(skips,cloud.skips)) return cloud
+    if (total === cloud.history.length && same(saved,cloud.saved) && same(skips,cloud.skips)) return {...cloud,history}
 
     // Chronological inserts (offline devices, older imports) can shift subsequent blocks.
     let start = Math.ceil(total/blockSize)

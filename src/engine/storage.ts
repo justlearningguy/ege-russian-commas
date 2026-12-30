@@ -1,3 +1,4 @@
+import {cached,mirror} from '../sync/archive.ts'
 import { paperPool, paperById } from './paper.ts'
 import Papa from 'papaparse'
 import { grammarPool } from './grammar.ts'
@@ -39,18 +40,18 @@ export function uniqueImports(extra: Exercise[]) {
 export const keys = { extraExpanded: 'zap.stats.extra.expanded', errorsExpanded: 'zap.errors.expanded', statsExpanded: 'zap.stats.expanded', autoSkips: 'zap.auto.skips', progress: 'zap.progress.v1', pool: 'zap.import.v1', theme: 'zap.theme' }
 export function read<T>(key: string, fallback: T): T {
   try {
-    return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback
+    return JSON.parse(cached(key) || 'null') ?? fallback
   } catch {
     return fallback
   }
 }
 export function write(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-    return true
-  } catch {
-    return false
-  }
+  let raw:string
+  try { raw=JSON.stringify(value) } catch { return false }
+  let ok=true
+  try { localStorage.setItem(key,raw) } catch { ok=false }
+  mirror(key,raw,ok)
+  return ok
 }
 export function download(data: unknown, name: string) {
   const a = document.createElement('a')

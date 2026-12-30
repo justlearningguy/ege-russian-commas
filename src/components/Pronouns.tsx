@@ -1,12 +1,18 @@
+import {recordCheck,useCheckSeconds} from '../sync/checks'
 import type {Attachment} from '../engine/chat'
 import {ChatLink} from './Gemini'
 import {adverbLabel,pronounLabel} from '../engine/mini'
 import { matches,type Quiz } from '../engine/pronouns'
 
-export function Pronouns({openChat,quiz:q,change,advance,topic}:{openChat?:(task:Attachment)=>void;topic?:string;quiz:Quiz;change:(q:Quiz)=>void;advance:()=>void}){
+export function Pronouns({active,storage,openChat,quiz:q,change,advance,topic}:{active:boolean;storage:string;openChat?:(task:Attachment)=>void;topic?:string;quiz:Quiz;change:(q:Quiz)=>void;advance:()=>void}){
   const prompt=topic===adverbLabel?'Найдите все наречия '+q.target.replace('Наречие ',''):topic&&topic!==pronounLabel?'Выберите все примеры — '+q.target:'Выберите '+q.target+' местоимения'
   const correct=q.items.every((_,i)=>matches(q,i))
-  const submit=()=>q.checked?advance():change({...q,checked:true})
+  const seconds=useCheckSeconds(active&&!q.checked)
+  const submit=()=>{
+    if(q.checked)return advance()
+    recordCheck(storage,{kind:'quiz',card:q,topic:topic??pronounLabel,correct,seconds:seconds()})
+    change({...q,checked:true})
+  }
   return <article className="sheet exercise pronouns">
     <div className="question">
       <div className="section-id">{topic||pronounLabel} · вне ЕГЭ</div>

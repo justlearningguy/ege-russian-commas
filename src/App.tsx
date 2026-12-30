@@ -1,3 +1,4 @@
+import {archiveWarning} from './sync/archive'
 import {alignAuto,autoDeck,encodeFilters,readFilters,type Filters} from './engine/sharedFeed'
 import {keyCode} from './auth/transferLink'
 import {automaticWords} from './engine/automaticWords'
@@ -15,7 +16,7 @@ import {miniTopics,pronounLabel} from './engine/mini'
 import './desktop.css'
 import { TaskRail } from './components/TaskRail'
 import { useProgress } from './sync/useProgress'
-import { lazy,Suspense,useEffect, useState, useMemo, useRef } from 'react'
+import { useSyncExternalStore,lazy,Suspense,useEffect, useState, useMemo, useRef } from 'react'
 import { Account } from './auth/AuthGate'
 import { BookOpen, PencilLine, MessageCircle, Bookmark, UserRound, Settings as Gear, ArrowLeft } from 'lucide-react'
 import { Settings } from './components/Settings'
@@ -78,6 +79,7 @@ export default function App({ email,userId,scope }: { email:string; userId?:stri
   return <GeminiProvider key={scope??userId} scope={scope}><Workspace email={email} cloud={cloud} userId={userId} /></GeminiProvider>
 }
 function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<typeof useProgress>; userId?:string }) {
+  const archiveError=useSyncExternalStore(subscribeArchive,archiveWarning,archiveWarning)
   const {data:raw,warning} = cloud
   const [page, setPage] = useState(currentPage)
   const [chat,setChat]=useState(()=>readChat(userId))
@@ -349,7 +351,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             {pageText[page][1] && <p>{pageText[page][1]}</p>}
           </div>
         </div>}
-        {warning && <p role="alert">{warning}</p>}
+        {(warning||archiveError) && <p role="alert">{warning||archiveError}</p>}
         {wordWarning&&<p role="alert">Не удалось пополнить словарик. Проверьте свободное место на устройстве.</p>}
         <div className="trainer-root" hidden={page !== 'trainer'}>
           <Trainer
@@ -498,4 +500,9 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
       </div>
     </>
   )
+}
+
+function subscribeArchive(update:()=>void){
+  window.addEventListener('archive-warning',update)
+  return ()=>window.removeEventListener('archive-warning',update)
 }

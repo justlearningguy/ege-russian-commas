@@ -26,7 +26,7 @@ function server() {
   return {blocks,writes,
     async pull(since) {
       if(since===meta.rev) return {rev:since}
-      return {...meta,blocks:blocks.flatMap(({rev,data},i)=>rev>since?[[i,data]]:[])}
+      return {...meta,blocks:blocks.flatMap(({rev,data},i)=>rev>since || meta.rev<since?[[i,data]]:[])}
     },
     async push(p) {
       if (p.expected!==meta.rev) return -1
@@ -156,4 +156,62 @@ test('Supabase SDK — вход с существующим прогрессом
   assert.deepEqual(calls,['/rest/v1/rpc/rusege_pull','/rest/v1/rpc/rusege_push','/rest/v1/rpc/rusege_pull'])
   await signOut()
   await assert.rejects(remote.pull(0),/Session changed/)
+})
+
+test('После сброса базы возвращаются все попытки и настройки, включая правки в полёте',async()=>{
+  const old=server(),h=history(260)
+  let before=await synchronize(initial({history:h.slice(0,258),saved:['first']},['skip']),old)
+  before=await synchronize({...before,saved:['first','next']},old)
+  const empty=server()
+  const result=await synchronize(before,empty)
+  assert.equal(result.base.rev,1)
+  const updated=rebase(before,{...before,history:h},result)
+  assert.equal(updated.base.rev,1)
+  assert.ok(dirty(updated))
+  const uploaded=await synchronize(updated,empty)
+  assert.equal(empty.writes.at(-1).start,2)
+  assert.deepEqual(uploaded.history,h)
+  assert.deepEqual(uploaded.saved,before.saved)
+  assert.deepEqual(uploaded.skips,before.skips)
+  assert.deepEqual(await synchronize(blank(),empty),uploaded)
+})
+
+test('Полная сверка находит пропажу даже при совпадении номеров версий',async()=>{
+  const h=history(260),cloud=server()
+  const before=await synchronize(initial({history:h.slice(0,259),saved:[]}),server())
+  await synchronize(initial({history:h.slice(1),saved:[]}),cloud)
+  const repaired=await synchronize(before,cloud,true)
+  assert.deepEqual(repaired.history,h)
+  assert.equal(cloud.writes.length,2)
+  assert.deepEqual((await synchronize(blank(),cloud)).history,h)
+  const polls=[]
+  await synchronize(repaired,{...cloud,pull:rev=>{polls.push(rev);return cloud.pull(rev)}})
+  assert.deepEqual(polls,[repaired.base.rev])
+})
+
+test('При откате базы более старые блоки не подменяются локальным префиксом',async()=>{
+  const h=history(260),cloud=server(),old=server()
+  let before=await synchronize(initial({history:h.slice(0,259),saved:[]}),old)
+  before=await synchronize({...before,saved:['new']},old)
+  await synchronize(initial({history:h.slice(1),saved:[]}),cloud)
+  const repaired=await synchronize(before,cloud)
+  assert.deepEqual(repaired.history,h)
+  assert.deepEqual((await synchronize(blank(),cloud)).history,h)
+})
+
+test('Изменённая запись с тем же UID не заменяет исходный ответ на устройстве',async()=>{
+  const cloud=server(),h=history(3)
+  await synchronize(initial({history:[{...h[0],seconds:h[0].seconds+1},h[2]],saved:[]}),cloud)
+  const copy=await synchronize(initial({history:h.slice(0,2),saved:[]}),cloud)
+  assert.deepEqual(copy.history,h)
+  assert.equal(copy.history.length,3)
+})
+
+test('Оборванный ответ сервера не подтверждает загрузку и не вызывает отправку',async()=>{
+  const before=await synchronize(initial({history:history(260),saved:[]}),server())
+  const broken=server()
+  const delta={rev:2,saved:[],skips:[],total:260,blocks:[]}
+  await assert.rejects(synchronize(before,{...broken,pull:async()=>delta},true))
+  await assert.rejects(synchronize(before,{...broken,pull:async()=>({...delta,rev:-1})}))
+  assert.equal(broken.writes.length,0)
 })

@@ -1,3 +1,4 @@
+import {recordCheck,useCheckSeconds} from '../sync/checks'
 import {contextFor} from '../engine/gemini'
 import type {Attachment} from '../engine/chat'
 import {ChatLink} from './Gemini'
@@ -11,6 +12,7 @@ import {countDrill} from '../sync/drills'
 import {feedbackNotes} from '../engine/feedback'
 
 export function ProofCard({openChat,card,active,change,next,storage}:{openChat?:(task:Attachment)=>void;card:Proof;active:boolean;change:(c:Proof)=>void;next:()=>void;storage:string}){
+  const seconds=useCheckSeconds(active&&!card.checked)
   const item=builtIn.find(q=>q.id===card.id)!
   const prompt='Добавьте одну пропущенную запятую или уберите одну лишнюю.'
   const {correct}=compare(item,card.selected)
@@ -20,6 +22,7 @@ export function ProofCard({openChat,card,active,change,next,storage}:{openChat?:
     if(!active)return
     if(card.checked)return next()
     if(changed!==1)return
+    recordCheck(storage,{kind:'proof',card,correct,seconds:seconds()})
     correctPulse(correct)
     countDrill(storage,dayNumber(new Date()),card.topic,correct)
     change({...card,checked:true})

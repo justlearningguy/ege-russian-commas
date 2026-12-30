@@ -1,3 +1,4 @@
+import {prepareArchive} from './sync/archive'
 import './install'
 import {Loading} from './components/Loading'
 import { lazy, Suspense } from 'react'
@@ -11,13 +12,15 @@ try {
   document.documentElement.dataset.theme = localStorage.getItem('zap.theme') === 'true' ? 'night' : 'day'
 } catch { /* Use the default theme if storage is disabled. */ }
 
-createRoot(document.getElementById('root')!).render(
+const root=createRoot(document.getElementById('root')!)
+root.render(<Loading>Открываем локальный архив…</Loading>)
+void prepareArchive().then(()=>root.render(
   <AuthGate>{(email,userId,scope) => (
     <Suspense fallback={<Loading>Загружаем тренажёр…</Loading>}>
       <App key={userId ?? email} email={email} userId={userId} scope={scope} />
     </Suspense>
   )}</AuthGate>
-)
+))
 
 window.addEventListener('pointerdown',()=>{
   delete document.documentElement.dataset.keyboard

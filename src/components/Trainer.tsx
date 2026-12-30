@@ -1,3 +1,4 @@
+import {recordCheck} from '../sync/checks'
 import {historyGaps,type PastAnswer} from '../engine/feedHistory'
 import {PastCard} from './PastCard'
 import {autoDeck} from '../engine/sharedFeed'
@@ -109,7 +110,7 @@ export function Trainer(props:Props) {
   },[mode,topicKey])
   if(mode==='vocab')return <>
     {props.visible&&<div className="practice-toolbar"><TaskFilters mode={mode} tag="" counts={props.counts} change={props.start}/></div>}
-    <Vocabulary storage={props.pronounKey} book={book}/>
+    <Vocabulary visible={props.visible} storage={props.pronounKey} book={book}/>
   </>
   if(mode!=='mini'&&mode!=='pronouns')return <ExamTrainer {...props} book={book}/>
   const current=mode==='pronouns'?pronounLabel:topic
@@ -165,8 +166,8 @@ function MiniPractice({openChat,pool,progress,visible,pronounKey,counts,start,to
     return ()=>window.removeEventListener('keydown',navigate)
   })
   const render=(q:Quiz|Micro|Proof)=>'proof' in q?<ProofCard openChat={visible&&q===card?openChat:undefined} card={q} active={visible&&q===card} storage={pronounKey} next={()=>move(1)}
-    change={updated=>setCards(cards.map((entry,i)=>i===index?updated:entry))}/>:'micro' in q?<QuickCard openChat={visible&&q===card?openChat:undefined} storage={pronounKey} card={q} next={()=>move(1)}
-    change={updated=>setCards(cards.map((entry,i)=>i===index?updated:entry))}/>:<Pronouns openChat={visible&&q===card?openChat:undefined} topic={topic} quiz={q} advance={()=>move(1)} change={updated=>{
+    change={updated=>setCards(cards.map((entry,i)=>i===index?updated:entry))}/>:'micro' in q?<QuickCard active={visible&&q===card} openChat={visible&&q===card?openChat:undefined} storage={pronounKey} card={q} next={()=>move(1)}
+    change={updated=>setCards(cards.map((entry,i)=>i===index?updated:entry))}/>:<Pronouns active={visible&&q===card} storage={pronounKey} openChat={visible&&q===card?openChat:undefined} topic={topic} quiz={q} advance={()=>move(1)} change={updated=>{
     if(q!==card||card.checked)return
     if(updated.checked)recordDrill(store,updated,memory(),day())
     setCards(cards.map((entry,i)=>i===index?updated:entry))
@@ -374,6 +375,7 @@ function ExamTrainer({
     }
     setReviewing(false)
     const {correct,mistakes}=unknown ? {correct:false,mistakes:q.ruleTags.map(tag=>({tag,kind:'missing' as const}))}:compare(q,selected,s.draft)
+    const input={mode,unknown,pending:q.key==='pending',answer:{selected,draft:s.draft,notes:s.notes}}
     if(s.second){
       const original=progress.history.find(a=>a.uid===s.second!.uid)
       if(original){
@@ -383,6 +385,7 @@ function ExamTrainer({
           update({result:original,notes:original.notes,draft:s.second.draft,selected:s.second.selected,second:undefined})
         }else{
           const checked=correction(original,q,selected,s.draft)
+          recordCheck(pronounKey,{...input,kind:'correction',attempt:checked,elapsed:Math.floor(activeTime()/1000)})
           if(checked.correct)recordCorrection(pronounKey,dayNumber(new Date()),original.id)
           correctPulse(checked.correct)
           setJustChecked(original.uid)
@@ -407,6 +410,7 @@ function ExamTrainer({
       mistakes,
       seconds: Math.floor(activeTime() / 1000),
     }
+    recordCheck(pronounKey,{...input,kind:'exam',attempt})
     if(!correct&&!unknown&&q.key!=='pending'){
       record(attempt)
       setHint(false)
@@ -441,14 +445,15 @@ function ExamTrainer({
     : mode === 'mistakes' ? errors ? 'Тренировка завершена' : 'Нет заданий с ошибками'
     : more ? 'Тренировка завершена' : 'В этой подборке нет новых заданий'
   function renderQuiz(card:MiniCard|WordCard|Micro|Proof) {
-    const quizChat=visible&&bonus&&card===quiz?openChat:undefined
-    if('proof' in card)return <ProofCard openChat={quizChat} card={card} active={visible&&bonus&&card===quiz} storage={pronounKey} next={()=>move(1)}
+    const active=visible&&bonus&&card===quiz
+    const quizChat=active?openChat:undefined
+    if('proof' in card)return <ProofCard openChat={quizChat} card={card} active={active} storage={pronounKey} next={()=>move(1)}
       change={updated=>update({quizzes:{...quizzes,[index]:updated}})}/>
-    if('micro' in card)return <QuickCard openChat={quizChat} card={card} storage={pronounKey} next={()=>move(1)}
+    if('micro' in card)return <QuickCard active={active} openChat={quizChat} card={card} storage={pronounKey} next={()=>move(1)}
       change={updated=>update({quizzes:{...quizzes,[index]:updated}})}/>
-    if('word' in card)return <WordExercise storage={pronounKey} card={card} advance={()=>move(1)}
+    if('word' in card)return <WordExercise active={active} storage={pronounKey} card={card} advance={()=>move(1)}
       change={updated=>update({quizzes:{...quizzes,[index]:updated}})}/>
-    return <Pronouns openChat={quizChat} topic={card.topic} quiz={card} advance={()=>move(1)} change={updated=>{
+    return <Pronouns active={active} storage={pronounKey} openChat={quizChat} topic={card.topic} quiz={card} advance={()=>move(1)} change={updated=>{
       if(updated.checked && !card.checked)recordDrill(pronounKey+suffixFor(card.topic),updated,memory(card.topic),dayNumber(new Date()))
       update({quizzes:{...quizzes,[index]:{...updated,topic:card.topic}}})
     }}/>
@@ -571,7 +576,7 @@ function ExamTrainer({
                 <p className="brief-rule">{result.correct&&second?.done
                   ? briefExplanation(matchingVariant(item,second.selected),second.selected,second.draft??'',false)
                   : briefExplanation(q,selected,draft,result.correct)}</p>
-                {active&&!result.correct&&q.key!=='pending'&&<Recall item={q} result={result}/>}
+                {active&&!result.correct&&q.key!=='pending'&&<Recall active={visible} storage={pronounKey} item={q} result={result}/>}
                 <details className="breakdown full-review" open={!!frame?.result}>
                   <summary>Подробный разбор</summary>
                   {!result.correct && !q.stress && !written && (

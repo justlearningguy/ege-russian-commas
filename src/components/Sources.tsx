@@ -69,7 +69,7 @@ export function UploadFile({
   csv = false,
 }: {
   label: string
-  load: (s: string, csv: boolean) => string
+  load: (s: string, csv: boolean) => string | Promise<string>
   csv?: boolean
 }) {
   const [status, setStatus] = useState('')
@@ -89,7 +89,7 @@ export function UploadFile({
             try {
               if (file.size > 10 * 1024 * 1024) throw Error('Максимальный размер файла — 10 МБ.')
               setStatus(
-                load((await file.text()).replace(/^\uFEFF/, ''), file.name.toLowerCase().endsWith('.csv')),
+                await load((await file.text()).replace(/^\uFEFF/, ''), file.name.toLowerCase().endsWith('.csv')),
               )
             } catch (error) {
               setStatus(

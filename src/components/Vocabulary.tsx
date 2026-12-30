@@ -1,3 +1,4 @@
+import {recordCheck,useCheckSeconds} from '../sync/checks'
 import {maskedContext} from '../engine/automaticWords'
 import {read,write} from '../engine/storage'
 import {useEffect,useState} from 'react'
@@ -24,9 +25,10 @@ export function useVocabulary(storage:string){
 const date=(day:number)=>dayDate(day).toLocaleDateString('ru-RU',{day:'numeric',month:'long'})
 const failure='Не удалось сохранить слово. Проверьте свободное место на устройстве.'
 
-export function WordExercise({card,storage,change,advance}:{card:WordCard;storage:string;change:(card:WordCard)=>void;advance:()=>void}){
+export function WordExercise({active,card,storage,change,advance}:{active:boolean;card:WordCard;storage:string;change:(card:WordCard)=>void;advance:()=>void}){
   const [error,setError]=useState('')
   const {word,pos,answer,checked}=card
+  const seconds=useCheckSeconds(active&&!checked)
   const correct=matchesWord(card)
   function check(){
     if(checked)return advance()
@@ -34,6 +36,7 @@ export function WordExercise({card,storage,change,advance}:{card:WordCard;storag
     const entry=vocabulary(storage)[card.id]
     if(!entry?.due||!currentWord(card,entry))return setError('Запись изменилась. Откройте слово заново.')
     const result=gradeWord(card,entry,dayNumber(new Date()))
+    recordCheck(storage,{kind:'vocabulary',card,correct,seconds:seconds()})
     if(!saveWord(storage,card.id,result))return setError(failure)
     correctPulse(correct)
     setError('')
@@ -60,7 +63,7 @@ export function WordExercise({card,storage,change,advance}:{card:WordCard;storag
   </article>
 }
 
-export function Vocabulary({storage,book}:{storage:string;book:Lexicon}){
+export function Vocabulary({visible,storage,book}:{visible:boolean;storage:string;book:Lexicon}){
   const [text,setText]=useState(''),[pos,setPos]=useState(-1)
   const [editing,setEditing]=useState('')
   const [context,setContext]=useState('')
@@ -102,7 +105,7 @@ export function Vocabulary({storage,book}:{storage:string;book:Lexicon}){
   }
   if(active&&currentWord(active,book[active.id]))return <div className="vocab-scroll">
     <button className="link" onClick={()=>start([])}>← К словарю</button>
-    <WordExercise key={active.id} card={active} storage={storage} change={setActive} advance={()=>start(run)}/>
+    <WordExercise active={visible} key={active.id} card={active} storage={storage} change={setActive} advance={()=>start(run)}/>
   </div>
   return <div className="vocab-scroll">
     <section className="sheet block">
