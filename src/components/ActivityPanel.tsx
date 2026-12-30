@@ -36,7 +36,6 @@ export function ActivityPanel({daily,streak}: {daily: Activity; streak: Activity
     <p>Счётчик за сегодня и серия обновляются сразу. Остальная статистика обновляется раз в сутки, в полночь по местному времени.</p>
     <div className="buttons">{([['count','Решено'],['attempts','Проверки'],['firstRight','С первого раза']] as const).map(([id,label])=>
       <button key={id} className="chip" aria-pressed={metric===id} onClick={()=>setMetric(id)}>{label}</button>)}</div>
-    <p>Вчера<strong> {amount(count(today))}</strong></p>
     <div className="calendar-nav">
       <button className="icon" disabled={start<=first} aria-label={month?'Предыдущий месяц':'Предыдущая неделя'} onClick={()=>setCursor(start-1)}><ChevronLeft/></button>
       <b aria-live="polite">{label}</b>

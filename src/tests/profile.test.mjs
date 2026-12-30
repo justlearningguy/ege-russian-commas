@@ -51,13 +51,15 @@ test('В настройках сохранены переключатели та
   assert.equal(html.includes('Оценка уверенности'),false)
 })
 
-test('В профиле видны огонёк, вчерашний результат и период обновления',async t=>{
+test('Вчерашний результат виден в календаре без отдельной строки в профиле',async t=>{
   const vite=await server(t)
   const {ActivityPanel}=await vite.ssrLoadModule('/components/ActivityPanel.tsx')
   const daily=activity([{id:'a',date:new Date(2027,0,1,12).getTime(),correct:true}],dayNumber(new Date(2027,0,1)))
   const html=renderToStaticMarkup(h(ActivityPanel,{daily,streak:activity([],daily.today+1)}))
   assert.ok(html.includes('раз в сутки')&&html.includes('полночь'))
-  assert.ok(html.includes('lucide-flame')&&html.includes('Вчера<strong> 1 '))
+  assert.ok(html.includes('lucide-flame'))
+  assert.ok(!html.includes('Вчера'))
+  assert.ok(html.includes('<small>1</small><strong>1</strong>'))
   assert.ok(!html.includes('Проверьте сегодня'))
 })
 
@@ -89,7 +91,7 @@ test('Огонёк учитывает первый верный ответ се�
     assert.equal(/lucide-flame[^"]* lit/.test(html),lit)
     assert.ok(html.includes('Подряд<strong>'+days))
     assert.ok(html.includes('Решено сегодня<strong>'+(lit?1:0)+' '))
-    assert.ok(html.includes('Вчера<strong> 1 '))
+    assert.ok(html.includes('<small>1</small><strong>1</strong>'))
   }
   check(today,false,'1 день')
   history.push({id:'a',date:midnight,correct:false})
