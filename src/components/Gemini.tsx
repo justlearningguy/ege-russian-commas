@@ -4,7 +4,7 @@ import {keyCode} from '../auth/transferLink'
 import {read} from '../engine/storage'
 import {weeklyData} from '../engine/weekly'
 import type {Attempt} from '../engine/model'
-import {lazy,Suspense,createContext,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode,type Dispatch,type SetStateAction} from 'react'
+import {Component,memo,lazy,Suspense,createContext,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode,type Dispatch,type SetStateAction} from 'react'
 import {ArrowUp,ArrowUpRight,KeyRound,Paperclip,Sparkles,X} from 'lucide-react'
 import {GeminiSession} from '../engine/gemini'
 import {answer,chatRequest,question,type Attachment,type ChatState} from '../engine/chat'
@@ -205,13 +205,31 @@ export function GeminiChat({chat,setChat,visible,settings,unsaved}:{
     </form>
   </section>
 }
-const Markdown=lazy(()=>import('react-markdown'))
-function Formatted({text}:{text:string}){
-  return <div className="model"><Suspense fallback={<p>{text}</p>}>
-    <Markdown skipHtml allowedElements={['p','strong','em','code','pre','ul','ol','li','br','blockquote','h1','h2','h3','h4','hr']}
-      unwrapDisallowed>{text}</Markdown>
-  </Suspense></div>
+function PlainAnswer({children}:{children?:string|null}){
+  return <p className="plain-answer" style={{whiteSpace:'pre-wrap'}}>{children}</p>
 }
+
+// A cached page may reference a chunk removed by a newer deployment.
+const Markdown=lazy(()=>import('react-markdown').catch(()=>({default:PlainAnswer})))
+
+class AnswerBoundary extends Component<{text:string;children:ReactNode}>{
+  state={failed:false}
+  static getDerivedStateFromError(){return {failed:true}}
+  render(){
+    return this.state.failed?<PlainAnswer>{this.props.text}</PlainAnswer>:this.props.children
+  }
+}
+
+const Formatted=memo(function Formatted({text}:{text:string}){
+  return <div className="model">
+    <AnswerBoundary key={text} text={text}>
+      <Suspense fallback={<p>{text}</p>}>
+        <Markdown skipHtml allowedElements={['p','strong','em','code','pre','ul','ol','li','br','blockquote','h1','h2','h3','h4','hr']}
+          unwrapDisallowed>{text}</Markdown>
+      </Suspense>
+    </AnswerBoundary>
+  </div>
+})
 
 const reports=new WeakMap<GeminiSession,{data:string;answer:string}>()
 export function WeeklyAnalysis({history,today,settings,storage}:{storage:string;history:Attempt[];today:number;settings:()=>void}){
