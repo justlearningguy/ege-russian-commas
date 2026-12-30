@@ -1,5 +1,3 @@
-.certainty button {min-height:44px;font-size:.89rem;font-weight:560;border-radius:12px;padding:6px}
-.certainty button[aria-pressed=true] {background:var(--tint);color:var(--purple-strong);box-shadow:inset 0 0 0 1px var(--purple)}
 .quick .section-id {display:flex;align-items:center;gap:4px;font-size:.83rem;color:var(--purple-strong);margin-bottom:12px}
 .quick h2 {font-size:1.12rem;margin-bottom:12px}
 .quick-options {display:grid;gap:8px;margin:16px 0}
@@ -8,8 +6,6 @@
 .quick-options .right {color:var(--green);background:var(--mint);border-color:var(--green)}
 .quick-options .miss {color:var(--red);background:var(--pink);border-color:var(--red)}
 .quick [role=status] p {white-space:pre-line;font-size:.94rem;margin-top:6px;color:var(--regular)}
-.certainty {display:flex;gap:6px;justify-content:center;flex:0 0 100%}
-.certainty button {flex:0 1 138px;color:var(--muted);font-size:.82rem;background:var(--bg)}
 @keyframes pop-in {from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:no-preference){
  .quick .recall-result,.quick-options .right {animation:pop-in .16s ease-out}
@@ -25,11 +21,6 @@
  .trainer-root .task-filters .task-dropdown:first-child span {letter-spacing:-.02em}
  .trainer-root .task-filters .task-dropdown ~ .task-dropdown {max-width:none}
  .trainer-root .task-filters .daily-count {gap:2px}
- .exercise .actions.checking:has(.certainty) {display:grid;grid-template-columns:1fr 1fr auto;gap:6px}
- .exercise .certainty {display:contents}
- .exercise .certainty button {font-size:.78rem;padding:5px}
- .exercise .actions.checking:has(.certainty) .plain {min-width:60px}
- .exercise .actions.checking:has(.certainty) .check {grid-column:1/-1;justify-self:center}
 }
 .short-switch.icon {
   flex:none;

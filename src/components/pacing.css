@@ -9,7 +9,7 @@
   font-variant-numeric:tabular-nums;
   font-size:.88rem;
 }
-.exercise .actions.checking:has(.pace-wait):not(:has(.certainty)) {flex-wrap:wrap}
+.exercise .actions.checking:has(.pace-wait) {flex-wrap:wrap}
 dialog.pace-review {
   margin:auto;
   width:min(460px,92vw);

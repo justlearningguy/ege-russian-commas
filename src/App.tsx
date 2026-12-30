@@ -1,5 +1,6 @@
-import {FocusProvider,QuietProfile,FocusReport,StatsVisible} from './components/Focus'
-import {ErrorReport} from './components/Reflection'
+import {alignAuto,autoDeck,encodeFilters,readFilters,type Filters} from './engine/sharedFeed'
+import {keyCode} from './auth/transferLink'
+import {FocusProvider,QuietProfile,StatsVisible} from './components/Focus'
 import {automaticWords} from './engine/automaticWords'
 import {saveWord,vocabulary,useDrillSync} from './sync/drills'
 import {Loading} from './components/Loading'
@@ -52,17 +53,19 @@ const pageText: Record<Page, [string, string]> = {
 }
 function currentPage(): Page {
   const id = location.hash.slice(1)
+  if (keyCode(location.hash)) return 'settings'
   if (id === 'map') return 'theory'
   return Object.hasOwn(pageText, id) ? (id as Page) : 'trainer'
 }
 function buildSession(pool: Exercise[], p: Progress, mode: Mode, tag = '', limit?: number, review = false): Session {
-  const deck = makeDeck(pool, mode, tag, p, limit, review)
+  const regular=mode==='auto'&&!review
+  const deck = regular?autoDeck(pool,p):makeDeck(pool, mode, tag, p, limit, review)
   return {
     mode,
     tag,
     limit,
     review,
-    deck: mode === 'auto' ? recommend(p.history, deck).deck : deck,
+    deck: mode === 'auto' && review ? recommend(p.history, deck).deck : deck,
     index: 0,
     selected: [],
     result: null,
@@ -97,7 +100,6 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     savedChat.current=chat
     setUnsaved(!saveChat(chat,userId))
   },[chat,userId])
-  const [confidence,setConfidence]=useState(()=>read('zap.confidence',false))
   const [night, setNight] = useState(() => read(keys.theme, false))
   const [today, setToday] = useState(() => dayNumber(new Date()))
   useEffect(() => {
@@ -132,7 +134,16 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   const [recheckEnabled,setRecheck]=useState(()=>read(pronounKey+'.recheck',true))
   const [wordWarning,setWordWarning]=useState(false)
   const drills=useDrillSync(pronounKey,userId)
-  const [excluded,setExcluded]=useState(()=>read<Task[]>(modeKey+'.excluded',[]))
+  const miniKey=modeKey+'.miniTopics'
+  const labels=[proofLabel,...miniTopics.map(t=>t.label)]
+  const fragments=microTasks.map(fragmentTopic)
+  const options=[...labels,...fragments]
+  const shared=useMemo(()=>userId?readFilters(raw.skips,options):undefined,[raw.skips,userId])
+  const [localExcluded,setExcluded]=useState(()=>read<Task[]>(modeKey+'.excluded',[]))
+  const excluded=shared?.excluded??localExcluded
+  function share(filters:Filters){
+    if(userId)cloud.commit(raw,encodeFilters(raw.skips,filters))
+  }
   const parked=useRef<Session|undefined>(undefined)
   const shortDeck=useRef<Session|undefined>(undefined)
   function session(items:Exercise[],p:Progress,mode:Mode,tag='',limit?:number,review=false){
@@ -140,28 +151,29 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     return buildSession(allowed,p,mode,tag,limit,review)
   }
   function configure(next:Task[]){
-    parked.current=shortDeck.current=away.current=undefined
-    write(autoKey,null)
+    share({excluded:next,mini,wordAuto})
     setExcluded(next)
     write(modeKey+'.excluded',next)
     if(s.mode!=='auto')return
     const fresh=buildSession(tracked.filter(q=>!next.includes(q.taskNumber)&&(!s.light||shortCard(q))),progress,'auto','',undefined,false)
-    const current=s.deck[s.index]
-    if(!current||next.includes(current.taskNumber))setSession({...fresh,light:s.light,serial:s.serial+1})
-    else setSession({...s,deck:reconcileDeck(s,fresh.deck,true)})
+    setSession(prev=>alignAuto(prev,fresh.deck))
   }
-  const miniKey=modeKey+'.miniTopics'
-  const labels=[proofLabel,...miniTopics.map(t=>t.label)]
-  const fragments=microTasks.map(fragmentTopic)
-  const options=[...labels,...fragments]
-  const [mini,setMini]=useState(()=>read<string[]>(miniKey,[
+  const [localMini,setMini]=useState(()=>read<string[]>(miniKey,[
     ...read<string[]>(modeKey+'.autoMini',labels.filter(label=>label!==pronounLabel||read(pronounKey+'.enabled',true))),
     ...(read(modeKey+'.quick',true)?fragments:[])
   ]).filter(x=>options.includes(x)))
+  const mini=shared?.mini??localMini
   const quick=useMemo(()=>microTasks.filter(n=>mini.includes(fragmentTopic(n))),[mini])
   const short=useMemo(()=>mini.filter(x=>!x.startsWith('№')),[mini])
-  const [wordAuto,setWordAuto]=useState(()=>read(modeKey+'.wordAuto',true))
+  const [localWordAuto,setWordAuto]=useState(()=>read(modeKey+'.wordAuto',true))
+  const wordAuto=shared?.wordAuto??localWordAuto
+  useEffect(()=>{
+    // Migrate existing custom filters only after reading the account snapshot.
+    if(userId&&cloud.synced&&!shared&&(excluded.length||mini.length!==options.length||!wordAuto))
+      share({excluded,mini,wordAuto})
+  },[userId,cloud.synced,shared])
   function changeMini(next:string[],words=wordAuto){
+    share({excluded,mini:next,wordAuto:words})
     write(miniKey,next)
     setMini(next)
     const enabled=(c:NonNullable<Session['quizzes']>[number])=>
@@ -179,9 +191,15 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   const resumeKey=modeKey+'.resume'
   const autoKey=resumeKey+'.auto'
   const away=useRef<Session|undefined>(undefined)
+  function refreshAuto(prev:Session){
+    if(prev.mode!=='auto'||prev.review||prev.trial)return prev
+    const items=tracked.filter(q=>!excluded.includes(q.taskNumber)&&(!prev.light||shortCard(q)))
+    return alignAuto(prev,autoDeck(items,progress))
+  }
   function resumeAuto(){
-    return away.current??restore(read(autoKey,null),'auto',pool,progress.history,
+    const stored=away.current??restore(read(autoKey,null),'auto',pool,progress.history,
       (m,t,limit,review)=>session(pool,progress,m,t,limit,review))
+    return stored&&refreshAuto(stored)
   }
   const [s, setSession] = useState(() => {
     const saved = read<unknown>(modeKey, 'auto')
@@ -189,7 +207,8 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
       ? saved : pool.find(q => q.taskNumber === saved)?.taskNumber ?? 'auto'
     const restored=restore(read(resumeKey,null),mode,pool,progress.history,
       (m,t,limit,review)=>session(pool,progress,m,t,limit,review))
-    return (restored?.trial?restored.returnTo:restored)??session(pool,progress,mode)
+    const previous=restored?.trial?restored.returnTo:restored
+    return previous?refreshAuto(previous):session(pool,progress,mode)
   })
   const autoPool=useMemo(()=>tracked.filter(q=>!excluded.includes(q.taskNumber)&&(!s.light||shortCard(q))),[tracked,excluded,s.light])
   const elapsed=useRef<()=>number>(()=>0)
@@ -215,14 +234,14 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     lastUpdate.current = cloud.remoteUpdate
     // A slow restore should not replace a draft or remove previous cards.
     setSession(prev => {
-      if(prev.light)return prev
+      if(prev.mode==='auto'&&!prev.review)return refreshAuto(prev)
       const fresh = session(pool,progress,prev.mode,prev.tag,prev.limit,prev.review)
       if (untouched(prev))
         return {...fresh,serial:prev.serial+1}
       const deck = reconcileDeck(prev,fresh.deck,prev.mode==='saved'||prev.mode==='mistakes')
       return {...prev,deck}
     })
-  },[cloud.remoteUpdate,pool,progress])
+  },[cloud.remoteUpdate,pool,progress,excluded])
   const [theory, setTheory] = useState<Task|'pronouns'>(typeof s.mode === 'number' || s.mode==='pronouns' ? s.mode : 17)
   const [focus, setFocus] = useState('')
   useEffect(()=>{
@@ -288,8 +307,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     const items=tracked.filter(q=>!excluded.includes(q.taskNumber)&&(s.light||shortCard(q)&&q.id!==activeId))
     const fresh=buildSession(items,progress,'auto')
     const saved=target.current
-    const resume=saved&&saved.deck[saved.index]&&items.some(q=>q.id===saved.deck[saved.index].id)
-    const next=resume?{...saved,deck:reconcileDeck(saved,fresh.deck,true)}:fresh
+    const next=saved?alignAuto(saved,fresh.deck):fresh
     setSession({...next,light:!s.light,serial:s.serial+1})
   }
   const commit = (next:Progress) => {
@@ -338,7 +356,6 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             autoMini={short}
             quickAuto={quick}
             minEnabled={minEnabled} recheckEnabled={recheckEnabled}
-            askConfidence={confidence}
             toggleLight={toggleLight}
             today={daily.count(today)} practiced={daily.practiced(today)}
             elapsed={elapsed}
@@ -383,9 +400,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
         )}
         {page === 'stats' && <StatsVisible fallback={<QuietProfile/>}>
           <WeeklyAnalysis storage={pronounKey} history={progress.history} today={today} settings={()=>go('settings')}/>
-          <Stats daily={daily} progress={progress} start={start} />
-          <FocusReport/>
-          <ErrorReport storage={pronounKey} history={progress.history}/>
+          <Stats daily={daily} progress={progress} start={start} storage={pronounKey} />
           <details className="sheet block all-progress" open={totalOpen} onToggle={e=>{
             setTotalOpen(e.currentTarget.open)
             write(totalKey,e.currentTarget.open)
@@ -407,7 +422,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           <>
           <Account email={email} flush={cloud.flush} />
           <details className="sheet block auto-prefs"><summary>Номера в «Авто» · {26-excluded.length} из 26</summary>
-          <p>Выберите номера для ленты на этом устройстве. Вручную доступны все задания.</p>
+          <p>Выберите номера для ленты. {userId&&'Номера, темы мини-тренировок и показ словарика синхронизируются с аккаунтом.'} Вручную доступны все задания.</p>
           <div className="buttons">{ALL_TASKS.map(t=><button className="chip" key={t} title={titles[t]} aria-pressed={!excluded.includes(t)}
             disabled={excluded.length===25&&!excluded.includes(t)}
             onClick={()=>configure(excluded.includes(t)?excluded.filter(x=>x!==t):[...excluded,t])}>№{t}</button>)}</div>
@@ -427,7 +442,6 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           <Settings storage={pronounKey} minEnabled={minEnabled} recheckEnabled={recheckEnabled}
             toggleMin={()=>{write(pronounKey+'.minimum',!minEnabled);setMin(!minEnabled)}}
             toggleRecheck={()=>{write(pronounKey+'.recheck',!recheckEnabled);setRecheck(!recheckEnabled)}}
-            confidence={confidence} toggleConfidence={()=>{write('zap.confidence',!confidence);setConfidence(!confidence)}}
             sync={userId ? async()=>{drills.retry();await cloud.sync()} : undefined} status={cloud.status} night={night} toggle={() => setNight(!night)} progress={raw}
             size={pool.length} sources={() => go('sources')}
             commit={p => {

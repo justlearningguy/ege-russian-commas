@@ -29,13 +29,3 @@
 .quiet-profile { text-align:center }
 .quiet-profile svg { margin:8px auto; color:var(--purple) }
 .quiet-profile strong { display:block; font-size:2rem; margin:8px 0; font-variant-numeric:tabular-nums }
-.focus-hint { display:flex; align-items:center; flex:none; gap:10px; padding:3px 8px 3px 14px; background:var(--tint); border-radius:12px; margin-bottom:6px; color:var(--regular); font-size:.89rem }
-.focus-hint > svg { flex:none; color:var(--purple-strong); width:19px }
-.focus-hint button { margin-left:auto; width:40px; height:40px }
-.focus-hint button svg { width:18px }
-.focus-report { margin-block:16px }
-.focus-report ul { list-style:none; padding:0; font-size:.94rem }
-.focus-report li { display:flex; flex-wrap:wrap; gap:4px 12px; justify-content:space-between; padding:9px 0; border-bottom:1px solid var(--line) }
-.focus-report li span { color:var(--muted) }
-.focus-report details { margin-top:14px; font-size:.92rem }
-.focus-report summary { cursor:pointer; color:var(--purple-strong) }

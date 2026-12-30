@@ -79,7 +79,7 @@ export function coverage(pool: Exercise[], history: Attempt[]) {
   })
 }
 
-export function makeDeck(pool: Exercise[], mode: Mode, tag: string, progress: Progress, limit?: number, review = false) {
+export function makeDeck(pool: Exercise[], mode: Mode, tag: string, progress: Progress, limit?: number, review = false, now=Date.now()) {
   if (mode === 'vocab' || mode === 'mini' || mode === 'pronouns') return []
   const last = new Map(progress.history.map(a => [a.id, a]))
   const recent = (q: Exercise) => last.get(q.id)?.date ?? 0
@@ -92,8 +92,8 @@ export function makeDeck(pool: Exercise[], mode: Mode, tag: string, progress: Pr
   const available = ordered.filter(q => review ? last.get(q.id)?.correct : !last.has(q.id))
   if (mode === 'auto') {
     if (review) return available
-    const due = dueWords(progress.history)
-    const {pending}=pendingRetries(progress.history,Date.now())
+    const due = dueWords(progress.history,now)
+    const {pending}=pendingRetries(progress.history,now)
     return [...available,...ordered.filter(q => pending.has(q.id) || (q.stress && due.has(q.id)))]
   }
   if (mode === 'import') return available.filter(q => q.origin === 'import')

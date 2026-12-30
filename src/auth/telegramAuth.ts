@@ -3,7 +3,7 @@ import { createClient, type Session } from '@supabase/supabase-js'
 const url = 'https://myclmcabmxwxhximfhty.supabase.co'
 const key = 'sb_publishable_E2zGeKbqAvHRG-coNXSixA_Qfv_8aVf'
 const bot = 'egerussiantrain_bot'
-const client = createClient(url, key, {
+export const client = createClient(url, key, {
   auth: { detectSessionInUrl: false, persistSession: true, autoRefreshToken: true },
   global: {
     fetch: async (input, init) => {

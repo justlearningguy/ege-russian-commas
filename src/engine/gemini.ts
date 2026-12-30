@@ -1,3 +1,4 @@
+import {requestKey,sendKey,TransferError,type Mailbox} from './keyTransfer.ts'
 import {saveGemini,loadGemini,eraseGemini} from './geminiVault.ts'
 import {stressNote,pairMeaning,editExample} from './wordNotes.ts'
 import type {Exercise} from './model.ts'
@@ -70,7 +71,54 @@ export class GeminiSession{
     if(version===this.#revision)this.#key=key
   }
   get connected(){return !!this.#key}
-  clear(){this.#revision++;this.#key=''}
+  #transfer?:AbortController
+  get canTransfer(){return !!this.#scope&&/^[^/]+\/[^/]+$/.test(this.#scope)}
+  async #runTransfer(signal:AbortSignal,job:(scope:string,box:Mailbox,active:AbortSignal)=>Promise<void>){
+    if(!this.canTransfer||!this.#scope)throw new TransferError('Сначала войдите в аккаунт на обоих устройствах.')
+    signal.throwIfAborted()
+    this.#transfer?.abort()
+    const controller=new AbortController()
+    const cancel=()=>controller.abort()
+    this.#transfer=controller
+    signal.addEventListener('abort',cancel,{once:true})
+    try{
+      const {transferRemote}=await import('../auth/transferRemote.ts')
+      const active=controller.signal
+      active.throwIfAborted()
+      await job(this.#scope,transferRemote(this.#scope,active),active)
+      active.throwIfAborted()
+    }catch(error){
+      if(error instanceof TransferError)throw error
+      throw new TransferError('Перенос не выполнен. Проверьте подключение и создайте новый запрос.')
+    }finally{
+      signal.removeEventListener('abort',cancel)
+      if(this.#transfer===controller)this.#transfer=undefined
+    }
+  }
+  async requestTransfer(signal:AbortSignal,onReady:(code:string,until:number)=>void){
+    await this.#runTransfer(signal,async(scope,box,active)=>{
+      const key=await requestKey(scope,box,active,onReady)
+      active.throwIfAborted()
+      const version=this.#revision
+      try{
+        await saveGemini(scope,key)
+        if(version!==this.#revision)return
+        if(active.aborted){
+          // Cancellation during IndexedDB encryption must preserve an existing key.
+          if(this.#key)await saveGemini(scope,this.#key)
+          else await eraseGemini()
+          return
+        }
+      }catch{throw new TransferError('Не удалось сохранить ключ на этом устройстве.')}
+      this.#revision++
+      this.#key=key
+    })
+  }
+  async sendTransfer(code:string,signal:AbortSignal){
+    if(!this.connected)throw new TransferError('На этом устройстве ключ Gemini не подключён.')
+    await this.#runTransfer(signal,(scope,box,active)=>sendKey(scope,box,active,code,this.#key))
+  }
+  clear(){this.#transfer?.abort();this.#revision++;this.#key=''}
   async remove(){
     this.clear()
     if(this.#scope)await eraseGemini()
@@ -81,6 +129,7 @@ export class GeminiSession{
     const result=await request(key,{contents:[{role:'user',parts:[{text:'Ответь OK'}]}],
       generationConfig:generationConfig(24)},controller)
     if(result.text&&!controller.signal.aborted){
+      this.#transfer?.abort()
       this.#revision++
       this.#key=key
       if(!this.#scope)return 'Подключено только до перезагрузки. Хранилище недоступно.'

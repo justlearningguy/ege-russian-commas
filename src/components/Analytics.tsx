@@ -1,4 +1,5 @@
 import {learning,statusFor} from '../engine/learning'
+import { ErrorReport } from './Reflection'
 import { Forecast } from './Forecast'
 import { keys, read, write } from '../engine/storage'
 import { useState } from 'react'
@@ -15,12 +16,13 @@ import { ActivityPanel } from './ActivityPanel'
 import type { Activity } from '../engine/activity'
 import { topic, byTag } from '../rules'
 interface Actions {
+  storage: string
   progress: Progress
   start: (mode: Mode, tag?: string, limit?: number, review?: boolean) => void
 }
 const period = 50
 const pct = (r: number) => Math.round(r * 100) + '%'
-export function Stats({ progress, start, daily }: Actions & { daily: Activity }) {
+export function Stats({ progress, start, daily, storage }: Actions & { daily: Activity }) {
   const [expanded, setExpanded] = useState(() => read<boolean>(keys.statsExpanded, true))
   const [errorsOpen,setErrorsOpen] = useState(()=>read<boolean>(keys.errorsExpanded,true))
   const [extraOpen,setExtraOpen] = useState(()=>read<boolean>(keys.extraExpanded,false))
@@ -105,6 +107,7 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
           write(keys.errorsExpanded,e.currentTarget.open)
         }}>
         <summary>Частые ошибки</summary>
+        <h3>Правила и типы ошибок</h3>
         {!!top.length && <p>До пяти самых частых сочетаний правила и типа ошибки за последние {period} попыток. Исправленные ошибки тоже учитываются.</p>}
         {top.length ? (
           top.map(([key, n]) => {
@@ -134,6 +137,7 @@ export function Stats({ progress, start, daily }: Actions & { daily: Activity })
             Работа над ошибками
           </button>
         )}
+        <ErrorReport storage={storage} history={history}/>
       </details>
     </div>
   )

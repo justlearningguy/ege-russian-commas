@@ -1,3 +1,6 @@
+import {QrCode} from 'lucide-react'
+import {GeminiTransfer,type TransferDialog} from './GeminiTransfer'
+import {keyCode} from '../auth/transferLink'
 import {read} from '../engine/storage'
 import {weeklyData} from '../engine/weekly'
 import type {Attempt} from '../engine/model'
@@ -7,16 +10,33 @@ import {GeminiSession} from '../engine/gemini'
 import {answer,chatRequest,question,type Attachment,type ChatState} from '../engine/chat'
 import './gemini.css'
 
-const Session=createContext<{session:GeminiSession;warning?:string}|null>(null)
+const Session=createContext<{session:GeminiSession;warning?:string;open:(dialog:TransferDialog)=>void}|null>(null)
 export function GeminiProvider({children,scope}:{children:ReactNode;scope?:string}){
   const [session]=useState(()=>new GeminiSession(scope))
   const [warning,setWarning]=useState<string>()
+  const [dialog,open]=useState<TransferDialog>()
+  const [,refresh]=useState(0)
+  useEffect(()=>{
+    function scan(){
+      const code=keyCode(location.hash)
+      if(!code)return
+      history.replaceState(null,'',location.pathname+location.search+'#settings')
+      open({mode:'send',initial:code})
+    }
+    scan()
+    window.addEventListener('hashchange',scan)
+    return ()=>window.removeEventListener('hashchange',scan)
+  },[])
   useEffect(()=>{
     let live=true
     session.restore().then(()=>{if(live)setWarning('')},()=>{if(live)setWarning('Не удалось прочитать ключ на устройстве.')})
     return ()=>{live=false;session.clear()}
   },[session])
-  return <Session.Provider value={{session,warning}}>{children}</Session.Provider>
+  return <Session.Provider value={{session,warning,open}}>
+    {children}
+    {dialog&&warning!==undefined&&<GeminiTransfer key={dialog.initial??dialog.mode} session={session} dialog={dialog}
+      close={()=>open(undefined)} refresh={()=>{setWarning('');refresh(n=>n+1)}}/>}
+  </Session.Provider>
 }
 function useRequest(){
   const current=useRef<AbortController | undefined>(undefined)
@@ -40,7 +60,7 @@ function useRequest(){
   }}
 }
 export function GeminiSettings(){
-  const {session,warning}=useContext(Session)!
+  const {session,warning,open}=useContext(Session)!
   const input=useRef<HTMLInputElement>(null)
   const [status,setStatus]=useState('')
   const request=useRequest()
@@ -73,6 +93,12 @@ export function GeminiSettings(){
       }}>Удалить ключ</button>}</div>
     </form>
     <small role="status">{status||warning}</small>
+    {session.canTransfer&&<div className="buttons gemini-pair">
+      <button type="button" className="secondary" disabled={request.busy||warning===undefined}
+        onClick={()=>{setStatus('');open({mode:'receive'})}}><QrCode/>Получить ключ по QR</button>
+      {session.connected&&<button type="button" className="secondary" disabled={request.busy}
+        onClick={()=>{setStatus('');open({mode:'send'})}}>Передать ключ</button>}
+    </div>}
   </section>
 }
 export function ChatLink({openChat,label,context}:{

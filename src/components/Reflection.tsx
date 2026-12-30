@@ -43,14 +43,14 @@ export function Reflection({storage,attempt,q,instruction,draft,selected,rule,op
 export function ErrorReport({storage,history}:{storage:string;history:Attempt[]}){
   const counts=summaryOfCauses(history,read<Labels>(storage+'.causes',{}))
   const words=spellingSummary(history)
-  return <details className="sheet block reflection-report">
-    <summary>Причины ошибок и трудные слова</summary>
-    <p>Ваши метки сохраняются на этом устройстве и входят в экспорт JSON.</p>
+  return <section className="reflection-report">
+    <h3>Причины ошибок</h3>
+    <p>Метки за всё время на этом устройстве. Они входят в экспорт JSON.</p>
     {choices.filter(c=>counts[c]).map(c=><div key={c}>{reasons[c]} <b>{counts[c]}</b></div>)}
     {!Object.keys(counts).length&&<small>После разбора можно отметить, что помешало решить задание.</small>}
-    <h3>Ошибки в черновике</h3>
+    <h3>Трудные слова</h3>
     {!words.length?<small>Пока нет ошибок в заполненных словах.</small>:<>
-      <p>До 10 слов с наибольшим числом ошибок. Учитываются только заполненные позиции.</p>
+      <p>До 10 слов с наибольшим числом ошибок в черновике за всё время. Учитываются только заполненные позиции.</p>
       {words.slice(0,10).map(({word,pos,task,expected,wrong,total})=>
         <div key={task+':'+word+':'+pos}>
           <span>№{task} · {task===13||task===14?word:<>
@@ -60,5 +60,5 @@ export function ErrorReport({storage,history}:{storage:string;history:Attempt[]}
         </div>)}
       {words.slice(0,10).some(w=>w.expected==='·')&&<small>Знак «·» означает, что буква не нужна.</small>}
     </>}
-  </details>
+  </section>
 }

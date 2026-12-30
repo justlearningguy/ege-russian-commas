@@ -1,3 +1,4 @@
+import {keyCode} from './transferLink'
 import {Loading} from '../components/Loading'
 import {eraseGemini,loginScope} from '../engine/geminiVault'
 import { Activity, useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -77,15 +78,17 @@ export const AuthGate = import.meta.env.DEV && __DEV_SERVER__ &&
   : TelegramGate
 
 function TelegramGate({children}: GateProps) {
+  const [geminiScan,setGeminiScan]=useState(()=>keyCode(location.hash))
   const [scan,setScan] = useState(()=>scanCode(location.hash))
   useEffect(()=>{
-    const changed = ()=>setScan(scanCode(location.hash))
+    const changed = ()=>{setScan(scanCode(location.hash));setGeminiScan(keyCode(location.hash))}
     window.addEventListener('hashchange',changed)
     return ()=>window.removeEventListener('hashchange',changed)
   },[])
   function clearScan() {
     history.replaceState(null,'',location.pathname+location.search+'#trainer')
     setScan(undefined)
+    setGeminiScan(undefined)
   }
   const [session, setSession] = useState<Session | null>()
   const [checked, setChecked] = useState<{id:string; email:string; until:number} | null>(null)
@@ -137,7 +140,11 @@ function TelegramGate({children}: GateProps) {
     <section className="sheet login" aria-labelledby="login-title">
       <Feather aria-hidden />
       <h1 id="login-title">RusEGE</h1>
-      {session === null && scan ? <>
+      {session===null&&geminiScan?<>
+        <p>В этом браузере нет открытой сессии. Чтобы передать ключ Gemini, откройте приложение, где он уже подключён, и введите код в «Настройки» → «Передать ключ».</p>
+        <strong className="pair-code">{displayCode(geminiScan)}</strong>
+        <button className="secondary" onClick={clearScan}>Перейти ко входу</button>
+      </>:session === null && scan ? <>
         <p>В этом браузере нет открытой сессии. Если вы вошли в приложении, откройте там «Настройки» → «Вход на другом устройстве» и введите код.</p>
         <strong className="pair-code">{displayCode(scan)}</strong>
         <button className="secondary" onClick={clearScan}>Перейти ко входу</button>

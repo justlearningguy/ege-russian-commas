@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Coffee, EyeOff, X } from 'lucide-react'
-import { quietUntil, focusDrops, currentDrop } from '../engine/focus'
+import { EyeOff } from 'lucide-react'
+import { quietUntil, focusDrops } from '../engine/focus'
 import type { Attempt } from '../engine/model'
 import { read, write } from '../engine/storage'
 import './focus.css'
@@ -87,42 +87,5 @@ export function QuietProfile() {
     <p>До возвращения показателей и серий</p>
     <strong role="timer">{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</strong>
     <p>Результаты сохраняются как обычно.</p>
-  </section>
-}
-
-export function FocusHint() {
-  const {storage,drops,history}=useFocus()
-  const key=storage+'.dismissedFocus'
-  const [dismissed,setDismissed]=useState(()=>read(key,''))
-  const drop=currentDrop(drops,history,Date.now())
-  if(!drop || drop.uid===dismissed)return null
-  return <aside className="focus-hint">
-    <Coffee aria-hidden="true"/>
-    <span role="status">Возможно, внимание ослабло. Можно сделать короткую паузу.</span>
-    <button type="button" aria-label="Скрыть совет о перерыве" onClick={()=>{
-      setDismissed(drop.uid)
-      write(key,drop.uid)
-    }}><X aria-hidden="true"/></button>
-  </aside>
-}
-
-export function FocusReport() {
-  const {drops}=useFocus()
-  return <section className="sheet block focus-report">
-    <h2>Концентрация</h2>
-    {drops.length ? <>
-      <p>В эти моменты ошибок стало заметно больше. Возможно, ослабло внимание или попались сложные задания.</p>
-      <ul>{drops.slice(-3).reverse().map(drop=>
-        <li key={drop.uid}>
-          <time dateTime={new Date(drop.onset).toISOString()}>{new Date(drop.onset).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</time>
-          <span>на {drop.minutes}-й минуте</span>
-        </li>
-      )}</ul>
-    </> : <p>Пока заметных спадов точности нет.</p>}
-    <details>
-      <summary>Как замечаем спад</summary>
-      <p>Сравниваем четыре последних новых задания с четырьмя предыдущими. Ищем переход от трёх или четырёх верных ответов к трём или четырём ошибкам с учётом обычной точности по каждому номеру.</p>
-      <p>Отмечаем первую ошибку в этой группе. Время считаем от первой проверки нового задания. После перерыва от 15 минут отсчёт начинается заново. Показываем по одному сигналу за занятие, до трёх последних.</p>
-    </details>
   </section>
 }

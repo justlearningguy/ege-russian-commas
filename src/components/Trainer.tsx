@@ -1,4 +1,5 @@
-import {FocusHint,useFocus} from './Focus'
+import {autoDeck} from '../engine/sharedFeed'
+import {useFocus} from './Focus'
 import {Reflection} from './Reflection'
 import {WordMemory} from './WordMemory'
 import {needsNotes} from '../engine/wordMemory'
@@ -77,7 +78,6 @@ interface Props {
   recheckEnabled:boolean
   toggleLight:()=>void
   openChat:(task:Attachment)=>void
-  askConfidence:boolean
   quickAuto:Exercise['taskNumber'][]
   wordAuto:boolean
   autoMini:string[]
@@ -189,7 +189,7 @@ function MiniPractice({openChat,pool,progress,visible,pronounKey,counts,today,pr
 
 function ExamTrainer({
   minEnabled,recheckEnabled,
-  state: s, elapsed, askConfidence, quickAuto,toggleLight,openChat, autoMini, pronounKey,book,wordAuto,
+  state: s, elapsed, quickAuto,toggleLight,openChat, autoMini, pronounKey,book,wordAuto,
   counts, pool, progress, today, practiced,
   update,
   saved,
@@ -291,9 +291,9 @@ function ExamTrainer({
     if(typeof mode==='number'&&!s.review&&!s.trial)
       return [...deck.slice(0,index+1),...variedTail(progress.history,deck.slice(index+1))]
     if(mode!=='auto')return deck
-    const retries = s.review ? [] : pool.filter(item=>item.id!==q.id)
-    const rest = recommend(progress.history, deck.slice(index+1), Date.now(), [], true, retries,{},q).deck
-      .filter(item=>!s.frames[frameKey(item)])
+    const ranked=s.review?recommend(progress.history,deck.slice(index+1),Date.now(),[],true,[],{},q).deck
+      :autoDeck(pool,progress)
+    const rest=ranked.filter(item=>!s.frames[frameKey(item)]&&frameKey(item)!==frameKey(q))
     return [...deck.slice(0,index+1), ...rest]
   }, [mode,deck,index,progress.history,canReorder,result,pool,s.review,s.trial,q,s.frames])
   const linked=q&&upcoming[index+1]&&passageId(q)!==undefined&&passageId(q)===passageId(upcoming[index+1])
@@ -626,10 +626,6 @@ function ExamTrainer({
             {!full&&!result&&second&&<div className="retry-note" role="status">{oneError(q,second.selected,second.draft)?'Одна ошибка.':'Есть ошибки.'} Измените ответ или откройте разбор. Учитывается первая попытка.</div>}
             <div className={'actions' + (!result ? ' checking' : '')}>
               {active&&!full&&!result&&<Countdown left={left}/>}
-              {!result&&!second&&askConfidence&&(slot%3===0||s.confidence)&&<div className="certainty" role="group" aria-label="Оценка уверенности по желанию">
-                {(['sure','unsure'] as const).map(value=><button key={value} aria-pressed={active&&s.confidence===value}
-                  onClick={()=>update({confidence:s.confidence===value?undefined:value})}>{value==='sure'?'Уверен':'Сомневаюсь'}</button>)}
-              </div>}
               {result && (
                 <button className="plain"  onClick={() => {
                   const frames = {...s.frames}
@@ -662,7 +658,6 @@ function ExamTrainer({
             title="Следующее задание (Shift + ↓)" aria-keyshortcuts="Shift+ArrowDown" onClick={()=>move(1)}><ChevronDown /></button>
         </div>
       </div>}
-      {visible&&!bonus&&!!result&&<FocusHint/>}
       <div className="coverage">
         {s.review && <span>Повторение</span>}
       </div>
