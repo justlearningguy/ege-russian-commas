@@ -22,7 +22,7 @@ interface Actions {
 }
 const period = 50
 const pct = (r: number) => Math.round(r * 100) + '%'
-export function Stats({ progress, start, daily, storage }: Actions & { daily: Activity }) {
+export function Stats({ progress, start, daily, streak: liveStreak, storage }: Actions & { daily: Activity; streak: Activity }) {
   const [expanded, setExpanded] = useState(() => read<boolean>(keys.statsExpanded, true))
   const [errorsOpen,setErrorsOpen] = useState(()=>read<boolean>(keys.errorsExpanded,true))
   const [extraOpen,setExtraOpen] = useState(()=>read<boolean>(keys.extraExpanded,false))
@@ -53,7 +53,7 @@ export function Stats({ progress, start, daily, storage }: Actions & { daily: Ac
   const top = [...errors.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
   return (
     <div className="stack profile-body">
-      <ActivityPanel daily={daily} />
+      <ActivityPanel daily={daily} streak={liveStreak} />
       <Forecast history={history} />
       <section className="sheet block accuracy-block">
         <h2 className="accuracy-title">Точность <strong>{first.length ? pct(accuracy(first)) : '—'}</strong></h2>

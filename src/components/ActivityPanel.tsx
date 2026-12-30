@@ -6,8 +6,8 @@ import { plural } from '../engine/model'
 const formatDay = (day: number) => dayDate(day).toLocaleDateString('ru-RU', {day:'numeric',month:'short'})
 const days = (n:number) => plural(n,['день','дня','дней'])
 
-export function ActivityPanel({daily}: {daily: Activity}) {
-  const {today,current,first,practiced} = daily
+export function ActivityPanel({daily,streak}: {daily: Activity; streak: Activity}) {
+  const {today,first,practiced} = daily
   const [metric,setMetric]=useState<'count'|'attempts'|'firstRight'>('count')
   const count=daily[metric]
   const amount=(n:number)=>metric==='attempts'?plural(n,['проверка','проверки','проверок']):plural(n)
@@ -23,18 +23,18 @@ export function ActivityPanel({daily}: {daily: Activity}) {
     : formatDay(start)+' – '+formatDay(end)+' '+dayDate(end).getFullYear()
   return <section className="sheet block activity">
     <div className="activity-head">
-      <h2><Flame className={practiced(today) ? 'lit' : ''}/> Активность</h2>
+      <h2><Flame className={streak.practiced(streak.today) ? 'lit' : ''}/> Активность</h2>
       <div className="buttons">
         <button className="chip" aria-pressed={!month} onClick={()=>{setMonth(false);setCursor(undefined)}}>Неделя</button>
         <button className="chip" aria-pressed={month} onClick={()=>{setMonth(true);setCursor(undefined)}}>Месяц</button>
       </div>
     </div>
-    <p>Статистика обновляется раз в сутки, в полночь по местному времени. Ответы сразу влияют на подбор заданий.</p>
+    <p>Статистика обновляется раз в сутки, в полночь по местному времени. Серия дней и подбор заданий обновляются сразу.</p>
     <div className="buttons">{([['count','Решено'],['attempts','Проверки'],['firstRight','С первого раза']] as const).map(([id,label])=>
       <button key={id} className="chip" aria-pressed={metric===id} onClick={()=>setMetric(id)}>{label}</button>)}</div>
     <div className="daily-metrics">
       <div>Вчера<strong>{amount(count(today))}</strong></div>
-      <div>Подряд<strong>{days(practiced(today) ? current : 0)}</strong></div>
+      <div>Подряд<strong>{days(streak.current)}</strong></div>
     </div>
     <div className="calendar-nav">
       <button className="icon" disabled={start<=first} aria-label={month?'Предыдущий месяц':'Предыдущая неделя'} onClick={()=>setCursor(start-1)}><ChevronLeft/></button>
