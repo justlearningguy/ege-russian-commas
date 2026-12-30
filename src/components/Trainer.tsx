@@ -1,3 +1,5 @@
+import {historyGaps,type PastAnswer} from '../engine/feedHistory'
+import {PastCard} from './PastCard'
 import {autoDeck} from '../engine/sharedFeed'
 import {Reflection} from './Reflection'
 import {WordMemory} from './WordMemory'
@@ -200,6 +202,12 @@ function ExamTrainer({
 }: Props & {book:Lexicon}) {
   const { mode, tag, deck, index, result, selected } = s
   const q = result && deck[index] ? matchingVariant(deck[index], selected) : deck[index]
+  const gaps=useMemo(()=>historyGaps(s,pool,progress.history),
+    [s.mode,s.review,s.trial,s.frames,deck,index,result,s.second,pool,progress.history])
+  const [cursor,setCursor]=useState<{uid:string;serial:number}>()
+  const gap=gaps.get(index)
+  const position=cursor?.serial===s.serial&&gap?gap.findIndex(x=>x.attempt.uid===cursor.uid):-1
+  const past=gap?.[position]
   const required=useMemo(()=>!!q&&q.taskNumber>=9&&q.taskNumber<=15&&!result&&
     weakNumber(progress.history,q.taskNumber),[progress.history,q,result])
   const activeNotes=required?s.notes:undefined
@@ -252,7 +260,7 @@ function ExamTrainer({
   const waiting=!!q&&!!passageLength(q)
   const canSubmit = !waiting && !bonus && !!q && !result && visible
   const [reviewing,setReviewing]=useState(false)
-  const running = canSubmit && inView && !reviewing
+  const running = canSubmit && inView && !reviewing && !past
   const pace=useMemo(()=>pacing(progress.history,q,{retry:!!s.second||!!result,minEnabled,recheckEnabled}),
     [progress.history,q,s.second,result,minEnabled,recheckEnabled])
   useLayoutEffect(()=>setReviewing(false),[s.serial,canSubmit])
@@ -296,7 +304,7 @@ function ExamTrainer({
   const linked=q&&upcoming[index+1]&&passageId(q)!==undefined&&passageId(q)===passageId(upcoming[index+1])
   const quiz=enabled&&!removed ? cachedQuiz??(linked?undefined:preview) : undefined
   const locked=bonus?!quiz?.checked:!!q&&!result
-  const needsText=waiting||!!(upcoming[index+1]&&passageLength(upcoming[index+1]))
+  const needsText=!!(past&&passageLength(past.item))||waiting||!!(upcoming[index+1]&&passageLength(upcoming[index+1]))
   useEffect(()=>{
     if(!needsText||passageState!=='idle')return
     let cancelled=false
@@ -304,6 +312,12 @@ function ExamTrainer({
     return ()=>{cancelled=true}
   },[needsText,passageState])
   const move = (direction: -1 | 1, queue = direction === 1 ? upcoming : deck) => {
+    // Browse missing answers without committing a slide, quiz or new attempt.
+    if(!bonus && gap && (past||direction===-1)){
+      const entry=past?gap[position+direction]:gap.at(-1)
+      setCursor(entry?{uid:entry.attempt.uid,serial:s.serial}:undefined)
+      if(entry||direction===1||index===0)return
+    }
     if(direction===1&&locked)return
     if (bonus && !q) {
       const kept={...quizzes}
@@ -325,6 +339,8 @@ function ExamTrainer({
     if(enabled && direction===1 && q && !bonus && !s.frames[frameKey(queue[index+1])] && !s.frames[frameKey(deck[index])]?.result){
       write(spacingKey,Math.min(30,distance()+1))
     }
+    const first=direction===1?gaps.get(change.index)?.[0]:undefined
+    setCursor(first?{uid:first.attempt.uid,serial:change.serial}:undefined)
     const next={...change,bonus:direction===-1 && !!earlier}
     update(next)
   }
@@ -445,7 +461,7 @@ function ExamTrainer({
         <button className="link" onClick={()=>setPassageState('idle')}>Повторить загрузку</button></>:'Загружаем текст…'}
     </div>
     const current = slot === index
-    const active = !bonus && current
+    const active = !past && !bonus && current
     const frame = s.frames[frameKey(item)]
     const draft = (current ? s.draft : frame?.draft) ?? ''
     const selected = current ? s.selected : frame?.selected ?? []
@@ -645,14 +661,21 @@ function ExamTrainer({
         </>
     )
   }
+  const canGoBack=bonus||index>0||(past?position>0:!!gap)
+  function archived(entry:PastAnswer){
+    return <PastCard entry={entry} next={()=>move(1)} close={()=>setCursor(undefined)}/>
+  }
+  const back=past?gap?.[position-1]:!bonus?gap?.at(-1):undefined
+  const previous=back?archived(back):bonus?renderCard(index):earlier?renderQuiz(earlier):index>0&&renderCard(index-1)
+  const ahead=past?gap?.[position+1]:!locked&&(bonus||!quiz)?gaps.get(index+1)?.[0]:undefined
   return (
     <>
       {visible && <div className="practice-toolbar">
         <TaskFilters toggleLight={toggleLight} light={s.light} mode={mode} tag={tag} counts={counts} change={start} />
         <div className="desktop-only card-movement" role="group" aria-label="Переход между заданиями">
-          <button className="icon" disabled={index===0 && !bonus} aria-label="Предыдущее задание"
+          <button className="icon" disabled={!canGoBack} aria-label="Предыдущее задание"
             title="Предыдущее задание (Shift + ↑)" aria-keyshortcuts="Shift+ArrowUp" onClick={()=>move(-1)}><ChevronUp /></button>
-          <button className="icon" disabled={locked||!q&&!bonus} aria-label="Следующее задание"
+          <button className="icon" disabled={!past&&(locked||!q&&!bonus)} aria-label="Следующее задание"
             title="Следующее задание (Shift + ↓)" aria-keyshortcuts="Shift+ArrowDown" onClick={()=>move(1)}><ChevronDown /></button>
         </div>
       </div>}
@@ -668,10 +691,10 @@ function ExamTrainer({
           </span>
         </div>
       )}
-      <Feed serial={s.serial*2+Number(bonus)} visible={visible} move={move}
-        previous={bonus?renderCard(index):earlier?renderQuiz(earlier):index > 0 && renderCard(index-1)}
-        following={locked?false:!bonus && quiz?renderQuiz(quiz):bonus&&!q?renderCard(index):q && renderCard(index+1)}>
-      {bonus && quiz ? renderQuiz(quiz) : !q ? (
+      <Feed serial={past?-1-position:s.serial*2+Number(bonus)} visible={visible} move={move}
+        previous={previous}
+        following={ahead?archived(ahead):past?renderCard(index):locked?false:!bonus && quiz?renderQuiz(quiz):bonus&&!q?renderCard(index):q && renderCard(index+1)}>
+      {past?archived(past):bonus && quiz ? renderQuiz(quiz) : !q ? (
         <section className="sheet empty">
           {mode === 'saved' ? <Bookmark /> : <ListChecks />}
           <h2>{s.light?'Коротких заданий больше нет':heading}</h2>
