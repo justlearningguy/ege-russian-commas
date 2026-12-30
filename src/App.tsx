@@ -126,15 +126,15 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     const pending=new Set(pool.filter(q=>q.key==='pending').map(q=>q.id))
     return {...raw,history:raw.history.filter(a=>!pending.has(a.id))}
   },[pool,raw])
+  const pronounKey = 'zap.pronouns.' + (userId ?? 'local')
+  const {correctionDays,...drills}=useDrillSync(pronounKey,userId)
   const yesterday = today - 1
   const reportHistory = useMemo(() => completedHistory(progress.history,today), [progress.history,today])
-  const daily = useMemo(() => activity(reportHistory,yesterday,tracked), [reportHistory,yesterday,tracked])
+  const daily = useMemo(() => activity(reportHistory,yesterday,tracked,correctionDays), [reportHistory,yesterday,tracked,correctionDays])
   const modeKey = 'zap.trainer.mode.' + (userId ?? 'local')
-  const pronounKey = 'zap.pronouns.' + (userId ?? 'local')
   const [minEnabled,setMin]=useState(()=>read(pronounKey+'.minimum',true))
   const [recheckEnabled,setRecheck]=useState(()=>read(pronounKey+'.recheck',true))
   const [wordWarning,setWordWarning]=useState(false)
-  const drills=useDrillSync(pronounKey,userId)
   const miniKey=modeKey+'.miniTopics'
   const labels=[proofLabel,...miniTopics.map(t=>t.label)]
   const fragments=microTasks.map(fragmentTopic)
@@ -402,7 +402,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
         )}
         {page === 'stats' && <>
           <WeeklyAnalysis storage={pronounKey} history={reportHistory} today={yesterday} settings={()=>go('settings')}/>
-          <Stats daily={daily} streak={activity(progress.history,today,tracked)} progress={{...progress,history:reportHistory}} start={start} storage={pronounKey} />
+          <Stats daily={daily} streak={activity(progress.history,today,tracked,correctionDays)} progress={{...progress,history:reportHistory}} start={start} storage={pronounKey} />
           <details className="sheet block all-progress" open={totalOpen} onToggle={e=>{
             setTotalOpen(e.currentTarget.open)
             write(totalKey,e.currentTarget.open)

@@ -100,3 +100,38 @@ test('Огонёк учитывает первый верный ответ се�
   check(today+1,false,'2 дня')
   check(today+2,false,'0 дней')
 })
+
+test('Исправление в той же карточке продлевает серию без новой попытки и изменения точности',()=>{
+  const date=new Date(2027,0,2,12)
+  const day=dayNumber(date)
+  const history=[{id:'a',date:+date,correct:false}]
+  const live=activity(history,day,undefined,[day,day-1,day,day+1])
+  assert.equal(live.earnedToday,true)
+  assert.equal(live.current,2)
+  assert.equal(live.best,2)
+  assert.equal(live.attempts(day),1)
+  assert.equal(live.count(day),0)
+  assert.equal(live.firstRight(day),0)
+  assert.equal(activity([],day-1,undefined,[day]).best,0)
+})
+
+test('Исправления в разных карточках дают одну отметку серии в день на профиль',async t=>{
+  const vite=await server(t,[{name:'offline',enforce:'pre',load(id){
+    if(id.endsWith('/auth/telegramAuth.ts'))return 'export const syncDrills=()=>[]'
+  }}])
+  const {recordCorrection}=await vite.ssrLoadModule('/sync/drills.ts')
+  const data=new Map()
+  localStorage.getItem=k=>data.get(k)
+  localStorage.setItem=(k,v)=>data.set(k,v)
+  globalThis.window=new EventTarget()
+  t.after(()=>{delete globalThis.window})
+  let updates=0
+  window.addEventListener('drill-update',()=>updates++)
+  recordCorrection('first',20000)
+  recordCorrection('first',20000)
+  recordCorrection('first',20001)
+  recordCorrection('second',20001)
+  assert.equal(updates,3)
+  assert.deepEqual(Object.keys(JSON.parse(data.get('first.corrections'))),['20000','20001'])
+  assert.deepEqual(Object.keys(JSON.parse(data.get('second.corrections'))),['20001'])
+})

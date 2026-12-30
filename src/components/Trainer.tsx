@@ -17,7 +17,7 @@ import {microTasks,fragmentTopic,microSuffix,microLabel,quickPick,quickTurn,type
 import {Vocabulary,WordExercise,useVocabulary} from './Vocabulary'
 import {currentWord,autoWord,vocabLabel,type WordCard,type Lexicon} from '../engine/vocabulary'
 import {correctPulse} from '../engine/haptics'
-import {recordDrill} from '../sync/drills'
+import {recordCorrection,recordDrill} from '../sync/drills'
 import {observations,reasonFor} from '../engine/learning'
 import {miniTopics,bankFor,nextMini,suffixFor,pronounLabel,type MiniCard} from '../engine/mini'
 import {Dropdown} from './Dropdown'
@@ -367,6 +367,7 @@ function ExamTrainer({
           update({result:original,notes:original.notes,draft:s.second.draft,selected:s.second.selected,second:undefined})
         }else{
           const checked=correction(original,q,selected,s.draft)
+          if(checked.correct)recordCorrection(pronounKey,dayNumber(new Date()))
           correctPulse(checked.correct)
           setJustChecked(original.uid)
           update({result:checked,second:{...s.second,done:true}})

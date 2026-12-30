@@ -54,8 +54,22 @@ export function recordQuick(key:string,q:Micro,day:number){
   if(write(storage,m))window.dispatchEvent(new Event(event))
 }
 const groups=[...miniTopics.map(t=>({suffix:suffixFor(t.label),bank:t.bank})),{suffix:microSuffix,bank:fragments}]
+// One marker per local day, independent of the immutable first answer.
+const correctionPrefix='corrected|'
+function corrections(key:string){
+  return read<Record<number,number>>(key+'.corrections',{})
+}
+export function recordCorrection(key:string,day:number){
+  const saved=corrections(key)
+  if(Object.hasOwn(saved,day))return
+  saved[day]=Date.now()
+  if(write(key+'.corrections',saved))window.dispatchEvent(new Event(event))
+}
 async function exchange(userId:string,key:string){
   const rows=[]
+  for(const [day,stamp] of Object.entries(corrections(key))){
+    if(stamp>0)rows.push({item:correctionPrefix+day,level:0,due:Number(day),stamp,details:null})
+  }
   for(const {suffix} of groups){
     const local=read<Memory>(key+suffix,{schedule:{}})
     for(const [id,entry] of Object.entries(local.schedule)){
@@ -67,6 +81,15 @@ async function exchange(userId:string,key:string){
     if(!row.synced)rows.push({item:prefix+id,details:drillMetadata(row,wordDetails(id,row)),level:row.level,due:row.due,stamp:row.stamp})
   }
   const incoming=new Map((await syncDrills(userId,rows)).map(([item,level,due,stamp,details])=>[item,unpackDrill(level,due,stamp,details)]))
+  const saved=corrections(key)
+  let changedDays=false
+  for(const [item,row] of incoming){
+    if(item===correctionPrefix+row.due && saved[row.due]!==0){
+      saved[row.due]=0
+      changedDays=true
+    }
+  }
+  if(changedDays&&!write(key+'.corrections',saved))throw Error('Storage full')
   const book=vocabulary(key)
   let updated=false
   for(const [item,row] of incoming){
@@ -101,6 +124,17 @@ async function exchange(userId:string,key:string){
 }
 export function useDrillSync(key:string,userId?:string){
   const [failed,setFailed]=useState(false)
+  const [correctionDays,setDays]=useState(()=>Object.keys(corrections(key)).map(Number))
+  useEffect(()=>{
+    const refresh=()=>setDays(Object.keys(corrections(key)).map(Number))
+    refresh()
+    window.addEventListener(event,refresh)
+    window.addEventListener('storage',refresh)
+    return ()=>{
+      window.removeEventListener(event,refresh)
+      window.removeEventListener('storage',refresh)
+    }
+  },[key])
   useEffect(()=>{
     if(!userId)return
     let timer=0,running=false,queued=false,disposed=false
@@ -111,7 +145,10 @@ export function useDrillSync(key:string,userId?:string){
       running=true
       try{
         await exchange(userId,key)
-        if(!disposed)setFailed(false)
+        if(!disposed){
+          setDays(Object.keys(corrections(key)).map(Number))
+          setFailed(false)
+        }
       }catch{
         if(!disposed){
           setFailed(true)
@@ -131,5 +168,5 @@ export function useDrillSync(key:string,userId?:string){
       for(const name of [event,'focus','online'])window.removeEventListener(name,schedule)
     }
   },[key,userId])
-  return {failed,retry:()=>window.dispatchEvent(new Event(event))}
+  return {correctionDays,failed,retry:()=>window.dispatchEvent(new Event(event))}
 }

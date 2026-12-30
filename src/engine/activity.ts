@@ -33,7 +33,7 @@ export function dayDate(day: number) {
 }
 // Match coverage: only cards whose latest answer is correct are solved.
 // Attribute each to its first success so spaced reviews never move a solve.
-export function activity(history: Attempt[], today = dayNumber(new Date()), pool?: readonly {id:string}[]) {
+export function activity(history: Attempt[], today = dayNumber(new Date()), pool?: readonly {id:string}[], correctionDays: readonly number[] = []) {
   const allowed = pool && new Set(pool.map(q=>q.id))
   const attempts=new Map<number,number>(),firstRight=new Map<number,number>()
   const seen=new Set<string>()
@@ -60,7 +60,9 @@ export function activity(history: Attempt[], today = dayNumber(new Date()), pool
   }
   const count = (day:number) => totals.get(day) ?? 0
   const practiced = (day:number) => attempts.has(day)
-  const days = [...successfulDays]
+  // In-place corrections count only for the streak, never as extra exam attempts.
+  for (const day of correctionDays) if (day <= today) successfulDays.add(day)
+  const days = [...successfulDays].sort((a,b)=>a-b)
   let run = 0, best = 0
   days.forEach((day,i) => {
     run = day === days[i-1]+1 ? run+1 : 1
