@@ -1,6 +1,5 @@
 import {alignAuto,autoDeck,encodeFilters,readFilters,type Filters} from './engine/sharedFeed'
 import {keyCode} from './auth/transferLink'
-import {FocusProvider,QuietProfile,StatsVisible} from './components/Focus'
 import {automaticWords} from './engine/automaticWords'
 import {saveWord,vocabulary,useDrillSync} from './sync/drills'
 import {Loading} from './components/Loading'
@@ -28,7 +27,7 @@ import { byTag } from './rules'
 import { Trainer, type Session } from './components/Trainer'
 const Theory=lazy(()=>import('./components/Theory').then(m=>({default:m.Theory})))
 import { recommend } from './engine/recommendation'
-import { activity, dayNumber } from './engine/activity'
+import { activity, completedHistory, dayNumber } from './engine/activity'
 import { Stats } from './components/Analytics'
 import { Sources } from './components/Sources'
 
@@ -127,7 +126,9 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     const pending=new Set(pool.filter(q=>q.key==='pending').map(q=>q.id))
     return {...raw,history:raw.history.filter(a=>!pending.has(a.id))}
   },[pool,raw])
-  const daily = useMemo(() => activity(progress.history,today,tracked), [progress.history,today,tracked])
+  const yesterday = today - 1
+  const reportHistory = useMemo(() => completedHistory(progress.history,today), [progress.history,today])
+  const daily = useMemo(() => activity(reportHistory,yesterday,tracked), [reportHistory,yesterday,tracked])
   const modeKey = 'zap.trainer.mode.' + (userId ?? 'local')
   const pronounKey = 'zap.pronouns.' + (userId ?? 'local')
   const [minEnabled,setMin]=useState(()=>read(pronounKey+'.minimum',true))
@@ -330,13 +331,14 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     }
   }
   const saved = page === 'saved' ? makeDeck(pool, 'saved', '', progress) : []
-  const counts = useMemo(() => coverage(tracked,progress.history), [progress.history,tracked])
+  const counts = useMemo(() => coverage(tracked,reportHistory), [reportHistory,tracked])
+  const liveCounts = useMemo(() => coverage(tracked,progress.history), [progress.history,tracked])
   const solved = counts.reduce((total, t) => total + t.solved, 0)
   const totalKey=modeKey+'.allProgress'
   const [totalOpen,setTotalOpen]=useState(()=>read(totalKey,true))
   const active = page === 'sources' ? 'settings' : page
   return (
-    <FocusProvider storage={pronounKey} history={progress.history}>
+    <>
       <main data-page={page} className={page === 'trainer' ? 'training-page' : undefined}>
         {page === 'sources' && (
           <button className="link back-settings" onClick={() => go('settings')}><ArrowLeft /> Настройки</button>
@@ -357,7 +359,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             quickAuto={quick}
             minEnabled={minEnabled} recheckEnabled={recheckEnabled}
             toggleLight={toggleLight}
-            today={daily.count(today)} practiced={daily.practiced(today)}
+            liveCounts={liveCounts}
             elapsed={elapsed}
             state={s}
             visible={page === 'trainer'}
@@ -398,9 +400,9 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             start={start}
           /></Suspense>
         )}
-        {page === 'stats' && <StatsVisible fallback={<QuietProfile/>}>
-          <WeeklyAnalysis storage={pronounKey} history={progress.history} today={today} settings={()=>go('settings')}/>
-          <Stats daily={daily} progress={progress} start={start} storage={pronounKey} />
+        {page === 'stats' && <>
+          <WeeklyAnalysis storage={pronounKey} history={reportHistory} today={yesterday} settings={()=>go('settings')}/>
+          <Stats daily={daily} progress={{...progress,history:reportHistory}} start={start} storage={pronounKey} />
           <details className="sheet block all-progress" open={totalOpen} onToggle={e=>{
             setTotalOpen(e.currentTarget.open)
             write(totalKey,e.currentTarget.open)
@@ -409,7 +411,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             <div>{counts.map(t => <span key={t.task}><b>№{t.task}</b> {t.solved}/{t.total}</span>)}</div>
             <p className="profile-total">Решено {solved} из {tracked.length} заданий</p>
           </details>
-        </StatsVisible>}
+        </>}
         {page === 'saved' && (
           <Saved items={saved} remove={save} practice={(index) => {
             leaveAuto()
@@ -489,11 +491,11 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             window.scrollTo({top:0,behavior:'instant'})
           } else start(mode)
         }} />}
-      <StatsVisible><button className="rail-progress" onClick={()=>go('stats')}>
+      <button className="rail-progress" onClick={()=>go('stats')}>
         <span>Решено <b>{solved} из {tracked.length}</b></span>
         <progress value={solved} max={tracked.length} />
-      </button></StatsVisible>
+      </button>
       </div>
-    </FocusProvider>
+    </>
   )
 }

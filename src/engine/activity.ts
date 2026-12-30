@@ -19,6 +19,14 @@ export function variantTime(history: Attempt[]): {covered:number;seconds?:number
 
 // Convert local calendar dates to day numbers. Advancing a day works across DST.
 export const dayNumber = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000
+// Keep today's attempts available to learning while reporting only closed local days.
+export function completedHistory(history: Attempt[], today: number) {
+  const start = dayDate(today)
+  start.setHours(0,0,0,0)
+  const cutoff = start.getTime()
+  return history.filter(a => a.date < cutoff)
+}
+
 export function dayDate(day: number) {
   const d = new Date(day * 86400000)
   return new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),12)

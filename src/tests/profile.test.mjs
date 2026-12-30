@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {createElement as h} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {createServer} from 'vite'
-import {activity} from '../engine/activity.ts'
+import {activity,dayNumber} from '../engine/activity.ts'
 import {paperById} from '../engine/paper.ts'
 
 async function server(t,plugins=[]){
@@ -26,12 +26,10 @@ async function server(t,plugins=[]){
 test('Профиль показывает правила, метки и трудные слова внутри одного раздела «Частые ошибки»',async t=>{
   const vite=await server(t)
   const {Stats}=await vite.ssrLoadModule('/components/Analytics.tsx')
-  const {FocusProvider}=await vite.ssrLoadModule('/components/Focus.tsx')
   const q=paperById.get('reshu-9-50298')
   const history=[{id:q.id,task:9,date:Date.now(),tags:q.ruleTags,correct:false,uid:'a',seconds:33,
     mistakes:[{tag:q.ruleTags[0],kind:'missing'}],notes:['','','','','и'],confidence:'sure'}]
-  const html=renderToStaticMarkup(h(FocusProvider,{storage:'profile',history},
-    h(Stats,{storage:'profile',daily:activity(history),progress:{history,saved:[]},start:()=>{}})))
+  const html=renderToStaticMarkup(h(Stats,{storage:'profile',daily:activity(history),progress:{history,saved:[]},start:()=>{}}))
   const panel=html.split('<summary>Частые ошибки</summary>')[1].split('</details>')[0]
   const text=panel.replace(/<[^>]+>/g,'')
   assert.match(text,/Пропуск/)
@@ -51,4 +49,29 @@ test('В настройках сохранены переключатели та
   assert.match(html,/Минимальное время решения/)
   assert.match(html,/Перепроверка ответа/)
   assert.equal(html.includes('Оценка уверенности'),false)
+})
+
+test('В профиле видны огонёк, вчерашний результат и период обновления',async t=>{
+  const vite=await server(t)
+  const {ActivityPanel}=await vite.ssrLoadModule('/components/ActivityPanel.tsx')
+  const daily=activity([{id:'a',date:new Date(2027,0,1,12).getTime(),correct:true}],dayNumber(new Date(2027,0,1)))
+  const html=renderToStaticMarkup(h(ActivityPanel,{daily}))
+  assert.ok(html.includes('раз в сутки')&&html.includes('полночь'))
+  assert.ok(html.includes('lucide-flame')&&html.includes('Вчера<strong>1 '))
+  assert.ok(!html.includes('Проверьте сегодня'))
+})
+
+test('Новая ошибка сразу попадает в тренировку, а в статистику только со следующей полуночи',async()=>{
+  const {completedHistory}=await import('../engine/activity.ts')
+  const {makeDeck,coverage}=await import('../engine/training.ts')
+  const midnight=new Date(2027,0,1)
+  const day=dayNumber(midnight)
+  const pool=[{id:'a',taskNumber:9}]
+  const history=[{id:'a',date:+midnight-1,correct:true},{id:'a',date:+midnight,correct:false}]
+  assert.deepEqual(completedHistory([],day),[])
+  const yesterday=completedHistory(history,day)
+  assert.deepEqual(yesterday,[history[0]])
+  assert.equal(coverage(pool,yesterday)[0].solved,1)
+  assert.deepEqual(makeDeck(pool,'mistakes','',{history,saved:[]}),pool)
+  assert.equal(coverage(pool,completedHistory(history,day+1))[0].errors,1)
 })

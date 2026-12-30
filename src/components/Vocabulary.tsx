@@ -1,5 +1,4 @@
 import {maskedContext} from '../engine/automaticWords'
-import {StatsVisible} from './Focus'
 import {read,write} from '../engine/storage'
 import {useEffect,useState} from 'react'
 import {correctPulse} from '../engine/haptics'
@@ -108,7 +107,7 @@ export function Vocabulary({storage,book}:{storage:string;book:Lexicon}){
   return <div className="vocab-scroll">
     <section className="sheet block">
       <h2>Мой словарик</h2>
-      <StatsVisible><p>Слов с пропусками — {cards.length} · Пора повторить — {due.length}</p></StatsVisible>
+      <p>Слов с пропусками — {cards.length} · Пора повторить — {due.length}</p>
       {!!cards.length&&<button className="primary" onClick={()=>start((due.length?due:cards).map(c=>c.id))}>{due.length?'Повторить сегодня':'Потренироваться ещё'}</button>}
       <form className="word-add" onSubmit={e=>{e.preventDefault();add()}}>
         <label>{editing?'Изменить слово':'Новое слово'}<input name="word" value={text} placeholder="Например, винегрет" maxLength={64} autoComplete="off" autoCorrect="off" spellCheck={false}

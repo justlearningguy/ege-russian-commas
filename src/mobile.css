@@ -5,11 +5,9 @@
   body .trainer-root .task-dropdown,body .task-filters .task-dropdown{background:transparent;border:0;border-radius:9px;font-size:15px;min-height:44px;padding:6px;gap:8px;font-weight:600;justify-content:flex-start}
   body .trainer-root .task-dropdown:has(+ .filter-current + .short-switch){width:auto;flex:0 0 auto;font-size:21px;letter-spacing:-.05em}
   .short-switch[aria-pressed=true]{color:var(--purple);background:var(--tint)}
-  .daily-count svg {color:var(--purple);fill:var(--tint)}
   main.training-page {padding-top:env(safe-area-inset-top,0px)}
   .trainer-root .task-filters {margin:0 4px;min-height:44px;align-items:center}
   .trainer-root .task-filters .task-dropdown {padding-block:3px;min-height:44px}
-  .trainer-root .task-filters .daily-count {min-width:44px;justify-content:center;padding:0 4px}
   .short-switch {--bolt-size:38px}
   .short-switch.icon svg {width:19px;height:19px}
   .trainer-root .task-filters.mini-filters .task-dropdown:first-child {width:auto;max-width:30%}

@@ -10,17 +10,12 @@
 @media (prefers-reduced-motion:no-preference){
  .quick .recall-result,.quick-options .right {animation:pop-in .16s ease-out}
 }
-@media(max-width:600px){
- .trainer-root .daily-count {min-width:38px}
-}
-/* The task and rule menus must shrink before the daily counter. */
 .trainer-root .task-filters .task-dropdown {flex-shrink:1}
 .trainer-root .task-filters .task-dropdown ~ .task-dropdown {flex:1 1 0;max-width:430px}
 .trainer-root .task-filters .task-dropdown svg {flex:none}
 @media(max-width:600px){
  .trainer-root .task-filters .task-dropdown:first-child span {letter-spacing:-.02em}
  .trainer-root .task-filters .task-dropdown ~ .task-dropdown {max-width:none}
- .trainer-root .task-filters .daily-count {gap:2px}
 }
 .short-switch.icon {
   flex:none;

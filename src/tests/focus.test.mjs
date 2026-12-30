@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { quietUntil, focusDrops, currentDrop } from '../engine/focus.ts'
+import { focusDrops, currentDrop } from '../engine/focus.ts'
 
 const minute=60_000
 const start=Date.UTC(2026,11,28,10)
@@ -10,16 +10,6 @@ function session(pattern, date=start, task=9) {
     correct:value==='+',task:Array.isArray(task)?task[i]:task,
   }))
 }
-
-test('Тихий режим длится 30 минут, повторное нажатие не переносит конец',()=>{
-  const end=quietUntil(null,start,true)
-  assert.equal(end,start+30*minute)
-  assert.equal(quietUntil(end,start+minute,true),end)
-  assert.equal(quietUntil(end,end-1),end)
-  assert.equal(quietUntil(end,end),0)
-  assert.equal(quietUntil(end,end+1,true),end+1+30*minute)
-  for(const invalid of [null,{},String(end),end+1,Infinity]) assert.equal(quietUntil(invalid,start),0)
-})
 
 test('Спад отмечается один раз за занятие, только после серии новых задач',()=>{
   const history=session('++++-+--++++----')

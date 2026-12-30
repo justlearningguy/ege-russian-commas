@@ -1,5 +1,4 @@
 import {autoDeck} from '../engine/sharedFeed'
-import {useFocus} from './Focus'
 import {Reflection} from './Reflection'
 import {WordMemory} from './WordMemory'
 import {needsNotes} from '../engine/wordMemory'
@@ -34,7 +33,7 @@ const Workshop=lazy(()=>import('./Workshop').then(m=>({default:m.Workshop})))
 import { paperGuide } from '../rules/reshu'
 import { PaperEditor, PaperReview } from './PaperEditor'
 import { incomplete,passageLength,preparePassages,passageId } from '../engine/paper'
-import { TaskFilters } from './TaskFilters'
+import { TaskFilters, type Counts } from './TaskFilters'
 import { Feed, instruction } from './Feed'
 import { SuccessEdge } from './SuccessEdge'
 import { WordAnswer } from './Paronyms'
@@ -54,7 +53,7 @@ import {
 } from 'lucide-react'
 import { SentenceEditor, KeyboardHelp } from './SentenceEditor'
 import { type Exercise, type Progress, type Attempt, type Mode, titles } from '../engine/model'
-import { coverage, makeDeck, compare, solution, matchingVariant } from '../engine/training'
+import { makeDeck, compare, solution, matchingVariant } from '../engine/training'
 import { byTag, topic } from '../rules'
 import { breakdown, readingNotes } from '../engine/explanations'
 import { Correction } from './Correction'
@@ -82,11 +81,10 @@ interface Props {
   wordAuto:boolean
   autoMini:string[]
   pronounKey:string
-  practiced:boolean
-  today: number
   pool: Exercise[]
   progress: Progress
-  counts: ReturnType<typeof coverage>
+  counts: Counts
+  liveCounts: Counts
   elapsed:{current:()=>number}
   state: Session
   update: (p: Partial<Session>) => void
@@ -108,7 +106,7 @@ export function Trainer(props:Props) {
     if(mode==='pronouns'){write(topicKey,pronounLabel);setTopic(pronounLabel)}
   },[mode,topicKey])
   if(mode==='vocab')return <>
-    {props.visible&&<div className="practice-toolbar"><TaskFilters practiced={props.practiced} today={props.today} openStats={props.openStats} mode={mode} tag="" counts={props.counts} change={props.start}/></div>}
+    {props.visible&&<div className="practice-toolbar"><TaskFilters mode={mode} tag="" counts={props.counts} change={props.start}/></div>}
     <Vocabulary storage={props.pronounKey} book={book}/>
   </>
   if(mode!=='mini'&&mode!=='pronouns')return <ExamTrainer {...props} book={book}/>
@@ -120,7 +118,7 @@ export function Trainer(props:Props) {
   }}/>
 }
 
-function MiniPractice({openChat,pool,progress,visible,pronounKey,counts,today,practiced,start,openStats,topic,choose}:Props&{topic?:string;choose?:(s:string)=>void}){
+function MiniPractice({openChat,pool,progress,visible,pronounKey,counts,start,topic,choose}:Props&{topic?:string;choose?:(s:string)=>void}){
   const task=microTasks.find(n=>fragmentTopic(n)===topic)
   const store=pronounKey+(task?microSuffix:suffixFor(topic??pronounLabel))
   const bank=bankFor(topic??'')
@@ -173,7 +171,7 @@ function MiniPractice({openChat,pool,progress,visible,pronounKey,counts,today,pr
   }}/>
   return <>
     {visible&&<div className="practice-toolbar">
-      <TaskFilters practiced={practiced} today={today} openStats={openStats} mode={topic?'mini':'pronouns'} tag="" counts={counts} change={start}>
+      <TaskFilters mode={topic?'mini':'pronouns'} tag="" counts={counts} change={start}>
         {topic&&choose&&<Dropdown label="Тема" value={topic} options={miniOptions} change={choose}/>}
       </TaskFilters>
       <div className="desktop-only card-movement" role="group" aria-label="Переход между заданиями">
@@ -190,7 +188,7 @@ function MiniPractice({openChat,pool,progress,visible,pronounKey,counts,today,pr
 function ExamTrainer({
   minEnabled,recheckEnabled,
   state: s, elapsed, quickAuto,toggleLight,openChat, autoMini, pronounKey,book,wordAuto,
-  counts, pool, progress, today, practiced,
+  counts, liveCounts, pool, progress,
   update,
   saved,
   save,
@@ -202,7 +200,6 @@ function ExamTrainer({
 }: Props & {book:Lexicon}) {
   const { mode, tag, deck, index, result, selected } = s
   const q = result && deck[index] ? matchingVariant(deck[index], selected) : deck[index]
-  const {quiet}=useFocus()
   const required=useMemo(()=>!!q&&q.taskNumber>=9&&q.taskNumber<=15&&!result&&
     weakNumber(progress.history,q.taskNumber),[progress.history,q,result])
   const activeNotes=required?s.notes:undefined
@@ -415,13 +412,13 @@ function ExamTrainer({
         : mode === 'mistakes'
           ? 'Работа над ошибками'
           : ''
-  const errors = counts.reduce((sum,t) => sum + t.errors, 0)
-  const solved = counts.reduce((sum,t) => sum + t.solved, 0)
+  const errors = liveCounts.reduce((sum,t) => sum + t.errors, 0)
+  const solved = liveCounts.reduce((sum,t) => sum + t.solved, 0)
   const normal = mode !== 'saved' && mode !== 'mistakes'
-  const done = normal && solved === counts.reduce((total,t)=>total+t.total,0)
+  const done = normal && solved === liveCounts.reduce((total,t)=>total+t.total,0)
   const more = !q && makeDeck(pool,mode,tag,progress,s.limit).length > 0
   const canReview = !q && normal && makeDeck(pool,mode,tag,progress,s.limit,true).length > 0
-  const nextTask = counts.find(t => t.fresh)?.task
+  const nextTask = liveCounts.find(t => t.fresh)?.task
   const heading = done && !s.review ? 'Все задания решены' : mode === 'saved'
     ? deck.length ? 'Тренировка завершена' : 'Нет сохранённых заданий'
     : mode === 'mistakes' ? errors ? 'Тренировка завершена' : 'Нет заданий с ошибками'
@@ -496,7 +493,7 @@ function ExamTrainer({
                 <div className="section-id">№ {q.taskNumber}</div>
                 <h2>{tag ? topic(tag) : titles[q.taskNumber]}</h2>
                 <div className="q-tools">
-                  <TaskInfo q={q} why={mode==='auto'&&!quiet?()=>{
+                  <TaskInfo q={q} why={mode==='auto'?()=>{
                     const at=result?progress.history.findIndex(a=>a.uid===result.uid):-1
                     return reasonFor(q,at===-1?progress.history:progress.history.slice(0,at))
                   }:undefined}/>
@@ -650,7 +647,7 @@ function ExamTrainer({
   return (
     <>
       {visible && <div className="practice-toolbar">
-        <TaskFilters toggleLight={toggleLight} light={s.light} practiced={practiced} today={today} openStats={openStats} mode={mode} tag={tag} counts={counts} change={start} />
+        <TaskFilters toggleLight={toggleLight} light={s.light} mode={mode} tag={tag} counts={counts} change={start} />
         <div className="desktop-only card-movement" role="group" aria-label="Переход между заданиями">
           <button className="icon" disabled={index===0 && !bonus} aria-label="Предыдущее задание"
             title="Предыдущее задание (Shift + ↑)" aria-keyshortcuts="Shift+ArrowUp" onClick={()=>move(-1)}><ChevronUp /></button>
@@ -661,7 +658,7 @@ function ExamTrainer({
       <div className="coverage">
         {s.review && <span>Повторение</span>}
       </div>
-      {!quiet && special && !!q && (
+      {special && !!q && (
         <div className="run">
           <b>{title}</b>
           <progress value={index + (result ? 1 : 0)} max={deck.length} aria-label="Прогресс" />
@@ -678,10 +675,8 @@ function ExamTrainer({
           {mode === 'saved' ? <Bookmark /> : <ListChecks />}
           <h2>{s.light?'Коротких заданий больше нет':heading}</h2>
           {s.light&&<button className="secondary" onClick={toggleLight}>Вернуться к обычной ленте</button>}
-          {!quiet && trackedDeck.length > 0 && <p>За тренировку верно {score} из {trackedDeck.length}</p>}
-          {!quiet && done && <p>Всего попыток — {progress.history.length}. Точность за всё время — {Math.round(100 * progress.history.filter(a => a.correct).length / progress.history.length)}%.</p>}
+          {trackedDeck.length > 0 && <p>За тренировку верно {score} из {trackedDeck.length}</p>}
           {!done && mode === 'saved' && !deck.length && <p>Добавляйте задания в закладки, чтобы вернуться к ним позже.</p>}
-          {!quiet && !done && errors > 0 && <p>Заданий с ошибками — {errors}.</p>}
           <div className="buttons">
             {enabled&&wordAuto&&<button className="secondary" onClick={()=>start('vocab')}>Мой словарик</button>}
             {enabled&&autoMini.length>0 && <button className="secondary" onClick={()=>start('mini')}>Мини-тренировки</button>}

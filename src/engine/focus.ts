@@ -2,12 +2,6 @@ import { firstAttempts } from './activity.ts'
 import type { Attempt, Task } from './model.ts'
 
 const minute = 60_000
-const duration = 30 * minute
-export function quietUntil(saved:unknown, now:number, start=false) {
-  if(typeof saved==='number' && Number.isSafeInteger(saved) && saved>now && saved<=now+duration) return saved
-  return start ? now+duration : 0
-}
-
 interface Drop {
   uid:string
   onset:number

@@ -1251,8 +1251,6 @@ main.training-page {
 .trainer-root .task-filters { align-items:stretch; margin-bottom:4px }
 .trainer-root .coverage:not(:empty) { margin:0 0 4px }
 .trainer-root .run { margin:4px 0 8px }
-.daily-count { margin-left:auto; gap:5px; min-width:48px; min-height:44px; font-weight:650; font-variant-numeric:tabular-nums }
-.daily-count svg { width:23px; height:24px }
 .exercise-feed {
   position:relative;
   flex:1;
@@ -1319,11 +1317,8 @@ main.training-page {
 
   .trainer-root .task-filters { gap:6px; flex-direction:row; margin-bottom:4px }
   .trainer-root .task-dropdown:first-child { width: min(40%,144px); flex-shrink:0 }
-  .trainer-root .task-dropdown:first-child:has(+ .filter-current + .daily-count) { width:auto; flex:1 }
   .trainer-root .task-dropdown { padding:9px; font-size:.84rem }
   .trainer-root .task-dropdown svg { width:15px }
-  .daily-count { min-width:38px; font-size:.9rem; gap:3px }
-  .daily-count svg { width:18px }
 }
 @media (max-width:380px) {
   .q-head .section-id { font-size:.8rem }
