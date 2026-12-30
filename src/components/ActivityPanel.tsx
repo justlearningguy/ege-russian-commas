@@ -23,13 +23,13 @@ export function ActivityPanel({daily,streak}: {daily: Activity; streak: Activity
     : formatDay(start)+' – '+formatDay(end)+' '+dayDate(end).getFullYear()
   return <section className="sheet block activity">
     <div className="activity-head">
-      <h2><Flame className={streak.practiced(streak.today) ? 'lit' : ''}/> Активность</h2>
+      <h2><Flame className={streak.earnedToday ? 'lit' : ''}/> Активность</h2>
       <div className="buttons">
         <button className="chip" aria-pressed={!month} onClick={()=>{setMonth(false);setCursor(undefined)}}>Неделя</button>
         <button className="chip" aria-pressed={month} onClick={()=>{setMonth(true);setCursor(undefined)}}>Месяц</button>
       </div>
     </div>
-    <p>Статистика обновляется раз в сутки, в полночь по местному времени. Серия дней и подбор заданий обновляются сразу.</p>
+    <p>Статистика обновляется раз в сутки, в полночь по местному времени. Первый верный ответ за день сразу продлевает серию.</p>
     <div className="buttons">{([['count','Решено'],['attempts','Проверки'],['firstRight','С первого раза']] as const).map(([id,label])=>
       <button key={id} className="chip" aria-pressed={metric===id} onClick={()=>setMetric(id)}>{label}</button>)}</div>
     <div className="daily-metrics">
@@ -65,6 +65,6 @@ export function ActivityPanel({daily,streak}: {daily: Activity; streak: Activity
       </div>
       {end<today && <button className="link" onClick={()=>setCursor(undefined)}>Ко вчерашнему дню</button>}
     </div>
-    <small id={infoId} hidden={!showInfo}>«Проверки» включают все попытки. «С первого раза» учитывает только верные первые ответы. В режиме «Решено» каждая карточка с верным последним ответом учитывается один раз в день первого верного решения. Если при повторении допустить ошибку, карточка временно выпадет из прогресса и календаря. После исправления она вернётся на исходную дату. Подсветка и серия дней учитывают любое занятие с проверкой ответа, включая ошибки и повторы. В №8 и №22 пять соответствий считаются одним заданием. Даты местные.</small>
+    <small id={infoId} hidden={!showInfo}>«Проверки» включают все попытки. «С первого раза» учитывает только верные первые ответы. В режиме «Решено» каждая карточка с верным последним ответом учитывается один раз в день первого верного решения. Если при повторении допустить ошибку, карточка временно выпадет из прогресса и календаря. После исправления она вернётся на исходную дату. Подсветка отмечает дни с любой проверкой. Для серии нужен хотя бы один верный ответ за день. Верные повторы тоже подходят. В №8 и №22 пять соответствий считаются одним заданием. Даты местные.</small>
   </section>
 }

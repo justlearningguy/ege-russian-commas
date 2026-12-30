@@ -37,7 +37,7 @@ export function activity(history: Attempt[], today = dayNumber(new Date()), pool
   const allowed = pool && new Set(pool.map(q=>q.id))
   const attempts=new Map<number,number>(),firstRight=new Map<number,number>()
   const seen=new Set<string>()
-  const practice = new Set<number>()
+  const successfulDays = new Set<number>()
   const firstSuccess = new Map<string,number>()
   const solved = new Set<string>()
   for (const a of [...history].sort((a,b)=>a.date-b.date)) {
@@ -47,8 +47,8 @@ export function activity(history: Attempt[], today = dayNumber(new Date()), pool
     attempts.set(day,(attempts.get(day)??0)+1)
     if(a.correct&&!seen.has(a.id))firstRight.set(day,(firstRight.get(day)??0)+1)
     seen.add(a.id)
-    practice.add(day)
     if (a.correct) {
+      successfulDays.add(day)
       if (!firstSuccess.has(a.id)) firstSuccess.set(a.id,day)
       solved.add(a.id)
     } else solved.delete(a.id)
@@ -59,15 +59,15 @@ export function activity(history: Attempt[], today = dayNumber(new Date()), pool
     totals.set(day,(totals.get(day)??0)+1)
   }
   const count = (day:number) => totals.get(day) ?? 0
-  const practiced = (day:number) => practice.has(day)
-  const days = [...practice].sort((a,b)=>a-b)
+  const practiced = (day:number) => attempts.has(day)
+  const days = [...successfulDays]
   let run = 0, best = 0
   days.forEach((day,i) => {
     run = day === days[i-1]+1 ? run+1 : 1
     best = Math.max(run,best)
   })
   const current = (days.at(-1) ?? -Infinity) >= today-1 ? run : 0
-  return {attempts:(d:number)=>attempts.get(d)??0,firstRight:(d:number)=>firstRight.get(d)??0,count,practiced,today,current,best,first:days[0] ?? today}
+  return {attempts:(d:number)=>attempts.get(d)??0,firstRight:(d:number)=>firstRight.get(d)??0,count,practiced,today,current,best,earnedToday:successfulDays.has(today),first:attempts.keys().next().value ?? today}
 }
 export type Activity = ReturnType<typeof activity>
 export function calendar(anchor:number, month:boolean) {

@@ -76,7 +76,7 @@ test('Новая ошибка сразу попадает в тренировк�
   assert.equal(coverage(pool,completedHistory(history,day+1))[0].errors,1)
 })
 
-test('Огонёк учитывает первую проверку сегодня, серия растёт один раз, вчерашние цифры не меняются',async t=>{
+test('Огонёк учитывает первый верный ответ сегодня, серия растёт один раз, вчерашние цифры не меняются',async t=>{
   const vite=await server(t)
   const {ActivityPanel}=await vite.ssrLoadModule('/components/ActivityPanel.tsx')
   const midnight=+new Date(2027,0,2)
@@ -92,8 +92,10 @@ test('Огонёк учитывает первую проверку сегодн
   }
   check(today,false,'1 день')
   history.push({id:'a',date:midnight,correct:false})
-  check(today,true,'2 дня')
+  check(today,false,'1 день')
   history.push({id:'a',date:midnight+1000,correct:true})
+  check(today,true,'2 дня')
+  history.push({id:'a',date:midnight+2000,correct:true},{id:'a',date:midnight+3000,correct:false})
   check(today,true,'2 дня')
   check(today+1,false,'2 дня')
   check(today+2,false,'0 дней')

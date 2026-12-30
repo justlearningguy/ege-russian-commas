@@ -285,7 +285,8 @@ import {activity,dayNumber,dayDate,calendar} from '../engine/activity.ts'
 test('Дневная статистика учитывает уникальные карточки, ошибки, полночь и перерыв', () => {
   const today = dayNumber(new Date(2026,0,1))
   const item = (day,id='a') => ({...record(day,false),id,date:dayDate(today+day).getTime()})
-  const h = [item(-6),item(-5),item(-4),item(-2),item(-1)]
+  const h = [-6,-5,-4,-2,-1].map(d=>({...item(d),correct:true}))
+  h.push(item(-3))
   const before = activity(h,today)
   assert.equal(before.best,3)
   assert.equal(before.current,2)
@@ -293,7 +294,9 @@ test('Дневная статистика учитывает уникальны�
   assert.equal(activity(h,today+1).current,0)
   h.push(item(0),item(0),item(0,'b'))
   const after = activity(h,today)
-  assert.equal(after.current,3)
+  assert.equal(after.current,2)
+  assert.equal(after.best,3)
+  assert.equal(activity([...h,{...item(0),correct:true}],today).current,3)
   assert.equal(after.count(today),0)
   assert.ok(after.practiced(today))
   assert.equal(after.count(today-1),0)
