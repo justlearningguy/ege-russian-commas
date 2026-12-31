@@ -59,19 +59,23 @@ const correctionPrefix='corrected|'
 function corrections(key:string){
   return read<Record<number,number>>(key+'.corrections',{})
 }
-// Keep only the most recent correction per card. Older streaks use day markers.
+// Older clients keyed these rows by card alone. Preserve them alongside daily rows.
 const cardPrefix='corrected-card|'
 function correctedCards(key:string){
   return read<Record<string,{day:number;stamp:number;synced?:boolean}>>(key+'.correctedCards',{})
 }
-export function correctedIds(key:string,day:number){
-  return Object.entries(correctedCards(key)).filter(([,row])=>row.day===day).map(([id])=>id)
+export function cardCorrections(key:string){
+  return Object.entries(correctedCards(key)).map(([key,{day,stamp}])=>{
+    const prefix=day+'|'
+    return {day,stamp,id:key.startsWith(prefix)?key.slice(prefix.length):key}
+  })
 }
 export function recordCorrection(key:string,day:number,id:string){
   const cards=correctedCards(key)
-  if(cards[id]?.day===day)return
+  const item=day+'|'+id
+  if(cards[item]||cards[id]?.day===day)return
   const stamp=Date.now()
-  const updated=write(key+'.correctedCards',{...cards,[id]:{day,stamp}})
+  const updated=write(key+'.correctedCards',{...cards,[item]:{day,stamp}})
   const saved=corrections(key)
   const added=!Object.hasOwn(saved,day)&&write(key+'.corrections',{...saved,[day]:stamp})
   if(updated||added)window.dispatchEvent(new Event(event))

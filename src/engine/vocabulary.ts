@@ -26,7 +26,8 @@ export function storedCard(id:string,entry:Entry){
   return {...card,id,context:data.context}
 }
 // An exercise opened before a sync must not grade a replacement word.
-export function currentWord(card:WordCard,entry?:Entry){
+export function currentWord(card:WordCard,entry?:Entry,day?:number){
+  if(day!==undefined&&!card.checked&&entry&&entry.due>day)return false
   const word=entry?.due&&storedCard(card.id,entry)
   return !!word&&word.word===card.word&&word.pos===card.pos&&(word.context??'')===(card.context??'')
 }
@@ -41,10 +42,37 @@ export function matchesWord(card:WordCard){
 export function gradeWord(card:WordCard,entry:Entry,day:number){
   return matchesWord(card)?nextInterval(entry,day):lapse(entry,day)
 }
-// Share the existing bonus slot with mini drills, so they cannot appear back to back.
 export function autoWord(book:Lexicon,day:number,distance:number,recent:string[],previous:string){
-  const gap=recent[0]===vocabLabel?18:recent[1]===vocabLabel?13:recent.length>=2?8:10
+  // Reserve up to three positions for the rest of a linked passage.
+  const gap=recent.includes(vocabLabel)?12:10
   if(distance<gap)return
   const due=entries(book).filter(c=>book[c.id].due<=day)
-  return due.find(c=>c.id!==previous)??due[0]
+  const first=due[0]
+  if(!first||first.id!==previous)return first
+  return due.find(c=>c.id!==previous&&book[c.id].due===book[first.id].due)??first
+}
+
+// Older profiles kept a single count since the last bonus of either kind.
+export type AutoSpacing=number|{word:number;mini:number}
+export function advanceSpacing(spacing:AutoSpacing,topic?:string){
+  const {word,mini}=typeof spacing==='number'?{word:spacing,mini:spacing}:spacing
+  return {
+    word:topic===vocabLabel?0:Math.min(30,word+1),
+    mini:topic&&topic!==vocabLabel?0:Math.min(30,mini+1)
+  }
+}
+
+export function nextBonus<T>(book:Lexicon|undefined,day:number,spacing:AutoSpacing,recent:string[],previous:string,
+  other:(distance:number,topics:string[])=>T):WordCard|T|undefined{
+  const distance=advanceSpacing(spacing)
+  // Leave at least three regular exercises between bonuses of different kinds.
+  if(Math.min(distance.word,distance.mini)<3)return
+  const word=book&&autoWord(book,day,distance.word,recent,previous)
+  return word??other(distance.mini,recent.filter(t=>t!==vocabLabel))
+}
+
+export function bonusTopics(recent:string[],topic:string,limit:number){
+  // Only the latest vocabulary turn matters. Keep room for less frequent topics.
+  const rest=topic===vocabLabel?recent.filter(t=>t!==vocabLabel):recent
+  return [topic,...rest].slice(0,limit)
 }

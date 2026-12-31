@@ -299,7 +299,7 @@ test('Дневная статистика учитывает уникальны�
   assert.equal(activity([...h,{...item(0),correct:true}],today).current,3)
   assert.equal(after.count(today),0)
   assert.ok(after.practiced(today))
-  assert.equal(after.count(today-1),0)
+  assert.equal(after.count(today-1),1)
   assert.equal(activity([],today).best,0)
   assert.equal(activity([],today).current,0)
 })
@@ -366,22 +366,22 @@ test('Примеры правил содержат полные варианты
   }
 })
 
-test('Сумма календаря за две недели совпадает с прогрессом по текущей базе',()=>{
+test('Календарь хранит верные повторы по дням независимо от текущего прогресса',()=>{
   const today=dayNumber(new Date(2026,1,15))
   const items=Array.from({length:244},(_,i)=>({id:'card'+i,taskNumber:17}))
   const attempt=(i,d,correct=true)=>({...record(i,correct),id:'card'+i,date:dayDate(today+d).getTime()})
   const history=[...Array.from({length:209},(_,i)=>attempt(i,-7)),
     ...Array.from({length:105},(_,i)=>attempt(i+139,0)),attempt(999,0)]
-  function check(expected){
+  function check(expected,totalSolved){
     const daily=activity(history,today,items)
     const total=coverage(items,history).reduce((sum,r)=>sum+r.solved,0)
-    assert.equal(daily.count(today-7),expected)
-    assert.equal(daily.count(today),35)
-    assert.equal(daily.count(today-7)+daily.count(today),total)
+    assert.equal(daily.count(today-7),209)
+    assert.equal(daily.count(today),expected)
+    assert.equal(total,totalSolved)
   }
-  check(209)
+  check(105,244)
   history.push(attempt(1,0,false))
-  check(208)
+  check(105,243)
   history.push(attempt(1,0))
-  check(209)
+  check(106,244)
 })

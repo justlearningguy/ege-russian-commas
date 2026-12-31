@@ -26,20 +26,19 @@ export function contextFor(q:Exercise,instruction:string,draft:string,selected:n
     контекст:q.stress?.context,соответствия:p?.left,варианты:p?.opts??q.choices,
     верно:correct,ответ:answer,ключ:solution(q),правило:rule,разбор:[detail,readingNotes[q.id]??q.explanation,...rows].join('\n').slice(0,3200)})
 }
-const weekGuide='Репетитор русского языка. До 110 слов. Сравни точность первых ответов за 7 дней с предыдущими 7 (ранее) по номерам с данными за оба периода. Выдели успех, риск и один шаг для роста прогноза. Учитывай мини, уверенные ошибки и повторы при наличии. Темы ошибок предположительны. Укажи малые выборки. Не выдумывай причины, не обещай баллы.'
 function generationConfig(maxOutputTokens:number){
   return {maxOutputTokens,thinkingConfig:{thinkingLevel:'minimal'}}
 }
-export function payload(context:string,messages:Message[],weekly=false){
+export function payload(context:string,messages:Message[]){
   const turns=messages.slice(-5).map(m=>({role:m.role,parts:[{text:m.text.slice(0,1500)}]}))
-  if(context)turns[0].parts.unshift({text:(weekly?'Сводка за неделю\n':'Данные задания\n')+context+'\n'})
+  if(context)turns[0].parts.unshift({text:'Данные задания\n'+context+'\n'})
   const diagnosis=context.includes('"режим":"ход решения"')
-  const text=weekly?weekGuide:!context?guide:!diagnosis?taskGuide:taskGuide+
+  const text=!context?guide:!diagnosis?taskGuide:taskGuide+
     ' Если вопрос о задании, разбери ход решения ученика. Сопоставь его объяснение, первый ответ и заполненные позиции черновика с ключом. Найди первый неверный шаг. Различай незнание правила, неверное применение, чтение условия и перенос цифр. Если сведений мало, задай один уточняющий вопрос. Назови причину только как гипотезу, укажи свидетельство, попроси подтвердить и предложи один способ самопроверки. Не приписывай ученику мысли и диагнозы.'
   return {contents:turns,systemInstruction:{parts:[{text}]},generationConfig:generationConfig(540)}
 }
-export function ask(key:string,context:string,messages:Message[],controller:AbortController,weekly=false){
-  return request(key,payload(context,messages,weekly),controller)
+export function ask(key:string,context:string,messages:Message[],controller:AbortController){
+  return request(key,payload(context,messages),controller)
 }
 async function request(key:string,body:object,controller:AbortController){
   const timer=setTimeout(()=>controller.abort(),30000)
@@ -140,9 +139,6 @@ export class GeminiSession{
       }
     }
     return result.error
-  }
-  analyze(stats:string,controller:AbortController){
-    return ask(this.#key,stats,[{role:'user',text:'Разбери мою неделю.'}],controller,true)
   }
   send(context:string,messages:Message[],controller:AbortController){
     return ask(this.#key,context,messages,controller)

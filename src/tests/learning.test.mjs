@@ -58,7 +58,7 @@ test('Все подробные темы сохраняются в сжатой 
 test('Активность разделяет исправления, проверки и первые ответы',()=>{
   const d=dayNumber(new Date(now))
   const a=activity([row('a',false),row('a'),row('b'),row('b',false)],d)
-  assert.deepEqual([a.attempts(d),a.count(d),a.firstRight(d)],[4,1,1])
+  assert.deepEqual([a.attempts(d),a.count(d),a.firstRight(d)],[4,2,1])
 })
 test('Путь до порога зависит от порядка вытеснения ошибок и частичных баллов',()=>{
   const h=Array.from({length:10},(_,i)=>row(String(i),i<7))

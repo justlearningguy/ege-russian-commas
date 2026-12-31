@@ -1,5 +1,6 @@
 import {useLayoutEffect,useRef} from 'react'
 import type {Attempt,Mode} from '../engine/model.ts'
+import type {Revision} from '../engine/revision.ts'
 import type {Micro} from '../engine/micro.ts'
 import type {Proof} from '../engine/practice.ts'
 import type {Quiz} from '../engine/pronouns.ts'
@@ -12,7 +13,7 @@ type ExamCheck={
   unknown:boolean
   pending:boolean
   answer:{selected:number[];draft?:string;notes?:string[]}
-} & ({kind:'exam'} | {kind:'correction';elapsed:number})
+} & ({kind:'exam';revision?:Revision} | {kind:'correction';day:number;elapsed:number;usedHint:boolean})
 
 type ExtraCheck={seconds:number;correct:boolean} & (
   {kind:'proof';card:Proof} |
@@ -27,13 +28,19 @@ export function recordCheck(profile:string,detail:ExamCheck|ExtraCheck){
   if('attempt' in detail){
     // Corrections share the original UID and the card's cumulative timer.
     const seconds=detail.kind==='exam'?detail.attempt.seconds:Math.max(0,detail.elapsed-detail.attempt.seconds)
-    appendCheck(profile,{...detail,seconds,correct:detail.attempt.correct})
+    const answer=detail.unknown?{selected:[],notes:detail.answer.notes}:detail.answer
+    appendCheck(profile,{...detail,answer,seconds,correct:detail.attempt.correct})
     return
   }
   const answer=detail.kind==='quick'?(detail.card.revealed?detail.card.pick:detail.card.draft):
     detail.kind==='proof'?detail.card.selected:detail.kind==='quiz'?detail.card.picks:
       detail.kind==='vocabulary'?detail.card.answer:detail.answer
   appendCheck(profile,{...detail,answer})
+}
+
+// Opening the solution instead of answering again is not a graded attempt.
+export function recordReview(profile:string,attemptUid:string){
+  appendCheck(profile,{kind:'review',attemptUid})
 }
 
 // Mini cards have no exam clock. Count only the active slide and visible tab.

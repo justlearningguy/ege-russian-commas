@@ -1,6 +1,15 @@
-.reflection {margin-top:12px; color:var(--ink); font-size:.92rem}
-.reflection summary {cursor:pointer; font-weight:600}
-.reflection .buttons {gap:6px; margin-top:10px; flex-wrap:wrap}
+.reflection {margin-top:12px; color:var(--ink); font-size:.92rem; container-type:inline-size}
+.reflection fieldset {margin:0; padding:0; border:0; min-width:0}
+.reflection legend {padding:0; font-weight:600}
+.reflection legend small {display:inline-block; color:var(--muted); font-size:.84rem; font-weight:400}
+.reflection .buttons {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; gap:6px; margin-top:10px}
+.reflection .chip {min-height:42px; padding:5px 7px; font-size:.875rem; white-space:normal; text-wrap:balance; overflow-wrap:anywhere}
+@container (min-width:30rem) {
+  .reflection .buttons {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container (min-width:40rem) {
+  .reflection .buttons {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
 .reflection .link {margin-top:8px; text-align:left; white-space:normal}
 .reflection-report > div {display:flex; justify-content:space-between; gap:12px; padding:8px 0; border-bottom:1px solid var(--line)}
 .reflection-report > div > b {white-space:nowrap}

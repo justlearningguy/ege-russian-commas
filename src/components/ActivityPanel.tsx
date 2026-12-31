@@ -7,10 +7,7 @@ const formatDay = (day: number) => dayDate(day).toLocaleDateString('ru-RU', {day
 const days = (n:number) => plural(n,['день','дня','дней'])
 
 export function ActivityPanel({daily,streak}: {daily: Activity; streak: Activity}) {
-  const {today,first,practiced} = daily
-  const [metric,setMetric]=useState<'count'|'attempts'|'firstRight'>('count')
-  const count=daily[metric]
-  const amount=(n:number)=>metric==='attempts'?plural(n,['проверка','проверки','проверок']):plural(n)
+  const {today,first,practiced,count} = daily
   const [showInfo,setShowInfo] = useState(false)
   const infoId = useId()
   const [month,setMonth] = useState(false)
@@ -34,8 +31,7 @@ export function ActivityPanel({daily,streak}: {daily: Activity; streak: Activity
       <div>Подряд<strong>{days(streak.current)}</strong></div>
     </div>
     <p>Счётчик за сегодня и серия обновляются сразу. Остальная статистика обновляется раз в сутки, в полночь по местному времени.</p>
-    <div className="buttons">{([['count','Решено'],['attempts','Проверки'],['firstRight','С первого раза']] as const).map(([id,label])=>
-      <button key={id} className="chip" aria-pressed={metric===id} onClick={()=>setMetric(id)}>{label}</button>)}</div>
+    <h3>Решено</h3>
     <div className="calendar-nav">
       <button className="icon" disabled={start<=first} aria-label={month?'Предыдущий месяц':'Предыдущая неделя'} onClick={()=>setCursor(start-1)}><ChevronLeft/></button>
       <b aria-live="polite">{label}</b>
@@ -45,7 +41,7 @@ export function ActivityPanel({daily,streak}: {daily: Activity; streak: Activity
       {['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=><small key={d}>{d}</small>)}
       {dates.map((d,i) => {
         const n = count(d)
-        const text = formatDay(d) + ' · ' + (d > today ? 'нет данных' : amount(n) + (practiced(d) && !n ? ' · было занятие' : ''))
+        const text = formatDay(d) + ' · ' + (d > today ? 'нет данных' : plural(n) + (practiced(d) && !n ? ' · было занятие' : ''))
         return <div className="day"  key={d} style={{gridColumnStart:i===0?offset+1:undefined}}
           role="img" title={text} aria-label={text} aria-current={d===today+1?'date':undefined}>
           {practiced(d) && <i style={{opacity:.08+.18*n/max}}/>}
@@ -56,7 +52,7 @@ export function ActivityPanel({daily,streak}: {daily: Activity; streak: Activity
     </div>
     <div className="activity-head">
       <div className="activity-total">
-        <b>За {month?'месяц':'неделю'} · {amount(total)}</b>
+        <b>За {month?'месяц':'неделю'} · {plural(total)}</b>
         <button className="activity-info" aria-label="Как считается активность" aria-expanded={showInfo}
           aria-controls={infoId} onClick={()=>setShowInfo(v=>!v)}
           onKeyDown={e=>{if(e.key==='Escape') setShowInfo(false)}}>
@@ -65,6 +61,6 @@ export function ActivityPanel({daily,streak}: {daily: Activity; streak: Activity
       </div>
       {end<today && <button className="link" onClick={()=>setCursor(undefined)}>Ко вчерашнему дню</button>}
     </div>
-    <small id={infoId} hidden={!showInfo}>«Решено сегодня» учитывает каждое задание один раз за день, включая верные повторы и исправления. «Проверки» включают все попытки. «С первого раза» учитывает только верные первые ответы. В режиме «Решено» каждая карточка с верным последним ответом учитывается один раз в день первого верного решения. Если при повторении допустить ошибку, карточка временно выпадет из прогресса и календаря. После исправления она вернётся на исходную дату. Подсветка отмечает дни с любой проверкой. Для серии нужен хотя бы один верный ответ за день. Засчитываются и повторы, и верное исправление со второй попытки. В №8 и №22 пять соответствий считаются одним заданием. Даты местные.</small>
+    <small id={infoId} hidden={!showInfo}>Каждое задание засчитывается один раз за местный день, если вы ответили верно сразу, при повторении или после исправления. В другой день верный повтор засчитается снова. Поздняя ошибка не отменяет уже засчитанное решение. Подсветка отмечает дни занятий. Для серии нужен хотя бы один верный ответ за день. В №8 и №22 пять соответствий считаются одним заданием.</small>
   </section>
 }

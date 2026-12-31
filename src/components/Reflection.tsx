@@ -2,7 +2,7 @@ import {useState} from 'react'
 import {Sparkles} from 'lucide-react'
 import {read,write} from '../engine/storage'
 import type {Attempt,Exercise} from '../engine/model'
-import {reasons,diagnosis,transferMismatch,summaryOfCauses,type Labels,type Cause} from '../engine/reflection'
+import {reasons,causesOf,toggleCause,diagnosis,transferMismatch,summaryOfCauses,type Labels,type Cause} from '../engine/reflection'
 import {spellingSummary} from '../engine/automaticWords'
 import {wordResults} from '../engine/wordMemory'
 import type {Attachment} from '../engine/chat'
@@ -14,27 +14,25 @@ export function Reflection({storage,attempt,q,instruction,draft,selected,rule,op
   rule:string;openChat:(attachment:Attachment)=>void
 }){
   const key=storage+'.causes'
-  const [cause,setCause]=useState<Cause|undefined>(()=>read<Labels>(key,{})[attempt.uid])
+  const [causes,setCauses]=useState(()=>causesOf(read<Labels>(key,{})[attempt.uid]))
   const [failed,setFailed]=useState(false)
   function mark(value:Cause){
-    const labels={...read<Labels>(key,{})}
-    if(cause===value)delete labels[attempt.uid]
-    else labels[attempt.uid]=value
+    const labels=toggleCause(read<Labels>(key,{}),attempt.uid,value)
     const ok=write(key,labels)
     setFailed(!ok)
-    if(ok)setCause(labels[attempt.uid])
+    if(ok)setCauses(causesOf(labels[attempt.uid]))
   }
   return <div className="reflection">
     {transferMismatch(q,attempt.notes??[],draft)&&<p>В первом черновике все слова записаны верно. Проверьте, как вы перенесли цифры в ответ.</p>}
-    <details>
-      <summary>{cause?reasons[cause]:'Почему ошибся?'} · по желанию</summary>
+    <fieldset>
+      <legend>Почему ошибся? <small>Можно выбрать несколько причин</small></legend>
       <div className="buttons">
-        {choices.map(value=><button className="chip" key={value} aria-pressed={cause===value}
+        {choices.map(value=><button className="chip" type="button" key={value} aria-pressed={causes.includes(value)}
           onClick={()=>mark(value)}>{reasons[value]}</button>)}
       </div>
       {failed&&<small role="alert">Не удалось сохранить метку на устройстве.</small>}
-    </details>
-    <button className="link" onClick={()=>openChat(diagnosis(q,instruction,draft,selected,rule,cause,wordResults(q,attempt.notes??[])))}>
+    </fieldset>
+    <button className="link" onClick={()=>openChat(diagnosis(q,instruction,draft,selected,rule,causes,wordResults(q,attempt.notes??[])))}>
       <Sparkles size={17}/>Разобрать ход решения с ИИ
     </button>
   </div>

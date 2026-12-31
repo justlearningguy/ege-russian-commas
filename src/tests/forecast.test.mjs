@@ -20,7 +20,7 @@ test('№22 — пять ответов, одна карточка в день, 
   for(const rows of [history,restored]){
     const daily=activity(rows,day)
     assert.equal(daily.count(day-1),1)
-    assert.equal(daily.count(day),1)
+    assert.equal(daily.count(day),2)
     assert.equal(daily.current,2)
   }
   assert.deepEqual(forecast(restored),forecast(history))

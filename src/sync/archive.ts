@@ -131,8 +131,13 @@ function local(key:string){
   try{return localStorage.getItem(key)}catch{warn();return null}
 }
 
+// Keep the last known theme if storage accepts writes but reads fail.
+let lastTheme:string|null=null
 export function cached(key:string){
-  return overflow.get(key)??local(key)
+  const raw=overflow.get(key)??local(key)
+  if(key!=='zap.theme')return raw
+  if(raw==='true'||raw==='false')lastTheme=raw
+  return lastTheme
 }
 
 // Serialize migration and concurrent tab writes in one read/write transaction.
@@ -177,6 +182,7 @@ export async function prepareArchive(){
         const recovered=replay(key,merged,interrupted.get(key)??[])
         if(!recovered)continue
         const snapshot={...recovered,pending:false}
+        if(key==='zap.theme')lastTheme=snapshot.raw
         if(snapshot.raw!==raw){
           try{
             localStorage.setItem(key,snapshot.raw)
@@ -196,6 +202,7 @@ export async function prepareArchive(){
 
 export function mirror(key:string,raw:string,ok:boolean){
   if(!owned(key))return
+  if(key==='zap.theme')lastTheme=raw
   if(ok)overflow.delete(key)
   else{
     overflow.set(key,raw)

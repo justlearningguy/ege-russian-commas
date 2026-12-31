@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {createServer} from 'vite'
 const {chromium,webkit}=await import(process.env.PLAYWRIGHT_MODULE||'playwright')
-const vite=await createServer({server:{host:'127.0.0.1',port:0}})
+const vite=await createServer({server:{host:'127.0.0.1',port:0,watch:null}})
 await vite.listen()
 const origin=new URL(vite.resolvedUrls.local[0]).origin
 try{
@@ -42,6 +42,16 @@ try{
         await open('ИИ-чат')
         assert.equal(await draft.inputValue(),'Черновик')
         assert.match(await answer.innerText(),/Ответ/)
+        if(failure==='none'){
+          await open('Профиль')
+          await page.getByText('Прогресс за всё время',{exact:true}).waitFor()
+          const profile=await page.locator('main').textContent()
+          await open('Настройки')
+          const settings=await page.locator('#gemini-settings').textContent()
+          assert.doesNotMatch(profile,/анализ недели|разобрать неделю/i)
+          assert.doesNotMatch(settings,/анализа недели|сводная статистика/i)
+          assert.match(settings,/выбранные причины ошибки/)
+        }
         await page.close()
         console.log(engine.name(),failure,'OK')
       }

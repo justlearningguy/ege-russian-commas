@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {weakNumber,pacing,remaining,reviewAnswer,checkAction} from '../engine/pacing.ts'
+import {weakNumber,pacing,remaining,checkAction} from '../engine/pacing.ts'
 
 const q={id:'new',taskNumber:12,key:'reshu'}
 const history=(right,task=12)=>Array.from({length:10},(_,i)=>({
@@ -18,7 +18,7 @@ test('масштабируется медиана личного времени 
   for(const [right,minimum] of [[10,0],[8,0],[7,24],[6,30],[5,36],[4,45],[0,45]]){
     const h=history(right)
     h[3].seconds=0;h[5].seconds=1800
-    assert.deepEqual(pacing(h,q),{minimum,recheck:right<8})
+    assert.equal(pacing(h,q).minimum,minimum)
   }
   const paced=history(1).map(a=>({...a,id:'after'+a.id,date:a.date+20,seconds:60,paced:true}))
   assert.equal(pacing([...history(1),...paced],q).minimum,45)
@@ -26,33 +26,18 @@ test('масштабируется медиана личного времени 
   assert.equal(pacing(history(1,4),{...q,taskNumber:4}).minimum,3)
   assert.ok(pacing(history(7).map(a=>({...a,seconds:0})),q).minimum>0)
 })
-test('повтор, исправление, неподтверждённый ключ и отдельные переключатели',()=>{
+test('повтор, исправление, неподтверждённый ключ и выключенный таймер позволяют отвечать сразу',()=>{
   const h=history(7)
-  const off={minimum:0,recheck:false}
-  assert.deepEqual(pacing(h,{...q,id:h[5].id}),off)
-  assert.deepEqual(pacing(h,{...q,key:'pending'}),off)
-  assert.deepEqual(pacing(h,q,{retry:true}),off)
-  assert.deepEqual(pacing(h,q,{minEnabled:false}),{minimum:0,recheck:true})
-  assert.deepEqual(pacing(h,q,{recheckEnabled:false}),{minimum:24,recheck:false})
+  assert.equal(checkAction(pacing(h,{...q,id:h[5].id}),0),'submit')
+  assert.equal(checkAction(pacing(h,{...q,key:'pending'}),0),'submit')
+  assert.equal(checkAction(pacing(h,q,{retry:true}),0),'submit')
+  assert.equal(checkAction(pacing(h,q,{minEnabled:false}),0),'submit')
 })
-test('используется только активное время, отправка «Не знаю» тоже ждёт, без автопроверки',()=>{
+test('при 7 верных из 10 нажатие после 24 секунд активного времени отправляет ответ без подтверждения',()=>{
   assert.equal(remaining(24,23999),1)
   assert.equal(remaining(24,24000),0)
   assert.equal(remaining(24,25000),0)
   const settings=pacing(history(7),q)
-  for(const unknown of [true,false])assert.equal(checkAction(settings,23999,unknown,false,false),'block')
-  assert.equal(checkAction(settings,24000,true,false,false),'submit')
-  assert.equal(checkAction(settings,24000,false,false,false),'review')
-  assert.equal(checkAction(settings,24000,false,true,false),'block')
-  assert.equal(checkAction(settings,24000,false,false,true),'block')
-  assert.equal(checkAction(settings,24000,false,true,true),'submit')
-})
-test('на перепроверке только свой ответ, без подсказок и подмены ключом',()=>{
-  const wrong={answers:[1]}
-  assert.equal(reviewAnswer({...wrong,paper:{}},[],'345'),'345')
-  assert.equal(reviewAnswer({...wrong,grammar:{}},[],'лучше'),'лучше')
-  assert.equal(reviewAnswer({...wrong,stress:{},sentence:'торты'},[4]),'тортЫ')
-  assert.equal(reviewAnswer({...wrong,choices:['а','б','в']},[3,2]),'2, 3')
-  assert.equal(reviewAnswer({...wrong,sentence:'я знаю что'},[2]),'я знаю, что')
-  assert.equal(reviewAnswer({...wrong,sentence:'я знаю что'},[]),'я знаю что')
+  assert.equal(checkAction(settings,23999),'block')
+  assert.equal(checkAction(settings,24000),'submit')
 })

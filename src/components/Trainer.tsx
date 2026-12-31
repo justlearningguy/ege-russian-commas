@@ -1,4 +1,5 @@
-import {recordCheck} from '../sync/checks'
+import {recordCheck,recordReview} from '../sync/checks'
+import {revisionTracker} from '../engine/revision'
 import {historyGaps,type PastAnswer} from '../engine/feedHistory'
 import {PastCard} from './PastCard'
 import {autoDeck} from '../engine/sharedFeed'
@@ -18,7 +19,7 @@ import {Recall,recallPrompt} from './Recall'
 import {briefExplanation} from '../engine/brief'
 import {microTasks,fragmentTopic,microSuffix,microLabel,quickPick,quickTurn,type Micro} from '../engine/micro'
 import {Vocabulary,WordExercise,useVocabulary} from './Vocabulary'
-import {currentWord,autoWord,vocabLabel,type WordCard,type Lexicon} from '../engine/vocabulary'
+import {currentWord,nextBonus,advanceSpacing,bonusTopics,type AutoSpacing,type WordCard,type Lexicon} from '../engine/vocabulary'
 import {correctPulse} from '../engine/haptics'
 import {recordCorrection,recordDrill} from '../sync/drills'
 import {observations,reasonFor} from '../engine/learning'
@@ -61,7 +62,7 @@ import { byTag, topic } from '../rules'
 import { breakdown, readingNotes } from '../engine/explanations'
 import { Correction } from './Correction'
 import { pacing,checkAction,weakNumber } from '../engine/pacing'
-import { useCountdown,Countdown,Recheck } from './Pacing'
+import { useCountdown,Countdown } from './Pacing'
 
 export interface Session extends FeedState {
   trial?:Attempt['trial']
@@ -77,7 +78,6 @@ export interface Session extends FeedState {
 }
 interface Props {
   minEnabled:boolean
-  recheckEnabled:boolean
   toggleLight:()=>void
   openChat:(task:Attachment)=>void
   quickAuto:Exercise['taskNumber'][]
@@ -189,7 +189,7 @@ function MiniPractice({openChat,pool,progress,visible,pronounKey,counts,start,to
 }
 
 function ExamTrainer({
-  minEnabled,recheckEnabled,
+  minEnabled,
   state: s, elapsed, quickAuto,toggleLight,openChat, autoMini, pronounKey,book,wordAuto,
   counts, liveCounts, pool, progress,
   update,
@@ -220,28 +220,29 @@ function ExamTrainer({
   const day=dayNumber(new Date())
   // Only count forward moves into unseen slides, including across sessions.
   const spacingKey=pronounKey+'.autoDistance'
-  const distance=()=>read<number>(spacingKey,0)
+  const distance=()=>read<AutoSpacing>(spacingKey,0)
   const preview=useMemo(()=>{
     if(!enabled || !q || !result || index<(s.bonusStart??0) || s.quizzes?.[index] || s.frames[frameKey(deck[index+1])])return
     const recent=read<string[]>(recentKey,[])
-    const word=wordAuto?autoWord(book,day,distance()+1,recent,read(pronounKey+'.lastWord','')):undefined
-    if(!word&&autoMini.includes(proofLabel)&&distance()+1>=10&&(!recent.slice(0,3).includes(proofLabel)||distance()+1>=20)){
-      const proof=proofCard(pool,progress.history,[q.id,deck[index+1]?.id].filter(Boolean))
-      if(proof)return proof
-    }
-    const mini=nextMini(autoMini,memory,day,distance()+1,recent.filter(t=>t!==vocabLabel&&t!==microLabel),prerequisite(progress.history))
-    if(!word&&quickAuto.length&&quickTurn(progress.history,distance()+1,recent.filter(t=>t!==vocabLabel),!!autoMini.length,!!mini)){
-      const fragment=quickPick(read(pronounKey+microSuffix,{schedule:{}}),day,pool.filter(item=>quickAuto.includes(item.taskNumber)&&item.id!==q.id&&item.id!==deck[index+1]?.id),progress.history)
-      if(fragment)return fragment
-    }
-    return word??mini
+    return nextBonus(wordAuto?book:undefined,day,distance(),recent,read(pronounKey+'.lastWord',''),(gap,topics)=>{
+      if(autoMini.includes(proofLabel)&&gap>=10&&(!topics.slice(0,3).includes(proofLabel)||gap>=20)){
+        const proof=proofCard(pool,progress.history,[q.id,deck[index+1]?.id].filter(Boolean))
+        if(proof)return proof
+      }
+      const mini=nextMini(autoMini,memory,day,gap,topics.filter(t=>t!==microLabel),prerequisite(progress.history))
+      if(quickAuto.length&&quickTurn(progress.history,gap,topics,!!autoMini.length,!!mini)){
+        const fragment=quickPick(read(pronounKey+microSuffix,{schedule:{}}),day,pool.filter(item=>quickAuto.includes(item.taskNumber)&&item.id!==q.id&&item.id!==deck[index+1]?.id),progress.history)
+        if(fragment)return fragment
+      }
+      return mini
+    })
   },[index,result,enabled,quickAuto,progress.history,pool,autoMini,book,wordAuto,day,pronounKey,s.frames,s.quizzes,s.bonusStart,deck])
 
   const cachedQuiz=quizzes[index]
-  const removed=cachedQuiz&&'word' in cachedQuiz&&!currentWord(cachedQuiz,book[cachedQuiz.id])
+  const removed=cachedQuiz&&'word' in cachedQuiz&&!currentWord(cachedQuiz,book[cachedQuiz.id],day)
   const bonus=enabled&&!!s.bonus&&!!cachedQuiz&&!removed
   const prior=quizzes[index-1]
-  const earlier=enabled&&prior&&(!('word' in prior)||currentWord(prior,book[prior.id]))?prior:undefined
+  const earlier=enabled&&prior&&(!('word' in prior)||currentWord(prior,book[prior.id],day))?prior:undefined
   const [reading,setReading]=useState(false)
   const [hint, setHint] = useState(false)
   const feedback = useRef<HTMLDivElement>(null)
@@ -260,11 +261,9 @@ function ExamTrainer({
   const [passageState,setPassageState]=useState<'idle'|'ready'|'failed'>('idle')
   const waiting=!!q&&!!passageLength(q)
   const canSubmit = !waiting && !bonus && !!q && !result && visible
-  const [reviewing,setReviewing]=useState(false)
-  const running = canSubmit && inView && !reviewing && !past
-  const pace=useMemo(()=>pacing(progress.history,q,{retry:!!s.second||!!result,minEnabled,recheckEnabled}),
-    [progress.history,q,s.second,result,minEnabled,recheckEnabled])
-  useLayoutEffect(()=>setReviewing(false),[s.serial,canSubmit])
+  const running = canSubmit && inView && !past
+  const pace=useMemo(()=>pacing(progress.history,q,{retry:!!s.second||!!result,minEnabled}),
+    [progress.history,q,s.second,result,minEnabled])
   useEffect(() => {
     const change = () => setInView(!document.hidden)
     document.addEventListener('visibilitychange', change)
@@ -285,6 +284,11 @@ function ExamTrainer({
     }
   }, [running, s.serial])
   const activeTime = () => banked.current + (running ? performance.now() - launch.current : 0)
+  const revisions=useMemo(()=>q&&!result&&!s.second&&q.key!=='pending'?revisionTracker(q):undefined,
+    [pronounKey,s.serial,q,result,s.second])
+  useLayoutEffect(()=>{
+    if(running)revisions?.observe(selected,s.draft,activeTime())
+  },[running,revisions,selected,s.draft])
   const left=useCountdown(pace.minimum,running,s.serial,activeTime)
   useLayoutEffect(()=>{
     elapsed.current=activeTime
@@ -328,17 +332,18 @@ function ExamTrainer({
     }
     if (quiz && ((direction===1 && !bonus)||(direction===-1 && bonus))) {
       if(direction===1 && !quizzes[index]){
-        write(spacingKey,0)
+        write(spacingKey,advanceSpacing(distance(),quiz.topic))
         if('word' in quiz)write(pronounKey+'.lastWord',quiz.id)
-        write(recentKey,[quiz.topic,...read<string[]>(recentKey,[])].slice(0,miniTopics.length+5))
+        write(recentKey,bonusTopics(read<string[]>(recentKey,[]),quiz.topic,miniTopics.length*2+5))
       }
       update({bonus:!bonus,quizzes:{...quizzes,[index]:quiz}})
       return
     }
     const change = moveCard(s,direction,activeTime(),queue)
     if (!change) return
-    if(enabled && direction===1 && q && !bonus && !s.frames[frameKey(queue[index+1])] && !s.frames[frameKey(deck[index])]?.result){
-      write(spacingKey,Math.min(30,distance()+1))
+    const unseen=queue[index+1]?!s.frames[frameKey(queue[index+1])]:!s.frames[frameKey(deck[index])]?.result
+    if(enabled && direction===1 && q && !bonus && !quizzes[index] && unseen){
+      write(spacingKey,advanceSpacing(distance()))
     }
     const first=direction===1?gaps.get(change.index)?.[0]:undefined
     setCursor(first?{uid:first.attempt.uid,serial:change.serial}:undefined)
@@ -360,20 +365,14 @@ function ExamTrainer({
   })
   const trackedDeck=useMemo(()=>deck.filter(q=>q.key!=='pending'),[deck])
   const {score} = useMemo(() => sessionSummary(trackedDeck,s.frames), [trackedDeck,s.frames])
-  const submit = (unknown=false,confirm=false) => {
+  const submit = (unknown=false) => {
     if (result) {
       move(1)
       return
     }
     if (!canSubmit || (!unknown && (unchanged(s.second,selected,s.draft) || incomplete(q,s.draft) || (q.stress && !selected.length) || ((q.paronym || q.lexical || q.grammar) && !s.draft?.trim())))) return
     if(!unknown&&missingNotes)return
-    const action=checkAction(pace,activeTime(),unknown,reviewing,confirm)
-    if(!inView || action==='block')return
-    if(action==='review'){
-      setReviewing(true)
-      return
-    }
-    setReviewing(false)
+    if(!inView || checkAction(pace,activeTime())==='block')return
     const {correct,mistakes}=unknown ? {correct:false,mistakes:q.ruleTags.map(tag=>({tag,kind:'missing' as const}))}:compare(q,selected,s.draft)
     const input={mode,unknown,pending:q.key==='pending',answer:{selected,draft:s.draft,notes:s.notes}}
     if(s.second){
@@ -382,11 +381,14 @@ function ExamTrainer({
         setReading(false)
         setHint(false)
         if(unknown){
+          recordReview(pronounKey,original.uid)
           update({result:original,notes:original.notes,draft:s.second.draft,selected:s.second.selected,second:undefined})
         }else{
           const checked=correction(original,q,selected,s.draft)
-          recordCheck(pronounKey,{...input,kind:'correction',attempt:checked,elapsed:Math.floor(activeTime()/1000)})
-          if(checked.correct)recordCorrection(pronounKey,dayNumber(new Date()),original.id)
+          const correctedDay=dayNumber(new Date())
+          recordCheck(pronounKey,{...input,kind:'correction',day:correctedDay,attempt:checked,
+            usedHint:!!(s.hintUsed||original.hintUsed),elapsed:Math.floor(activeTime()/1000)})
+          if(checked.correct)recordCorrection(pronounKey,correctedDay,original.id)
           correctPulse(checked.correct)
           setJustChecked(original.uid)
           update({result:checked,second:{...s.second,done:true}})
@@ -410,7 +412,8 @@ function ExamTrainer({
       mistakes,
       seconds: Math.floor(activeTime() / 1000),
     }
-    recordCheck(pronounKey,{...input,kind:'exam',attempt})
+    const revision=unknown?undefined:revisions?.result(activeTime())
+    recordCheck(pronounKey,{...input,kind:'exam',attempt,...(revision?{revision}:{})})
     if(!correct&&!unknown&&q.key!=='pending'){
       record(attempt)
       setHint(false)
@@ -506,7 +509,6 @@ function ExamTrainer({
     return (
         <>
           {full&&<Suspense fallback={<p>Открываем текст…</p>}><Reader q={q} memory={memoryPanel} left={left} draft={draft} change={draft=>update({draft})} editor={editor} disabled={disabled} close={()=>setReading(false)} check={()=>submit()} unknown={()=>submit(true)} second={!!second}/></Suspense>}
-          {active&&canSubmit&&reviewing&&<Recheck q={q} notes={notes} draft={draft} selected={selected} back={()=>setReviewing(false)} confirm={()=>submit(false,true)}/>}
           <article className="sheet exercise" data-reviewed={!!result}
             data-split={!!(q.paper?.left || (q.paper?.body && q.taskNumber!==15))}>
             <div className={'question' + (result?.correct ? ' success' : '') + (fresh ? ' reveal' : '')}>

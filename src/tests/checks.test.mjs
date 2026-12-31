@@ -14,9 +14,9 @@ async function recorder(t){
     }}]
   })
   t.after(()=>vite.close())
-  const {recordCheck}=await vite.ssrLoadModule('/sync/checks.ts')
+  const {recordCheck,recordReview}=await vite.ssrLoadModule('/sync/checks.ts')
   const {events}=await vite.ssrLoadModule('/sync/archive.ts')
-  return {recordCheck,events}
+  return {recordCheck,recordReview,events}
 }
 
 test('Журнал связывает проверку и исправление, сохраняет «Не знаю», черновик и неподтверждённое задание',async t=>{
@@ -34,6 +34,7 @@ test('Журнал связывает проверку и исправление
   assert.deepEqual(events[0].detail.answer,answer)
   assert.equal(events[1].detail.answer.draft,'новый')
   assert.equal(events[2].detail.unknown,true)
+  assert.equal(events[2].detail.answer.draft,undefined)
   assert.equal(events[2].detail.pending,true)
   assert.equal(attempt.correct,false)
 })
@@ -55,4 +56,10 @@ test('Мини-проверки сохраняют фактический вво
   assert.equal(events[1].detail.card.draft,'И')
   assert.equal(events[5].detail.attemptUid,'first')
   assert.ok(events.every(({profile:p,detail:d})=>p===profile&&d.seconds===9&&!d.attempt))
+})
+
+test('«К разбору» отмечает показ ответа без вымышленной второй попытки',async t=>{
+  const {recordReview,events}=await recorder(t)
+  recordReview('profile','first')
+  assert.deepEqual(events,[{profile:'profile',detail:{kind:'review',attemptUid:'first'}}])
 })

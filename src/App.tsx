@@ -1,12 +1,12 @@
-import {archiveWarning} from './sync/archive'
+import {archiveWarning,readChecks} from './sync/archive'
 import {alignAuto,autoDeck,encodeFilters,readFilters,type Filters} from './engine/sharedFeed'
 import {keyCode} from './auth/transferLink'
 import {automaticWords} from './engine/automaticWords'
-import {correctedIds,saveWord,vocabulary,useDrillSync} from './sync/drills'
+import {cardCorrections,saveWord,vocabulary,useDrillSync} from './sync/drills'
 import {Loading} from './components/Loading'
 import {proofLabel} from './engine/practice'
 import {checkpoint,restore} from './engine/resume'
-import {GeminiChat,GeminiProvider,WeeklyAnalysis} from './components/Gemini'
+import {GeminiChat,GeminiProvider} from './components/Gemini'
 import {chatKey,readChat,saveChat} from './engine/chat'
 import {shortCard} from './engine/adaptive'
 import {frameKey,reconcileDeck,untouched} from './engine/feed'
@@ -28,7 +28,7 @@ import { byTag } from './rules'
 import { Trainer, type Session } from './components/Trainer'
 const Theory=lazy(()=>import('./components/Theory').then(m=>({default:m.Theory})))
 import { recommend } from './engine/recommendation'
-import { activity, completedHistory, dayNumber } from './engine/activity'
+import { activity, archivedCorrections, completedHistory, dayNumber } from './engine/activity'
 import { Stats } from './components/Analytics'
 import { Sources } from './components/Sources'
 
@@ -51,6 +51,29 @@ const pageText: Record<Page, [string, string]> = {
   settings: ['Настройки', 'Оформление, источники и перенос прогресса'],
   sources: ['Источники и база', 'Источники, проверка ответов и импорт заданий'],
 }
+function subscribeTheme(refresh: () => void) {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === keys.theme) refresh()
+  }
+  window.addEventListener('storage', onStorage)
+  window.addEventListener('pageshow', refresh)
+  window.addEventListener('theme-change', refresh)
+  return () => {
+    window.removeEventListener('storage', onStorage)
+    window.removeEventListener('pageshow', refresh)
+    window.removeEventListener('theme-change', refresh)
+  }
+}
+
+function readTheme() {
+  return read(keys.theme, document.documentElement.dataset.theme === 'night') === true
+}
+
+function toggleTheme() {
+  write(keys.theme, !readTheme())
+  window.dispatchEvent(new Event('theme-change'))
+}
+
 function currentPage(): Page {
   const id = location.hash.slice(1)
   if (keyCode(location.hash)) return 'settings'
@@ -101,7 +124,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     savedChat.current=chat
     setUnsaved(!saveChat(chat,userId))
   },[chat,userId])
-  const [night, setNight] = useState(() => read(keys.theme, false))
+  const night = useSyncExternalStore(subscribeTheme, readTheme)
   const [today, setToday] = useState(() => dayNumber(new Date()))
   useEffect(() => {
     let timer: number
@@ -132,10 +155,22 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   const {correctionDays,...drills}=useDrillSync(pronounKey,userId)
   const yesterday = today - 1
   const reportHistory = useMemo(() => completedHistory(progress.history,today), [progress.history,today])
-  const daily = useMemo(() => activity(reportHistory,yesterday,tracked,correctionDays), [reportHistory,yesterday,tracked,correctionDays])
+  const [archived,setArchived]=useState<{date:number;detail:unknown}[]>([])
+  useEffect(()=>{
+    if(page!=='stats')return
+    let active=true
+    void readChecks(pronounKey).then(rows=>{
+      if(active)setArchived(rows.filter(row=>(row.detail as {kind?:string})?.kind==='correction'))
+    })
+    return ()=>{active=false}
+  },[page,pronounKey])
+  const corrected=useMemo(()=>{
+    const markers=cardCorrections(pronounKey)
+    return [...markers,...archivedCorrections(archived,markers)]
+  },[pronounKey,correctionDays,archived])
+  const daily = useMemo(() => activity(reportHistory,yesterday,tracked,correctionDays,corrected), [reportHistory,yesterday,tracked,correctionDays,corrected])
   const modeKey = 'zap.trainer.mode.' + (userId ?? 'local')
   const [minEnabled,setMin]=useState(()=>read(pronounKey+'.minimum',true))
-  const [recheckEnabled,setRecheck]=useState(()=>read(pronounKey+'.recheck',true))
   const [wordWarning,setWordWarning]=useState(false)
   const miniKey=modeKey+'.miniTopics'
   const labels=[proofLabel,...miniTopics.map(t=>t.label)]
@@ -254,7 +289,6 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   useEffect(() => {
     document.documentElement.dataset.theme = night ? 'night' : 'day'
     document.querySelector('meta[name=theme-color]')?.setAttribute('content',night?'#1a1c19':'#faf8f2')
-    write(keys.theme, night)
   }, [night])
   useEffect(() => {
     const pop = () => {
@@ -359,7 +393,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             wordAuto={wordAuto}
             autoMini={short}
             quickAuto={quick}
-            minEnabled={minEnabled} recheckEnabled={recheckEnabled}
+            minEnabled={minEnabled}
             toggleLight={toggleLight}
             liveCounts={liveCounts}
             elapsed={elapsed}
@@ -403,8 +437,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           /></Suspense>
         )}
         {page === 'stats' && <>
-          <WeeklyAnalysis storage={pronounKey} history={reportHistory} today={yesterday} settings={()=>go('settings')}/>
-          <Stats daily={daily} streak={activity(progress.history,today,tracked,correctionDays,correctedIds(pronounKey,today))} progress={{...progress,history:reportHistory}} start={start} storage={pronounKey} />
+          <Stats daily={daily} streak={activity(progress.history,today,tracked,correctionDays,corrected)} progress={{...progress,history:reportHistory}} start={start} storage={pronounKey} />
           <details className="sheet block all-progress" open={totalOpen} onToggle={e=>{
             setTotalOpen(e.currentTarget.open)
             write(totalKey,e.currentTarget.open)
@@ -443,10 +476,9 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           <button className="link" onClick={()=>changeMini(mini.length===options.length?[]:options)}>
             {mini.length===options.length?'Отключить все мини-тренировки':'Включить все мини-тренировки'}</button></details>
           {drills.failed&&<p role="status">Словарик и прогресс мини-тренировок пока сохранены только на устройстве. Повторите синхронизацию.</p>}
-          <Settings storage={pronounKey} minEnabled={minEnabled} recheckEnabled={recheckEnabled}
+          <Settings storage={pronounKey} minEnabled={minEnabled}
             toggleMin={()=>{write(pronounKey+'.minimum',!minEnabled);setMin(!minEnabled)}}
-            toggleRecheck={()=>{write(pronounKey+'.recheck',!recheckEnabled);setRecheck(!recheckEnabled)}}
-            sync={userId ? async()=>{drills.retry();await cloud.sync()} : undefined} status={cloud.status} night={night} toggle={() => setNight(!night)} progress={raw}
+            sync={userId ? async()=>{drills.retry();await cloud.sync()} : undefined} status={cloud.status} night={night} toggle={toggleTheme} progress={raw}
             size={pool.length} sources={() => go('sources')}
             commit={p => {
               commit(p)

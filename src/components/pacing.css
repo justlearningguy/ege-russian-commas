@@ -10,31 +10,3 @@
   font-size:.88rem;
 }
 .exercise .actions.checking:has(.pace-wait) {flex-wrap:wrap}
-dialog.pace-review {
-  margin:auto;
-  width:min(460px,92vw);
-  max-height:90dvh;
-  overflow:auto;
-  overflow-wrap:anywhere;
-  border:1px solid var(--line);
-  color:var(--ink);
-  background:var(--paper);
-  padding:20px;
-  border-radius:20px;
-}
-.pace-review::backdrop {background:#19162866}
-.pace-review h2 {margin:0;font-size:1.25rem}
-.pace-review p {margin:8px 0 16px;line-height:1.45}
-.pace-review .pace-answer {
-  font-size:1.14rem;
-  line-height:1.5;
-  background:var(--tint);
-  color:var(--ink);
-  border-radius:12px;
-  padding:12px 14px;
-  font-weight:580;
-}
-.pace-review .buttons {margin-top:18px;display:flex;flex-wrap:wrap;gap:10px}
-.pace-review .buttons button {flex:1;padding-inline:8px;min-height:46px}
-.pace-notes {margin-top:14px; font-size:.94rem; line-height:1.6}
-.pace-notes b {display:inline-block; color:var(--muted); min-width:1.5em}

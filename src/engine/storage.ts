@@ -11,11 +11,11 @@ import { slotsFor } from './training.ts'
 import seed from '../data/fipi-seed.json' with { type: 'json' }
 
 import merged from '../data/merged-ids.json' with { type: 'json' }
+export const canonicalId = (id: string) => Object.hasOwn(merged, id) ? merged[id as keyof typeof merged] : id
 export function migrateProgress(p: Progress): Progress {
-  const canonical = (id: string) => Object.hasOwn(merged, id) ? merged[id as keyof typeof merged] : id
   return {
-    saved: [...new Set(p.saved.map(canonical))],
-    history: p.history.map(a => ({...a, id: canonical(a.id)})),
+    saved: [...new Set(p.saved.map(canonicalId))],
+    history: p.history.map(a => ({...a, id: canonicalId(a.id)})),
   }
 }
 

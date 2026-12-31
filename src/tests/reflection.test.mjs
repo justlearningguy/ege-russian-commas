@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {paperPool} from '../engine/paper.ts'
-import {classifications,diagnosis,summaryOfCauses} from '../engine/reflection.ts'
+import {classifications,diagnosis,summaryOfCauses,toggleCause} from '../engine/reflection.ts'
 import {payload} from '../engine/gemini.ts'
 import {question,chatRequest} from '../engine/chat.ts'
 const q=paperPool.find(q=>q.taskNumber===9)
@@ -11,6 +11,29 @@ test('В отчёт попадают только личные метки изв
   assert.deepEqual(labels,{a:'rule',d:'transfer'})
   assert.deepEqual(summaryOfCauses(history,labels),{rule:1,transfer:1})
   assert.deepEqual(classifications(history,null),{})
+})
+test('Повторное нажатие снимает только выбранную причину, последнюю можно убрать',()=>{
+  const both=toggleCause({a:'rule',b:'other'},'a','rush')
+  assert.deepEqual(both,{a:['rule','rush'],b:'other'})
+  const one=toggleCause(both,'a','rule')
+  assert.deepEqual(one,{a:'rush',b:'other'})
+  assert.deepEqual(toggleCause(one,'a','rush'),{b:'other'})
+})
+test('При переносе JSON сохраняются все причины ошибки, каждая считается один раз, местные метки приоритетны',()=>{
+  const history=[{uid:'a',correct:false},{uid:'b',correct:false},{uid:'c',correct:true},{uid:'d',correct:false}]
+  const exported=classifications(history,{
+    a:['transfer','rush','transfer','invalid',null],b:'rush',c:['rule','guess'],d:['invalid'],e:['transfer']
+  })
+  const imported=classifications(history,JSON.parse(JSON.stringify(exported)))
+  assert.deepEqual(imported,{a:['transfer','rush'],b:'rush'})
+  assert.deepEqual(summaryOfCauses(history,imported),{transfer:1,rush:2})
+  assert.deepEqual(classifications(history,{a:'guess',b:['guess','rule']},imported),imported)
+})
+test('В чат с разбором передаются все отмеченные учеником причины',()=>{
+  const {context}=diagnosis(q,'Условие','123',[],'правило',['transfer','rush'],[])
+  const data=JSON.parse(context)
+  assert.match(data.метка,/Ошибка переноса/)
+  assert.match(data.метка,/Поторопился/)
 })
 test('ИИ разбирает первую ошибку с черновиком, даже если исправление верное. Пояснение ученика отправляется только через чат',()=>{
   const attachment=diagnosis(q,'Условие','123',[],'правило','transfer',[{word:'винегрет',entered:'и',expected:'е',correct:false}])
