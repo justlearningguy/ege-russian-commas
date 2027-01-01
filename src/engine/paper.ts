@@ -44,11 +44,13 @@ export async function preparePassages(){
 }
 
 const sources=new Map<string,number>()
+export const sharedTexts=new Map<string,string>()
 export const passageId=(q:Exercise)=>sources.get(q.id)
 export const paperPool:Exercise[]=bank.rows.map(({task,text,id,...row})=>{
   const taskNumber=task as Task
   const source=text===undefined?undefined:bank.texts[text]
   const paper={...row,body:cleanBody(task,source)}
+  if(text!==undefined&&(task<=3||task>=23))sharedTexts.set('reshu-'+task+'-'+id,'text:'+text)
   if(text!==undefined&&task>=23)sources.set('reshu-'+task+'-'+id,text)
   if(text!==undefined&&deferred?.[text])waiting.set('reshu-'+task+'-'+id,{text,size:deferred[text]})
   const ruleTags=tags(taskNumber,paper)
@@ -72,6 +74,10 @@ export function comparePaper(q:Exercise,draft:string){
         mistakes.push({tag,kind:'missing'})
       }
     }
+    const valid=/^[1-9]{5}$/.test(draft)
+    if(!valid&&!mistakes.length)mistakes.push({tag:'outside',kind:'extra'})
+    const points=!valid||missing.length>2?0:missing.length?1:2
+    return {correct:points===2,mistakes,missing,extra,points}
   }else if(p.opts || q.taskNumber===15){
     const digits=[...draft.replace(/[\s,]/g,'')]
     const distance=(key:string)=>[...key].filter(x=>!digits.includes(x)).length+digits.filter(x=>!key.includes(x)).length

@@ -1,3 +1,5 @@
+import {useExposure} from '../sync/exposure'
+import {stressPool} from '../engine/stress'
 import {recordCheck,useCheckSeconds} from '../sync/checks'
 import {useState} from 'react'
 import type {Attempt,Task,Exercise} from '../engine/model'
@@ -22,6 +24,8 @@ export function Recall({active,storage,result,item}:{active:boolean;storage:stri
   const seconds=useCheckSeconds(active&&pick===undefined)
   const [reverse]=useState(()=>Math.random()<.5)
   const data=item.stress?stressPair(item):result.mistakes.map(m=>pairs[m.tag]).find(Boolean)
+  const other=item.stress&&data?stressPool.find(q=>[q.sentence,q.stress?.context].filter(Boolean).join(' ')===data[1]):undefined
+  useExposure(storage,other?.id,active,'contrast')
   if(!data)return <p className="recall">{recallPrompt(result.task)} Объясните себе ответ своими словами.</p>
   const [a,b,question,why]=data
   const options=reverse?[b,a]:[a,b]

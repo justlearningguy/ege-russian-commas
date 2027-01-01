@@ -1,3 +1,4 @@
+import {useExposure} from '../sync/exposure'
 import {recordCheck,useCheckSeconds} from '../sync/checks'
 import type {Attachment} from '../engine/chat'
 import {ChatLink} from './Gemini'
@@ -11,6 +12,7 @@ import {recordQuick} from '../sync/drills'
 import './game.css'
 
 export function QuickCard({active,openChat,card,storage,change,next}:{active:boolean;openChat?:(task:Attachment)=>void;card:Micro;storage:string;change:(c:Micro)=>void;next:()=>void}){
+  useExposure(storage,card.id.replace(/-\d+$/,""),active&&!card.checked,"quick")
   const seconds=useCheckSeconds(active&&!card.checked)
   const [warning,setWarning]=useState(false)
   const [error,setError]=useState('')

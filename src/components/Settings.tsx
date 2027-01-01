@@ -24,6 +24,9 @@ const keyTitle = {
 
 interface Props {
   storage:string
+  syncedAt:number|null
+  legacy:boolean
+  toggleLegacy:()=>void
   minEnabled:boolean
   toggleMin:()=>void
   sync?: () => Promise<void>
@@ -36,7 +39,7 @@ interface Props {
   sources: () => void
 }
 
-export function Settings({storage,minEnabled,toggleMin,sync,status,night, toggle, progress, commit, size, sources}: Props) {
+export function Settings({storage,syncedAt,legacy,toggleLegacy,minEnabled,toggleMin,sync,status,night, toggle, progress, commit, size, sources}: Props) {
   const [vibration,setVibration]=useState(vibrationEnabled)
   return (
     <div className="stack">
@@ -47,8 +50,11 @@ export function Settings({storage,minEnabled,toggleMin,sync,status,night, toggle
           <i aria-hidden="true" />
         </button>
         <InstallApp/>
+        <button className="setting" role="switch" aria-checked={legacy} onClick={toggleLegacy}>
+          <Info/><span>Прежняя лента «Авто»<small>На этом устройстве. Ответы и прогресс сохранятся.</small></span><i aria-hidden="true"/>
+        </button>
         <button className="setting" role="switch" aria-checked={minEnabled} onClick={toggleMin}>
-          <Timer/><span>Минимальное время решения<small>Если верно меньше 8 из 10 новых заданий номера, время зависит от вашего темпа.</small></span><i aria-hidden="true"/>
+          <Timer/><span>Минимальное время решения<small>При устойчивых трудностях время зависит от вашего темпа и недавних ответов.</small></span><i aria-hidden="true"/>
         </button>
         <button className="setting" role="switch" aria-checked={vibration} onClick={()=>{
           if(write(vibrationKey,!vibration))setVibration(!vibration)
@@ -79,7 +85,7 @@ export function Settings({storage,minEnabled,toggleMin,sync,status,night, toggle
         <div className="buttons">
           <button className="secondary" onClick={async () => {
             const checks=(await readChecks(storage)).map(({uid,date,detail})=>({uid,date,detail}))
-            download(progressExport(progress,checks,read(storage+'.causes',{})), 'RusEGE-progress')
+            download(progressExport(progress,checks,read(storage+'.causes',{}),syncedAt), 'RusEGE-progress')
           }}>
             <Download />
             Экспорт JSON

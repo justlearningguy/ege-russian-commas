@@ -50,7 +50,9 @@ test('Номера, правила, метки, «Не знаю» и смены 
   for(const key of ['repeats','transfer','pace','sessions'])assert.ok(analysis[key])
 })
 
-test('Старые выгрузки и повторный импорт сохраняют историю, новая сводка не зависит от импортных итогов',()=>{
+test('Старые выгрузки и повторный импорт сохраняют историю, новая сводка не зависит от импортных итогов',t=>{
+  // Compare identical reporting cutoffs independently of wall-clock speed.
+  t.mock.method(Date,'now',()=>Date.UTC(2026,6,1))
   const legacy={history:[row('1')],saved:['item-1']}
   const previous=progressExport(legacy,[],{1:'rule'})
   const restored=mergeProgress(legacy,{...previous,analysis:{version:999,totals:{total:1000}}})

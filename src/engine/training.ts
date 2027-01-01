@@ -88,7 +88,7 @@ export function makeDeck(pool: Exercise[], mode: Mode, tag: string, progress: Pr
     const saved = new Set(progress.saved)
     return ordered.filter(q => saved.has(q.id))
   }
-  if (mode === 'mistakes') return ordered.filter(q => last.get(q.id)?.correct === false)
+  if (mode === 'mistakes') return ordered.filter(q => last.get(q.id)?.correct === false && (!tag||q.ruleTags.includes(tag)))
   const available = ordered.filter(q => review ? last.get(q.id)?.correct : !last.has(q.id))
   if (mode === 'auto') {
     if (review) return available

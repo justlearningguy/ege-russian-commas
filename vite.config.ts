@@ -1,9 +1,19 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { readFileSync, readdirSync } from 'node:fs'
 import { defineConfig } from 'vite'
 
 // Keep one source JSON for offline validation. The browser loads the long
 // passages separately, without fetching them for punctuation-only sessions.
+const bankHash=createHash('sha256')
+for(const dir of ['src/data','src/rules']){
+  for(const file of readdirSync(dir).sort())bankHash.update(file).update(readFileSync(dir+'/'+file))
+}
+bankHash.update(readFileSync('src/engine/stressSets.ts'))
+const bankId=bankHash.digest('hex').slice(0,16)
+const buildId=randomUUID()
+
 export default defineConfig(({ command }) => ({
-  define: { __DEV_SERVER__: JSON.stringify(command === 'serve') },
+  define: { __BANK_ID__:JSON.stringify(bankId), __BUILD_ID__:JSON.stringify(buildId), __DEV_SERVER__: JSON.stringify(command === 'serve') },
   plugins:[{
     name:'reading-passages',
     enforce:'pre',

@@ -1,3 +1,4 @@
+import {useExposure} from '../sync/exposure'
 import {recordCheck,useCheckSeconds} from '../sync/checks'
 import {contextFor} from '../engine/gemini'
 import type {Attachment} from '../engine/chat'
@@ -12,6 +13,7 @@ import {countDrill} from '../sync/drills'
 import {feedbackNotes} from '../engine/feedback'
 
 export function ProofCard({openChat,card,active,change,next,storage}:{openChat?:(task:Attachment)=>void;card:Proof;active:boolean;change:(c:Proof)=>void;next:()=>void;storage:string}){
+  useExposure(storage,card.id,active&&!card.checked,"proof")
   const seconds=useCheckSeconds(active&&!card.checked)
   const item=builtIn.find(q=>q.id===card.id)!
   const prompt='Добавьте одну пропущенную запятую или уберите одну лишнюю.'

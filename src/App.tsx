@@ -1,3 +1,6 @@
+import {orderedAttempts} from './engine/estimate'
+import {stamp,exposureIndex,type JournalRow} from './engine/provenance'
+import type {FeedOptions} from './engine/sharedFeed'
 import {archiveWarning,readChecks} from './sync/archive'
 import {alignAuto,autoDeck,encodeFilters,readFilters,type Filters} from './engine/sharedFeed'
 import {keyCode} from './auth/transferLink'
@@ -80,15 +83,15 @@ function currentPage(): Page {
   if (id === 'map') return 'theory'
   return Object.hasOwn(pageText, id) ? (id as Page) : 'trainer'
 }
-function buildSession(pool: Exercise[], p: Progress, mode: Mode, tag = '', limit?: number, review = false): Session {
+function buildSession(pool: Exercise[], p: Progress, mode: Mode, tag = '', limit?: number, review = false,options:FeedOptions={}): Session {
   const regular=mode==='auto'&&!review
-  const deck = regular?autoDeck(pool,p):makeDeck(pool, mode, tag, p, limit, review)
+  const deck = regular?autoDeck(pool,p,Date.now(),options):makeDeck(pool, mode, tag, p, limit, review)
   return {
     mode,
     tag,
     limit,
     review,
-    deck: mode === 'auto' && review ? recommend(p.history, deck).deck : deck,
+    deck: (mode==='auto'&&review?recommend(p.history,deck).deck:deck).map((q,i)=>!regular||i===0?stamp(q,mode,tag):q),
     index: 0,
     selected: [],
     result: null,
@@ -144,26 +147,40 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [])
-  const [extra, setExtra] = useState<Exercise[]>(() => uniqueImports(read(keys.pool, [])))
+  const importKey=userId?keys.pool+'.'+userId:keys.pool
+  const [extra, setExtra] = useState<Exercise[]>(() => uniqueImports(read(importKey, [])))
   const pool = useMemo(() => [...builtIn, ...extra], [extra])
   const tracked=useMemo(()=>pool.filter(q=>q.key!=='pending'),[pool])
   const progress=useMemo(()=>{
     const pending=new Set(pool.filter(q=>q.key==='pending').map(q=>q.id))
-    return {...raw,history:raw.history.filter(a=>!pending.has(a.id))}
+    const ordered=orderedAttempts(raw.history)
+    return {...raw,history:ordered.filter(a=>!pending.has(a.id))}
   },[pool,raw])
   const pronounKey = 'zap.pronouns.' + (userId ?? 'local')
   const {correctionDays,...drills}=useDrillSync(pronounKey,userId)
   const yesterday = today - 1
   const reportHistory = useMemo(() => completedHistory(progress.history,today), [progress.history,today])
-  const [archived,setArchived]=useState<{date:number;detail:unknown}[]>([])
+  const [archived,setArchived]=useState<JournalRow[]>([])
+  const [legacy,setLegacy]=useState(()=>read<boolean>(pronounKey+'.legacyFeed',false)===true)
+  const exposures=useMemo(()=>exposureIndex(archived),[archived])
+  const feedOptions=useMemo(()=>({legacy,exposures,checks:archived}),[legacy,exposures,archived])
   useEffect(()=>{
-    if(page!=='stats')return
     let active=true
+    const mark=(event:Event)=>{
+      const {profile,row}=(event as CustomEvent).detail
+      if(profile===pronounKey)setArchived(old=>[...old,row])
+    }
+    window.addEventListener('learning-contact',mark)
     void readChecks(pronounKey).then(rows=>{
-      if(active)setArchived(rows.filter(row=>(row.detail as {kind?:string})?.kind==='correction'))
+      if(!active)return
+      // A local answer can finish while IndexedDB is reading the snapshot.
+      setArchived(old=>{
+        const merged=new Map([...old,...rows].map(r=>[r.uid,r]))
+        return [...merged.values()].sort((a,b)=>a.date-b.date)
+      })
     })
-    return ()=>{active=false}
-  },[page,pronounKey])
+    return ()=>{active=false;window.removeEventListener('learning-contact',mark)}
+  },[page,pronounKey,today])
   const corrected=useMemo(()=>{
     const markers=cardCorrections(pronounKey)
     return [...markers,...archivedCorrections(archived,markers)]
@@ -186,14 +203,14 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   const shortDeck=useRef<Session|undefined>(undefined)
   function session(items:Exercise[],p:Progress,mode:Mode,tag='',limit?:number,review=false){
     const allowed=mode==='auto'?items.filter(q=>q.key!=='pending'&&!excluded.includes(q.taskNumber)):items
-    return buildSession(allowed,p,mode,tag,limit,review)
+    return buildSession(allowed,p,mode,tag,limit,review,feedOptions)
   }
   function configure(next:Task[]){
     share({excluded:next,mini,wordAuto})
     setExcluded(next)
     write(modeKey+'.excluded',next)
     if(s.mode!=='auto')return
-    const fresh=buildSession(tracked.filter(q=>!next.includes(q.taskNumber)&&(!s.light||shortCard(q))),progress,'auto','',undefined,false)
+    const fresh=buildSession(tracked.filter(q=>!next.includes(q.taskNumber)&&(!s.light||shortCard(q))),progress,'auto','',undefined,false,feedOptions)
     setSession(prev=>alignAuto(prev,fresh.deck))
   }
   const [localMini,setMini]=useState(()=>read<string[]>(miniKey,[
@@ -232,7 +249,9 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   function refreshAuto(prev:Session){
     if(prev.mode!=='auto'||prev.review||prev.trial)return prev
     const items=tracked.filter(q=>!excluded.includes(q.taskNumber)&&(!prev.light||shortCard(q)))
-    return alignAuto(prev,autoDeck(items,progress))
+    const ranked=autoDeck(items,progress,Date.now(),feedOptions)
+    if(ranked.length)ranked[0]=stamp(ranked[0],'auto')
+    return alignAuto(prev,ranked)
   }
   function resumeAuto(){
     const stored=away.current??restore(read(autoKey,null),'auto',pool,progress.history,
@@ -248,6 +267,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     const previous=restored?.trial?restored.returnTo:restored
     return previous?refreshAuto(previous):session(pool,progress,mode)
   })
+  useEffect(()=>{setSession(prev=>refreshAuto(prev))},[feedOptions])
   const autoPool=useMemo(()=>tracked.filter(q=>!excluded.includes(q.taskNumber)&&(!s.light||shortCard(q))),[tracked,excluded,s.light])
   const elapsed=useRef<()=>number>(()=>0)
   useEffect(()=>{
@@ -342,7 +362,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
     const hold=parked.current
     const activeId=hold?.deck[hold.index]?.id
     const items=tracked.filter(q=>!excluded.includes(q.taskNumber)&&(s.light||shortCard(q)&&q.id!==activeId))
-    const fresh=buildSession(items,progress,'auto')
+    const fresh=buildSession(items,progress,'auto','',undefined,false,feedOptions)
     const saved=target.current
     const next=saved?alignAuto(saved,fresh.deck):fresh
     setSession({...next,light:!s.light,serial:s.serial+1})
@@ -389,6 +409,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
         {wordWarning&&<p role="alert">Не удалось пополнить словарик. Проверьте свободное место на устройстве.</p>}
         <div className="trainer-root" hidden={page !== 'trainer'}>
           <Trainer
+            feedOptions={feedOptions}
             pronounKey={pronounKey}
             wordAuto={wordAuto}
             autoMini={short}
@@ -437,7 +458,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           /></Suspense>
         )}
         {page === 'stats' && <>
-          <Stats daily={daily} streak={activity(progress.history,today,tracked,correctionDays,corrected)} progress={{...progress,history:reportHistory}} start={start} storage={pronounKey} />
+          <Stats checks={archived} live={progress.history} daily={daily} streak={activity(progress.history,today,tracked,correctionDays,corrected)} progress={{...progress,history:reportHistory}} start={start} storage={pronounKey} />
           <details className="sheet block all-progress" open={totalOpen} onToggle={e=>{
             setTotalOpen(e.currentTarget.open)
             write(totalKey,e.currentTarget.open)
@@ -476,7 +497,8 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           <button className="link" onClick={()=>changeMini(mini.length===options.length?[]:options)}>
             {mini.length===options.length?'Отключить все мини-тренировки':'Включить все мини-тренировки'}</button></details>
           {drills.failed&&<p role="status">Словарик и прогресс мини-тренировок пока сохранены только на устройстве. Повторите синхронизацию.</p>}
-          <Settings storage={pronounKey} minEnabled={minEnabled}
+          <Settings syncedAt={cloud.syncedAt} storage={pronounKey} minEnabled={minEnabled} legacy={legacy}
+            toggleLegacy={()=>{write(pronounKey+'.legacyFeed',!legacy);setLegacy(!legacy)}}
             toggleMin={()=>{write(pronounKey+'.minimum',!minEnabled);setMin(!minEnabled)}}
             sync={userId ? async()=>{drills.retry();await cloud.sync()} : undefined} status={cloud.status} night={night} toggle={toggleTheme} progress={raw}
             size={pool.length} sources={() => go('sources')}
@@ -491,7 +513,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
             extra={extra}
             practice={() => start('import')}
             commit={(next) => {
-              if (!write(keys.pool, next))
+              if (!write(importKey, next))
                 throw Error('Нет места для импорта. Попробуйте файл меньшего размера.')
               setExtra(next)
               setSession({

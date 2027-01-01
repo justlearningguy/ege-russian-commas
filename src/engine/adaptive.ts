@@ -60,7 +60,7 @@ export function distinguish(history:Attempt[]){
 }
 
 // A repeated difficulty is a reason to test a prerequisite, never proof of a gap.
-const basics:Record<string,string>={
+export const basics:Record<string,string>={
   'p12-verb':'Спряжение глаголов','p9-root':'Чередующиеся корни',
   intro:'Вводные слова',false:'Вводные слова',relative:'Типы придаточных',sub:'Типы придаточных',
   junction:'Союзы',double:'Союзы',ssp:'Союзы',single:'Союзы','p24-logic':'Типы речи',

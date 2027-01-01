@@ -1,9 +1,16 @@
+import type {JournalRow} from './provenance.ts'
+import {exposureIndex} from './provenance.ts'
+import {taskRisks} from './risk.ts'
+import {protection,protectedCards} from './balance.ts'
 import {dayNumber} from './activity.ts'
 import {ALL_TASKS,type Exercise,type Task,type Progress} from './model.ts'
 import {frameKey,type Slide} from './feed.ts'
 import type {Session} from '../components/Trainer'
 import {makeDeck} from './training.ts'
 import {recommend} from './recommendation.ts'
+import {transferDeck,transferPlan} from './transferFeed.ts'
+export {passageKey,samePassage} from './transferFeed.ts'
+export type FeedOptions={legacy?:boolean;v3?:boolean;checks?:readonly JournalRow[];exposed?:ReadonlySet<string>;exposures?:ReadonlyMap<string,number>}
 
 export type Filters={excluded:Task[];mini:string[];wordAuto:boolean}
 // The retired skip list is still part of the versioned progress transaction.
@@ -36,7 +43,7 @@ export function rankingTime(history:Progress['history'],now:number){
 
 // Reconstruct the same ranked pool on a cold start and after each answer.
 // Previous local deck order must never be a tiebreaker across devices.
-export function autoDeck(pool:Exercise[],progress:Progress,now=Date.now()):Slide[]{
+export function baselineAutoDeck(pool:Exercise[],progress:Progress,now=Date.now()):Slide[]{
   const history=progress.history
   now=rankingTime(history,now)
   const last=new Map(history.map(a=>[a.id,a]))
@@ -45,7 +52,37 @@ export function autoDeck(pool:Exercise[],progress:Progress,now=Date.now()):Slide
     return prior?{...q,retryKey:'retry:'+prior.uid}:q
   })
   const previous=pool.find(q=>q.id===history.at(-1)?.id)
-  return recommend(history,candidates,now,[],false,[],{},previous).deck
+  const {deck,reason}=recommend(history,candidates,now,[],false,[],{},previous)
+  const q=deck[0]
+  if(!q)return []
+  const prior=last.get(q.id)
+  const kind=prior?(prior.correct?'word':'retry'):reason?.kind??'new'
+  const why=kind==='word'?'Пора повторить ударение.':kind==='retry'?'Возвращаем задание с ошибкой.'
+    :kind==='repair'?'Ещё один пример по теме с ошибками.':kind==='review'?'Повторяем изученное на новом примере.'
+    :'Новый пример в выбранных темах.'
+  return [{...q,choice:{algorithm:'baseline-79f35be',kind,target:reason?.tag,reason:why}},...deck.slice(1)]
+}
+
+export function autoDeck(pool:Exercise[],progress:Progress,now=Date.now(),options:FeedOptions={}):Slide[]{
+  if(options.legacy)return baselineAutoDeck(pool,progress,now)
+  const at=rankingTime(progress.history,now)
+  if(options.v3)return transferDeck(pool,progress,at,options.exposed,options.exposures)
+  const checks=options.checks??[]
+  const exposures=options.exposures??exposureIndex(checks)
+  const quiet=protection(pool,progress.history,now,checks,exposures)
+  const risks=taskRisks(progress.history,now,exposures,checks,new Map(pool.map(q=>[q.id,q])))
+  return transferDeck(pool,progress,at,options.exposed,exposures,{quiet,risks})
+}
+
+export function reservedIds(pool:Exercise[],progress:Progress,now=Date.now(),options:FeedOptions={}){
+  return miniProtection(pool,progress,now,options).ids
+}
+
+export function miniProtection(pool:Exercise[],progress:Progress,now:number,options:FeedOptions){
+  if(options.legacy)return {ids:new Set<string>(),tags:new Set<string>()}
+  if(options.v3)return {ids:transferPlan(pool,progress.history,rankingTime(progress.history,now),options.exposed,options.exposures).reserved,tags:new Set<string>()}
+  const tags=protection(pool,progress.history,now,options.checks??[],options.exposures).protected
+  return {ids:protectedCards(pool,tags),tags}
 }
 
 export function alignAuto(s:Session,fresh:Slide[]):Session{

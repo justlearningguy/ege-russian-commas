@@ -1,33 +1,27 @@
-import {firstAttempts} from './activity.ts'
+import {taskRisks} from './risk.ts'
+import {canonicalId} from './storage.ts'
+import type {JournalRow} from './provenance.ts'
 import type {Attempt,Exercise,Task} from './model.ts'
 
-const attemptsFor=(history:Attempt[],task:Task)=>firstAttempts(history.filter(a=>a.task===task),Infinity)
-
-function factor(first:Attempt[]){
-  const recent=first.slice(-10)
-  if(recent.length<10)return 0
-  const right=recent.filter(a=>a.correct).length
-  return right>=8 ? 0 : right===7 ? .8 : right===6 ? 1 : right===5 ? 1.2 : 1.5
+export function weakNumber(history:Attempt[],task:Task,now=Date.now(),
+  exposures?:ReadonlyMap<string,number>,checks?:readonly JournalRow[]){
+  return taskRisks(history,now,exposures,checks).get(task)!.support
 }
 
-export function weakNumber(history:Attempt[],task:Task){
-  return factor(attemptsFor(history,task))>0
+type Options={
+  retry?:boolean;minEnabled?:boolean;now?:number
+  exposures?:ReadonlyMap<string,number>;checks?:readonly JournalRow[]
 }
-
-type Options={retry?:boolean;minEnabled?:boolean}
-export function pacing(history:Attempt[],q:Exercise|undefined,{retry,minEnabled=true}:Options={}){
+export function pacing(history:Attempt[],q:Exercise|undefined,
+  {retry,minEnabled=true,now=Date.now(),exposures,checks}:Options={}){
   const off={minimum:0}
-  if(!q || retry || q.key==='pending' || !minEnabled)return off
-  const first=attemptsFor(history,q.taskNumber)
-  const scale=factor(first)
-  if(!scale || first.some(a=>a.id===q.id))return off
-  // Only unconstrained attempts measure the learner's usual pace. Reusing
-  // a forced wait as a baseline would increase the minimum after each miss.
-  const times=first.filter(a=>!a.paced&&Number.isFinite(a.seconds)&&a.seconds>=0)
-    .slice(-10).map(a=>a.seconds).sort((a,b)=>a-b)
-  const middle=(times.length-1)/2
-  const median=times.length ? (times[Math.floor(middle)]+times[Math.ceil(middle)])/2 : 10
-  const seconds=Math.round(median*scale)
+  if(!q||retry||q.key==='pending'||!minEnabled)return off
+  if(history.some(a=>a.date<=now&&canonicalId(a.id)===q.id))return off
+  const state=taskRisks(history,now,exposures,checks).get(q.taskNumber)!
+  if(!state.support)return off
+  // Do not impose the bank's typical reading time on a learner without
+  // enough unpaced measurements. Keep the short initial fallback instead.
+  const seconds=Math.round((state.timed>=5?state.seconds:10)*(.5+state.risk))
   const bounded=q.taskNumber===4 ? Math.min(3,Math.max(1,seconds)) : Math.min(90,Math.max(3,seconds))
   return {minimum:bounded}
 }

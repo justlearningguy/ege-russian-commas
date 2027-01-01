@@ -1,6 +1,6 @@
 import { ALL_TASKS, type Attempt, type Task } from './model.ts'
 
-export function variantTime(history: Attempt[]): {covered:number;seconds?:number} {
+export function variantTime(history: Attempt[], stressSeconds: number[] = []): {covered:number;seconds?:number} {
   const times = new Map<Task, {total:number;count:number}>()
   for (const {task,seconds} of firstAttempts(history,Infinity).reverse()) {
     if (!ALL_TASKS.includes(task) || !Number.isFinite(seconds) || seconds<0) continue
@@ -10,10 +10,12 @@ export function variantTime(history: Attempt[]): {covered:number;seconds?:number
     row.count++
     times.set(task,row)
   }
+  const sets=stressSeconds.filter(t=>Number.isFinite(t)&&t>=0).slice(-10)
+  if(sets.length)times.set(4,{total:sets.reduce((sum,t)=>sum+t,0),count:sets.length})
   const covered=times.size
   if (covered<ALL_TASKS.length) return {covered}
   let total=0
-  for (const [task,row] of times) total+=(row.total/row.count)*(task===4?5:1)
+  for (const [task,row] of times) total+=(row.total/row.count)*(task===4&&!sets.length?5:1)
   return {covered,seconds:Math.round(total)}
 }
 

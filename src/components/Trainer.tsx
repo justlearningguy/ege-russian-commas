@@ -2,7 +2,10 @@ import {recordCheck,recordReview} from '../sync/checks'
 import {revisionTracker} from '../engine/revision'
 import {historyGaps,type PastAnswer} from '../engine/feedHistory'
 import {PastCard} from './PastCard'
-import {autoDeck} from '../engine/sharedFeed'
+import {manualChoice,stamp,formatFor,keyVersion} from '../engine/provenance'
+import type {Slide} from '../engine/feed'
+import {miniTopic,wordTags} from '../engine/skillFacts'
+import {autoDeck,miniProtection,samePassage,type FeedOptions} from '../engine/sharedFeed'
 import {Reflection} from './Reflection'
 import {WordMemory} from './WordMemory'
 import {needsNotes} from '../engine/wordMemory'
@@ -19,7 +22,7 @@ import {Recall,recallPrompt} from './Recall'
 import {briefExplanation} from '../engine/brief'
 import {microTasks,fragmentTopic,microSuffix,microLabel,quickPick,quickTurn,type Micro} from '../engine/micro'
 import {Vocabulary,WordExercise,useVocabulary} from './Vocabulary'
-import {currentWord,nextBonus,advanceSpacing,bonusTopics,type AutoSpacing,type WordCard,type Lexicon} from '../engine/vocabulary'
+import {storedCard,currentWord,nextBonus,advanceSpacing,bonusTopics,type AutoSpacing,type WordCard,type Lexicon} from '../engine/vocabulary'
 import {correctPulse} from '../engine/haptics'
 import {recordCorrection,recordDrill} from '../sync/drills'
 import {observations,reasonFor} from '../engine/learning'
@@ -36,7 +39,7 @@ import { pairMeaning, editExample, stressNote } from '../engine/wordNotes'
 const Workshop=lazy(()=>import('./Workshop').then(m=>({default:m.Workshop})))
 import { paperGuide } from '../rules/reshu'
 import { PaperEditor, PaperReview } from './PaperEditor'
-import { incomplete,passageLength,preparePassages,passageId } from '../engine/paper'
+import { incomplete,passageLength,preparePassages } from '../engine/paper'
 import { TaskFilters, type Counts } from './TaskFilters'
 import { Feed, instruction } from './Feed'
 import { SuccessEdge } from './SuccessEdge'
@@ -77,6 +80,7 @@ export interface Session extends FeedState {
   limit?: number
 }
 interface Props {
+  feedOptions:FeedOptions
   minEnabled:boolean
   toggleLight:()=>void
   openChat:(task:Attachment)=>void
@@ -189,7 +193,7 @@ function MiniPractice({openChat,pool,progress,visible,pronounKey,counts,start,to
 }
 
 function ExamTrainer({
-  minEnabled,
+  minEnabled,feedOptions,
   state: s, elapsed, quickAuto,toggleLight,openChat, autoMini, pronounKey,book,wordAuto,
   counts, liveCounts, pool, progress,
   update,
@@ -210,7 +214,7 @@ function ExamTrainer({
   const position=cursor?.serial===s.serial&&gap?gap.findIndex(x=>x.attempt.uid===cursor.uid):-1
   const past=gap?.[position]
   const required=useMemo(()=>!!q&&q.taskNumber>=9&&q.taskNumber<=15&&!result&&
-    weakNumber(progress.history,q.taskNumber),[progress.history,q,result])
+    weakNumber(progress.history,q.taskNumber,Date.now(),feedOptions.exposures,feedOptions.checks),[progress.history,q,result,feedOptions])
   const activeNotes=required?s.notes:undefined
   const missingNotes=required&&needsNotes(q,activeNotes??[])
   const enabled = (autoMini.length>0||wordAuto||quickAuto.length>0) && mode==='auto'
@@ -223,20 +227,28 @@ function ExamTrainer({
   const distance=()=>read<AutoSpacing>(spacingKey,0)
   const preview=useMemo(()=>{
     if(!enabled || !q || !result || index<(s.bonusStart??0) || s.quizzes?.[index] || s.frames[frameKey(deck[index+1])])return
+    const {ids:protectedIds,tags}=miniProtection(pool,progress,Date.now(),feedOptions)
+    const heldTopics=new Set([...tags].map(miniTopic))
+    const topicsAvailable=autoMini.filter(t=>!heldTopics.has(t))
+    const vocabulary=wordAuto&&tags.size?Object.fromEntries(Object.entries(book).filter(([id,entry])=>{
+      const card=storedCard(id,entry)
+      return !card||!wordTags(card.word,card.pos).some(t=>tags.has(t))
+    })):book
+    const bonusPool=pool.filter(item=>!protectedIds.has(item.id))
     const recent=read<string[]>(recentKey,[])
-    return nextBonus(wordAuto?book:undefined,day,distance(),recent,read(pronounKey+'.lastWord',''),(gap,topics)=>{
+    return nextBonus(wordAuto?vocabulary:undefined,day,distance(),recent,read(pronounKey+'.lastWord',''),(gap,topics)=>{
       if(autoMini.includes(proofLabel)&&gap>=10&&(!topics.slice(0,3).includes(proofLabel)||gap>=20)){
-        const proof=proofCard(pool,progress.history,[q.id,deck[index+1]?.id].filter(Boolean))
+        const proof=proofCard(bonusPool,progress.history,[q.id,deck[index+1]?.id].filter(Boolean))
         if(proof)return proof
       }
-      const mini=nextMini(autoMini,memory,day,gap,topics.filter(t=>t!==microLabel),prerequisite(progress.history))
-      if(quickAuto.length&&quickTurn(progress.history,gap,topics,!!autoMini.length,!!mini)){
-        const fragment=quickPick(read(pronounKey+microSuffix,{schedule:{}}),day,pool.filter(item=>quickAuto.includes(item.taskNumber)&&item.id!==q.id&&item.id!==deck[index+1]?.id),progress.history)
+      const mini=nextMini(topicsAvailable,memory,day,gap,topics.filter(t=>t!==microLabel),prerequisite(progress.history))
+      if(quickAuto.length&&quickTurn(progress.history,gap,topics,!!topicsAvailable.length,!!mini)){
+        const fragment=quickPick(read(pronounKey+microSuffix,{schedule:{}}),day,bonusPool.filter(item=>quickAuto.includes(item.taskNumber)&&item.id!==q.id&&item.id!==deck[index+1]?.id),progress.history)
         if(fragment)return fragment
       }
       return mini
     })
-  },[index,result,enabled,quickAuto,progress.history,pool,autoMini,book,wordAuto,day,pronounKey,s.frames,s.quizzes,s.bonusStart,deck])
+  },[index,result,enabled,quickAuto,progress.history,pool,autoMini,book,wordAuto,day,pronounKey,s.frames,s.quizzes,s.bonusStart,deck,feedOptions])
 
   const cachedQuiz=quizzes[index]
   const removed=cachedQuiz&&'word' in cachedQuiz&&!currentWord(cachedQuiz,book[cachedQuiz.id],day)
@@ -262,8 +274,8 @@ function ExamTrainer({
   const waiting=!!q&&!!passageLength(q)
   const canSubmit = !waiting && !bonus && !!q && !result && visible
   const running = canSubmit && inView && !past
-  const pace=useMemo(()=>pacing(progress.history,q,{retry:!!s.second||!!result,minEnabled}),
-    [progress.history,q,s.second,result,minEnabled])
+  const pace=useMemo(()=>pacing(progress.history,q,{...feedOptions,retry:!!s.second||!!result,minEnabled}),
+    [progress.history,q,s.second,result,minEnabled,feedOptions])
   useEffect(() => {
     const change = () => setInView(!document.hidden)
     document.addEventListener('visibilitychange', change)
@@ -290,6 +302,10 @@ function ExamTrainer({
     if(running)revisions?.observe(selected,s.draft,activeTime())
   },[running,revisions,selected,s.draft])
   const left=useCountdown(pace.minimum,running,s.serial,activeTime)
+  const timerWasVisible=useRef('')
+  useLayoutEffect(()=>{
+    if(q&&running&&left>0&&pace.minimum)timerWasVisible.current=frameKey(q)
+  },[left,running,q,pace.minimum])
   useLayoutEffect(()=>{
     elapsed.current=activeTime
     return ()=>{elapsed.current=()=>0}
@@ -302,11 +318,12 @@ function ExamTrainer({
       return [...deck.slice(0,index+1),...variedTail(progress.history,deck.slice(index+1))]
     if(mode!=='auto')return deck
     const ranked=s.review?recommend(progress.history,deck.slice(index+1),Date.now(),[],true,[],{},q).deck
-      :autoDeck(pool,progress)
+      :autoDeck(pool,progress,Date.now(),feedOptions)
     const rest=ranked.filter(item=>!s.frames[frameKey(item)]&&frameKey(item)!==frameKey(q))
+    if(rest.length)rest[0]=stamp(rest[0],mode,tag)
     return [...deck.slice(0,index+1), ...rest]
-  }, [mode,deck,index,progress.history,canReorder,result,pool,s.review,s.trial,q,s.frames])
-  const linked=q&&upcoming[index+1]&&passageId(q)!==undefined&&passageId(q)===passageId(upcoming[index+1])
+  }, [mode,deck,index,progress.history,canReorder,result,pool,s.review,s.trial,q,s.frames,feedOptions])
+  const linked=q&&upcoming[index+1]&&samePassage(q,upcoming[index+1])
   const quiz=enabled&&!removed ? cachedQuiz??(linked?undefined:preview) : undefined
   const locked=bonus?!quiz?.checked:!!q&&!result
   const needsText=!!(past&&passageLength(past.item))||waiting||!!(upcoming[index+1]&&passageLength(upcoming[index+1]))
@@ -374,7 +391,9 @@ function ExamTrainer({
     if(!unknown&&missingNotes)return
     if(!inView || checkAction(pace,activeTime())==='block')return
     const {correct,mistakes}=unknown ? {correct:false,mistakes:q.ruleTags.map(tag=>({tag,kind:'missing' as const}))}:compare(q,selected,s.draft)
-    const input={mode,unknown,pending:q.key==='pending',answer:{selected,draft:s.draft,notes:s.notes}}
+    const input={mode,unknown,choice:(q as Slide).choice,format:formatFor(q),short:!!s.light,
+      assisted:!!s.hintUsed,timerEnabled:minEnabled,timerShown:timerWasVisible.current===frameKey(q),
+      minimum:pace.minimum,worksheetUsed:!!activeNotes?.some(Boolean),recheckShown:false,keyVersion:keyVersion(q),pending:q.key==='pending',answer:{selected,draft:s.draft,notes:s.notes}}
     if(s.second){
       const original=progress.history.find(a=>a.uid===s.second!.uid)
       if(original){
@@ -440,7 +459,7 @@ function ExamTrainer({
   const solved = liveCounts.reduce((sum,t) => sum + t.solved, 0)
   const normal = mode !== 'saved' && mode !== 'mistakes'
   const done = normal && solved === liveCounts.reduce((total,t)=>total+t.total,0)
-  const more = !q && makeDeck(pool,mode,tag,progress,s.limit).length > 0
+  const more = !q && (mode==='auto'?autoDeck(pool,progress,Date.now(),feedOptions):makeDeck(pool,mode,tag,progress,s.limit)).length > 0
   const canReview = !q && normal && makeDeck(pool,mode,tag,progress,s.limit,true).length > 0
   const nextTask = liveCounts.find(t => t.fresh)?.task
   const heading = done && !s.review ? 'Все задания решены' : mode === 'saved'
@@ -519,7 +538,7 @@ function ExamTrainer({
                 <div className="q-tools">
                   <TaskInfo q={q} why={mode==='auto'?()=>{
                     const at=result?progress.history.findIndex(a=>a.uid===result.uid):-1
-                    return reasonFor(q,at===-1?progress.history:progress.history.slice(0,at))
+                    return (q as Slide).choice?.reason||reasonFor(q,at===-1?progress.history:progress.history.slice(0,at))
                   }:undefined}/>
                   {!result&&!q.stress&&<button className="icon" title="На весь экран" aria-label="На весь экран" onClick={()=>setReading(true)}><Maximize2/></button>}
                   {!result && <button className="icon hint-icon"
@@ -584,7 +603,10 @@ function ExamTrainer({
                   {!result.correct && !q.stress && !written && (
                     <Correction deck={upcoming} index={slot} selected={selected}
                       showTheory={showTheory}
-                      practice={!canReorder ? undefined : reordered => move(1, reordered)}
+                      practice={!canReorder ? undefined : (reordered,target) => {
+                        reordered[slot+1]=manualChoice(reordered[slot+1],'followup',target)
+                        move(1,reordered)
+                      }}
                     />
                   )}
                   {q.positions && (
@@ -651,7 +673,9 @@ function ExamTrainer({
                 <button className="plain"  onClick={() => {
                   const frames = {...s.frames}
                   delete frames[frameKey(item)]
-                  update({frames, notes:undefined,second:undefined,draft:'', confidence:undefined,hintUsed:false,result:null, selected:[], serial:s.serial+1})
+                  const retry=deck.slice()
+                  retry[slot]=manualChoice(item,'repeat')
+                  update({deck:retry,frames, notes:undefined,second:undefined,draft:'', confidence:undefined,hintUsed:false,result:null, selected:[], serial:s.serial+1})
                 }}><RotateCcw />Повторить</button>
               )}
               {!result&&<button className="plain" disabled={active&&left>0} onClick={()=>submit(true)}>{second?'К разбору':'Не знаю'}</button>}
@@ -705,6 +729,7 @@ function ExamTrainer({
         <section className="sheet empty">
           {mode === 'saved' ? <Bookmark /> : <ListChecks />}
           <h2>{s.light?'Коротких заданий больше нет':heading}</h2>
+          {mode==='auto'&&!more&&<p>Сейчас нет доступных новых заданий или повторов по расписанию.</p>}
           {s.light&&<button className="secondary" onClick={toggleLight}>Вернуться к обычной ленте</button>}
           {trackedDeck.length > 0 && <p>За тренировку верно {score} из {trackedDeck.length}</p>}
           {!done && mode === 'saved' && !deck.length && <p>Добавляйте задания в закладки, чтобы вернуться к ним позже.</p>}

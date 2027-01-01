@@ -1,11 +1,14 @@
 import { useId, useMemo, useState } from 'react'
-import type { Attempt } from '../engine/model'
+import type { Attempt,Mode } from '../engine/model'
 import { dayDate, variantTime } from '../engine/activity'
-import { minimumCards, forecast, outlook, sampleSize, type ScorePoint } from '../engine/forecast'
+import {StressCheck} from './StressCheck'
+import {estimate,stressRows} from '../engine/estimate'
+import type {JournalRow} from '../engine/provenance'
+type ChartPoint={day:number;covered:number;low:number;high:number;primary?:number}
 
 const date = (day:number) => dayDate(day).toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'2-digit'})
 
-function Chart({points}:{points:ScorePoint[]}) {
+function Chart({points}:{points:ChartPoint[]}) {
   const id = useId()
   const [hover,setHover] = useState<number>()
   const last = points.length-1
@@ -13,17 +16,19 @@ function Chart({points}:{points:ScorePoint[]}) {
   const span = points[last].day-firstDay
   const active = Math.min(hover??last,last)
   const selected = points[active]
-  const values = points.map(p=>p.secondary)
+  const values = points.flatMap(p=>[p.low,p.high])
+  const label=selected.low===selected.high?selected.low:selected.low+'–'+selected.high
   const low = Math.min(49,Math.max(0,Math.min(...values)-2))
   const high = Math.min(55,Math.max(low+6,Math.max(...values)+2))
-  const x = (p:ScorePoint)=>span ? (p.day-firstDay)/span*100 : 50
-  const y = (p:ScorePoint)=>(high-p.secondary)/(high-low)*100
-  const line = points.map(p=>x(p)+','+y(p)).join(' ')
+  const x = (p:ChartPoint)=>span ? (p.day-firstDay)/span*100 : 50
+  const y = (value:number)=>(high-value)/(high-low)*100
+  const line = points.map(p=>x(p)+','+y(p.low)).join(' ')
+  const upper = points.slice().reverse().map(p=>x(p)+','+y(p.high)).join(' ')
   return <div className="score-chart">
-    <div className="score-caption"><span>{date(selected.day)}</span><b>{selected.secondary} втор.</b></div>
+    <div className="score-caption"><span>{date(selected.day)}</span><b>{label} втор.</b></div>
     <div className="score-plot" role="slider" tabIndex={0} aria-label="Прогноз по дням, вторичные баллы"
       aria-valuemin={0} aria-valuemax={last} aria-valuenow={active}
-      aria-valuetext={date(selected.day)+' · '+selected.secondary+' вторичных баллов'}
+      aria-valuetext={date(selected.day)+' · '+(selected.primary===undefined?'охват '+selected.covered+' из 26':selected.primary+' первичных')+', '+label+' вторичных баллов'}
       onKeyDown={e=>{
         const target:Record<string,number>={ArrowLeft:active-1,ArrowDown:active-1,ArrowRight:active+1,ArrowUp:active+1,Home:0,End:last}
         if(Object.hasOwn(target,e.key)){e.preventDefault();setHover(Math.max(0,Math.min(last,target[e.key])))}
@@ -39,13 +44,15 @@ function Chart({points}:{points:ScorePoint[]}) {
           <stop offset="1" stopColor="currentColor" stopOpacity=".015"/>
         </linearGradient></defs>
         {span>0&&<>
-          <polygon points={'0,100 '+line+' 100,100'} fill={'url(#'+id+')'}/>
+          <polygon points={line+' '+upper} fill={'url(#'+id+')'}/>
+          <polyline points={upper} stroke="currentColor" strokeWidth="2" fill="none" vectorEffect="non-scaling-stroke"/>
           <polyline points={line} stroke="currentColor" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" fill="none"/>
         </>}
       </svg>
-      <i style={{left:x(selected)+'%',top:y(selected)+'%'}}/>
+      {[...new Set([selected.low,selected.high])].map(value=><i key={value} style={{left:x(selected)+'%',top:y(value)+'%'}}/>)}
     </div>
     <div className="score-dates">{span?<><span>{date(firstDay)}</span><span>{date(points[last].day)}</span></>:<span>Первая точка · линия появится в следующий день занятий</span>}</div>
+    {points.some(p=>p.covered<26)&&<p>За выбранный день достаточно данных по {selected.covered} из 26 номеров. Границы показывают результат при нуле и максимуме за недостающие номера. Это не интервал вероятности.</p>}
   </div>
 
   function pick(e:React.PointerEvent<HTMLDivElement>){
@@ -62,35 +69,41 @@ function duration(seconds:number) {
   return Math.floor(minutes/60)+' ч'+(minutes%60?' '+minutes%60+' мин':'')
 }
 
-export function Forecast({history}:{history:Attempt[]}) {
-  const {covered,seconds}=useMemo(()=>variantTime(history),[history])
-  const points=useMemo(()=>forecast(history),[history])
-  const {incomplete}=useMemo(()=>outlook(history),[history])
-  const now=points.at(-1)
+export function Forecast({history,checks,through,storage,start,live}:{
+  history:Attempt[];checks:JournalRow[];through:number;storage:string;start:(mode:Mode)=>void;live:Attempt[]
+}){
+  const {current,timeline:points,missing,legacy}=useMemo(()=>estimate(history,checks,through),[history,checks,through])
+  const {covered,seconds}=useMemo(()=>{
+    const sets=stressRows(checks,through)
+    return variantTime(history,sets.map(({a})=>a.seconds))
+  },[history,checks,through])
   return <section className="sheet block forecast">
     <h2>Прогноз ЕГЭ</h2>
-    <p>Тестовая часть · без сочинения</p>
+    <p>Тестовая часть · №1–26 · по {date(through)}</p>
+    {current?<div className="score-pair">
+      <div>Первичные<strong>{current.primary} <small>из 28</small></strong></div>
+      <div>Вторичные<strong>{current.secondary} <small>из 55</small></strong></div>
+    </div>:<>
+      <p>Для прогноза нужны новые задания без подсказок. Достаточно данных по {26-missing.length} из 26 номеров.</p>
+      <details><summary>Каких проверок не хватает</summary>
+        <p>Номер и сколько ещё нужно решить. Для №4 считаем только пятёрки. Если новых заданий нет, прогноз подождёт пополнения базы.</p>
+        <div className="missing-tasks">{missing.map(({task,need})=>task===4?<span key={task}>№4 · ещё {need}</span>:
+          <button className="secondary" key={task} onClick={()=>start(task)}>№{task} · ещё {need}</button>)}</div>
+      </details>
+    </>}
+    {!!points.length&&<>{!current&&<p>История по дням</p>}<Chart points={points}/></>}
+    <p>Вторичные баллы условны при нуле за сочинение. <a className="link" href="https://t-j.ru/perevod-ballov-ege-russkii/" target="_blank" rel="noreferrer">Шкала 2026 года</a>.</p>
+    <StressCheck storage={storage} history={live}/>
     <details className="variant-time">
       <summary>Среднее время варианта №1–26 <strong>{seconds===undefined
         ? `Данные по ${covered} из 26` : duration(seconds)}</strong></summary>
-      <p>Для каждого номера берём до 10 последних разных заданий и считаем среднее время первой попытки. Учитываем и верные ответы, и ошибки. Повторы пропускаем. Для №4 умножаем среднее время на 5, потому что в варианте пять слов. Затем складываем время всех 26 заданий. {seconds===undefined&&'Оценка появится, когда будет время по всем 26 номерам.'}</p>
+      <p>Складываем среднее активное время до десяти последних первых попыток каждого номера. Для №4 берём время пятёрки, пока их нет — время одного слова, умноженное на пять.</p>
     </details>
-    {now ? <>
-      <div className="score-pair">
-        <div>Первичные<strong>{now.primary} <small>из 28</small></strong></div>
-        <div>Вторичные<strong>{now.secondary} <small>из 55</small></strong></div>
-      </div>
-      <Chart points={points}/>
-      <p>{now.filled<sampleSize?'Предварительно · ':'Полная выборка · '}{now.filled} из {sampleSize} карточек</p>
-      {!!incomplete.length&&<details><summary>Мало данных по {incomplete.length} из 26 номеров</summary>
-        <p>Меньше десяти первых ответов по № {incomplete.join(', ')}. Прогноз по этим номерам может резко меняться.</p></details>}
-    </> : <p>Проверьте первый ответ, чтобы увидеть прогноз.</p>}
     <details><summary>Как считается прогноз</summary>
-      <p>Для зачёта номера нужно дать первые ответы на {minimumCards} разных карточек или больше и набрать не менее 80% возможных баллов. Это 2 балла за №8 и №22 и 1 балл за любой другой номер. До десяти карточек сохраняется пометка «Мало данных».</p>
-      <p>Берём первые ответы на последние 10 разных карточек каждого номера. Если решили меньше, учитываем только решённые. Например, 4 верных ответа из 5 в №16 дают ровно 80% и 1 балл в прогнозе.</p>
-      <p>В №8 и №22 за пять верных соответствий начисляем 2 балла, за три или четыре — 1, за остальные ответы — 0. Для порога учитываем и частичные баллы. Например, 16 из 20 достаточно для 2 баллов в прогнозе.</p>
-      <p>Сумму переводим по <a className="link" href="https://t-j.ru/perevod-ballov-ege-russkii/" target="_blank" rel="noreferrer">шкале 2026 года</a> при нуле за сочинение.</p>
-      <p>На графике показаны вторичные баллы на конец каждого дня с новыми карточками за всё время. Выберите точку касанием или стрелками.</p>
+      <p>По каждому номеру нужны три разных задания за 90 дней, из них хотя бы одно за 30 дней. Первая попытка с подсказкой исключается, «Не знаю» без помощи даёт ноль. Знакомые по мини-тренировкам примеры пропускаем.</p>
+      <p>При небольшой выборке оценка номера ближе к вашей общей точности. В №4 оценивается вся пятёрка. За №8 и №22 возможны 0, 1 или 2 балла. Складываем ожидаемые баллы и округляем один раз. Переводим по шкале 2026 года без сочинения.</p>
+      <p>График показывает вторичные баллы на конец дней с новыми заданиями с учётом охвата на каждую дату. Выберите точку касанием или стрелками.</p>
+      <p>Тренировка отличается от экзамена, в том числе свободной расстановкой запятых и подбором сложных тем. Записей с неполными сведениями о помощи или форме ответа за 90 дней — {legacy}.</p>
     </details>
   </section>
 }

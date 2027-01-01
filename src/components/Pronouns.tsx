@@ -1,3 +1,4 @@
+import {useSkillContact} from '../sync/exposure'
 import {recordCheck,useCheckSeconds} from '../sync/checks'
 import type {Attachment} from '../engine/chat'
 import {ChatLink} from './Gemini'
@@ -5,6 +6,7 @@ import {adverbLabel,pronounLabel} from '../engine/mini'
 import { matches,type Quiz } from '../engine/pronouns'
 
 export function Pronouns({active,storage,openChat,quiz:q,change,advance,topic}:{active:boolean;storage:string;openChat?:(task:Attachment)=>void;topic?:string;quiz:Quiz;change:(q:Quiz)=>void;advance:()=>void}){
+  useSkillContact(storage,active&&!q.checked,topic??pronounLabel)
   const prompt=topic===adverbLabel?'Найдите все наречия '+q.target.replace('Наречие ',''):topic&&topic!==pronounLabel?'Выберите все примеры — '+q.target:'Выберите '+q.target+' местоимения'
   const correct=q.items.every((_,i)=>matches(q,i))
   const seconds=useCheckSeconds(active&&!q.checked)

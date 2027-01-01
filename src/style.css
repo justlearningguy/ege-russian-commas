@@ -1637,3 +1637,14 @@ dialog.reader[open] {position:fixed;inset:0;margin:0;padding:env(safe-area-inset
 .note-body .principle:not(:first-child) {margin-top:22px}
 .note-body p {line-height:1.52}
 .note-body + a {border-top:1px solid var(--line);padding-top:12px}
+
+.stress-check { margin-block:12px; padding:12px; background:var(--bg); border-radius:14px }
+.stress-check [role=group] { display:grid; gap:6px; margin-block:12px }
+.stress-check [aria-pressed] { min-height:44px; text-align:left; padding:8px 12px; border:1px solid var(--line); border-radius:10px; overflow-wrap:anywhere }
+.stress-check [aria-pressed=true] { border-color:var(--purple); color:var(--purple-strong); background:color-mix(in srgb,var(--purple) 9%,transparent); font-weight:650 }
+.stress-check button:disabled[aria-pressed] { opacity:1 }
+.forecast .missing-tasks { display:flex; flex-wrap:wrap; gap:5px; margin-block:10px }
+.forecast .missing-tasks button { font-size:.9rem; padding:8px; min-height:40px }
+.forecast>details,.rule-progress { margin-top:12px }
+.rule-progress .row { text-align:left; width:100%; line-height:1.45 }
+.rule-progress .row small { display:block; color:var(--muted) }

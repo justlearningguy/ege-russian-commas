@@ -117,12 +117,21 @@ for(const engine of [chromium,webkit]){
     }
     const exported=await take()
     assert.equal(exported.history.length,1)
-    assert.equal(exported.checks[0].detail.unknown,true)
+    const logged=exported.checks[0].detail
+    assert.equal(logged.unknown,true)
+    assert.ok(logged.build&&logged.bank&&logged.schema===3)
+    assert.equal(logged.choice.algorithm,'manual')
+    assert.equal(logged.choice.build,logged.build)
+    assert.equal(logged.choice.bank,logged.bank)
+    assert.equal('choice' in exported.history[0],false)
     assert.equal(exported.checks[0].detail.attempt.uid,exported.history[0].uid)
     assert.ok(!('profile' in exported.checks[0]))
     await ui.getByLabel('Импорт JSON').setInputFiles({name:'test.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exported))})
     await ui.getByText('Добавлено попыток — 0').waitFor()
-    assert.deepEqual(await take(),exported)
+    const afterImport=await take()
+    assert.ok(afterImport.analysis.asOf>=exported.analysis.asOf)
+    afterImport.analysis.asOf=exported.analysis.asOf
+    assert.deepEqual(afterImport,exported)
     console.log(engine.name(),'OK')
   }finally{await browser.close()}
 }

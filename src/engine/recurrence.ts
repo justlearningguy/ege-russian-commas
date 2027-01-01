@@ -18,7 +18,8 @@ function recordRepeat(row: Summary, days: number, correct: boolean, sameRule: bo
   }
 }
 
-export function recurrence(history: Attempt[], unknownUids: ReadonlySet<string> = new Set()) {
+export function recurrence(history: Attempt[], unknownUids: ReadonlySet<string> = new Set(),
+  ineligible: ReadonlySet<string> = new Set()) {
   const repeats = summary()
   const byRule = new Map<string, Summary>()
   const lastError = new Map<string, {day: number, rules: Set<string>}>()
@@ -34,7 +35,7 @@ export function recurrence(history: Attempt[], unknownUids: ReadonlySet<string> 
     const outside = rules.delete('outside')
 
     // One new example tests each pending rule once, even after several misses.
-    if (!seen.has(a.id) && !unknown && !a.hintUsed && a.confidence !== 'unsure') {
+    if (!seen.has(a.id) && !ineligible.has(a.uid) && !unknown && !a.hintUsed && a.confidence !== 'unsure') {
       for (const tag of a.tags) {
         const failed = rules.has(tag)
         // As in learning(), an unassigned comma prevents inferring rule success.

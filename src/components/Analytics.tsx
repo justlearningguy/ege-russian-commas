@@ -1,3 +1,5 @@
+import {mastery} from '../engine/estimate'
+import type {JournalRow} from '../engine/provenance'
 import {learning,statusFor} from '../engine/learning'
 import { ErrorReport } from './Reflection'
 import { Forecast } from './Forecast'
@@ -16,13 +18,15 @@ import { ActivityPanel } from './ActivityPanel'
 import type { Activity } from '../engine/activity'
 import { topic, byTag } from '../rules'
 interface Actions {
+  checks?:JournalRow[]
+  live?:Progress['history']
   storage: string
   progress: Progress
   start: (mode: Mode, tag?: string, limit?: number, review?: boolean) => void
 }
 const period = 50
 const pct = (r: number) => Math.round(r * 100) + '%'
-export function Stats({ progress, start, daily, streak: liveStreak, storage }: Actions & { daily: Activity; streak: Activity }) {
+export function Stats({ progress, start, daily, streak: liveStreak, storage, checks=[], live }: Actions & { daily: Activity; streak: Activity }) {
   const [expanded, setExpanded] = useState(() => read<boolean>(keys.statsExpanded, true))
   const [errorsOpen,setErrorsOpen] = useState(()=>read<boolean>(keys.errorsExpanded,true))
   const [extraOpen,setExtraOpen] = useState(()=>read<boolean>(keys.extraExpanded,false))
@@ -38,6 +42,7 @@ export function Stats({ progress, start, daily, streak: liveStreak, storage }: A
     if(!a.correct)wrong.add(a.id)
   }
   const skills=learning(history)
+  const rules=mastery(history,checks,daily.today)
   const subtopics=new Map<string,number>()
   for(const a of recent)for(const term of a.facets??[]){
     if(!term.startsWith('!')||term.includes('«'))continue
@@ -54,11 +59,22 @@ export function Stats({ progress, start, daily, streak: liveStreak, storage }: A
   return (
     <div className="stack profile-body">
       <ActivityPanel daily={daily} streak={liveStreak} />
-      <Forecast history={history} />
+      <Forecast history={history} checks={checks} storage={storage} through={daily.today} start={start} live={live??history}/>
       <section className="sheet block accuracy-block">
         <h2 className="accuracy-title">Точность <strong>{first.length ? pct(accuracy(first)) : '—'}</strong></h2>
         <p>{first.length ? `Верно с первой попытки — ${first.filter(a=>a.correct).length} из ${first.length}. ` : ''}Учитываем первые ответы на последние {period} разных заданий ЕГЭ. Повторы не влияют на точность и прогноз.</p>
-        <details className="task-stats extra-stats" open={extraOpen} onToggle={e=>{
+        <details className="rule-progress">
+          <summary>Освоение правил</summary>
+          <p>За последние 90 дней учитываем разные примеры и дни с подтверждённым самостоятельным ответом. Для устойчивого освоения нужна успешная проверка после недельной паузы.</p>
+          {!rules.length&&<p>Начните с любого номера, чтобы увидеть первые наблюдения.</p>}
+          {rules.map(r=><button className="row" key={r.tag} onClick={()=>r.action==='mistakes'?start('mistakes',r.tag):start(r.task,r.tag,undefined,r.action==='review')}>
+            <span>№{r.task} · {topic(r.tag)}
+              <small>{r.status} · верных примеров {r.examples} · дней {r.days}{r.delayed?' · после паузы ✓':''}</small>
+              <small>{r.scarce?'Мало разных примеров в базе. ':r.insufficient?'Мало данных. ':''}{r.refresh?'Пора повторить. ':''}{r.action==='mistakes'?'Исправить ошибки':r.action==='review'?'Повторить знакомое':'Тренировать правило'} →</small>
+            </span>
+          </button>)}
+        </details>
+        <details className="task-stats extra-stats"  open={extraOpen} onToggle={e=>{
           setExtraOpen(e.currentTarget.open)
           write(keys.extraExpanded,e.currentTarget.open)
         }}>
@@ -123,7 +139,7 @@ export function Stats({ progress, start, daily, streak: liveStreak, storage }: A
               <button className="row" key={key} onClick={() => start(t, tag)}>
                 <span>
                   №{t} · {topic(tag)}
-                  <small>{t === 8 || t === 22 ? 'Ошибка в соответствии' : t === 1 || t === 25 || t === 26 ? 'Неверный ответ' : t === 7 ? 'Грамматическая ошибка' : t === 6 ? 'Лексическая ошибка' : t === 5 ? 'Выбор паронима' : t === 4 ? 'Неверное ударение' : kind === 'missing' ? 'Пропуск' : 'Лишняя отметка'}{skills.has(tag)?' · '+statusFor(skills.get(tag)!):''}</small>
+                  <small>{t === 8 || t === 22 ? 'Ошибка в соответствии' : t === 1 || t === 25 || t === 26 ? 'Неверный ответ' : t === 7 ? 'Грамматическая ошибка' : t === 6 ? 'Лексическая ошибка' : t === 5 ? 'Выбор паронима' : t === 4 ? 'Неверное ударение' : kind === 'missing' ? 'Пропуск' : 'Лишняя отметка'}</small>
                 </span>
                 <b>{n}</b>
               </button>

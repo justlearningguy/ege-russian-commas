@@ -9,6 +9,7 @@ export function useProgress(userId?:string) {
   const [data,setData] = useState(() => loadReplica(userId))
   const current = useRef(data)
   const [remoteUpdate,setRemoteUpdate] = useState(0)
+  const [syncedAt,setSyncedAt]=useState<number|null>(null)
   const [synced,setSynced]=useState(false)
   const [ready,setReady] = useState(!userId)
   const [status,setStatus] = useState(userId ? 'Проверяем изменения…' : 'Локальная разработка')
@@ -44,6 +45,7 @@ export function useProgress(userId?:string) {
           JSON.stringify(current.current.skips) !== JSON.stringify(next.skips)) setRemoteUpdate(n=>n+1)
         apply(next)
       }
+      if(!dirty(next))setSyncedAt(Date.now())
       setSynced(true)
       setStatus(dirty(next) ? 'Ожидает синхронизации' :
         'Синхронизировано в ' + new Date().toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'}))
@@ -134,5 +136,5 @@ export function useProgress(userId?:string) {
     if (running.current) await running.current
     if (dirty(current.current)) await sync()
   }
-  return {data,ready,synced,status,warning,commit,sync:()=>sync(),flush,remoteUpdate}
+  return {data,ready,synced,syncedAt,status,warning,commit,sync:()=>sync(),flush,remoteUpdate}
 }

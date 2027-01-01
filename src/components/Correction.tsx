@@ -7,7 +7,7 @@ export function Correction({ deck, index, selected, showTheory, practice }: {
   index: number
   selected: number[]
   showTheory: (tag: string) => void
-  practice?: (deck: Exercise[]) => void
+  practice?: (deck: Exercise[], target:string) => void
 }) {
   return feedbackNotes(deck[index], selected).map(note => {
     const next = practice && followUp(deck, index, note.tag)
@@ -21,7 +21,7 @@ export function Correction({ deck, index, selected, showTheory, practice }: {
           <button className="link" onClick={() => showTheory(note.tag)}>
             <BookOpen /> Подробнее
           </button>
-          {next && practice && <button className="link" onClick={() => practice(next)}>
+          {next && practice && <button className="link" onClick={() => practice(next,note.tag)}>
             Ещё на это правило <ArrowRight />
           </button>}
         </div>}

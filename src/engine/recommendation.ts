@@ -62,7 +62,7 @@ function skills(history: Attempt[], now: number) {
 
 // Compare active time only within one exam number. A single long interruption
 // is capped, and repeat attempts never replace the first result.
-const typicalSeconds = {1:60,2:90,3:100,8:150,9:50,10:50,11:45,12:50,13:50,14:55,15:45,22:120,23:150,24:140,25:85,26:95,4:6,5:50,6:30,7:30,16:65,17:30,18:25,19:30,20:40,21:80}
+export const typicalSeconds = {1:60,2:90,3:100,8:150,9:50,10:50,11:45,12:50,13:50,14:55,15:45,22:120,23:150,24:140,25:85,26:95,4:6,5:50,6:30,7:30,16:65,17:30,18:25,19:30,20:40,21:80}
 function difficulty(history: Attempt[]) {
   type Sample = { failed:boolean; first:boolean; seconds:number; task:Attempt['task'] }
   const groups = new Map<string | number, Sample[]>()
@@ -97,7 +97,7 @@ function difficulty(history: Attempt[]) {
     const slow = times.reduce((total,r) => total + Math.min(1,Math.max(0,r.seconds / baseline.get(r.task)! - 1)),0)
     weights.set(key, 8*(rate(first)-1/3) + 5*(rate(rows.slice(-20))-1/3) + slow/(times.length+1))
   }
-  return {weights, tried, seen}
+  return {weights, tried, seen, baseline}
 }
 
 // Answers are immutable. Reuse aggregates while swiping through the same history.
@@ -112,7 +112,7 @@ function cachedDifficulty(history:Attempt[]){
 }
 
 // Only move one item. The next choice uses the next actual answer, independent of navigation.
-export function recommend(history: Attempt[], candidates: Exercise[], now = Date.now(), _legacy: Exercise[] = [], _afterAnswer = false, retryPool:Exercise[] = [], _legacyCounts={}, current?:Exercise) {
+export function recommend(history: Attempt[], candidates: Exercise[], now = Date.now(), _legacy: Exercise[] = [], _afterAnswer = false, retryPool:Exercise[] = [], _legacyCounts={}, current?:Exercise, costAware=false) {
   const {pending,ready}=pendingRetries(history,now)
   // The session deck was created before the latest answers. Add newly eligible
   // retries to its unseen tail, leaving old slides and their feedback intact.
@@ -130,7 +130,7 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
   }
   const due = dueWords(history,now)
   const reviewWord = !history.slice(-6).some(a=>a.task===4 && now-a.date < 86400000)
-  const {weights, tried, seen} = cachedDifficulty(history)
+  const {weights, tried, seen,baseline:seconds} = cachedDifficulty(history)
   // Compare only numbers with a fresh card left. Count retries as practice,
   // but keep first-answer accuracy separate in difficulty().
   const available = new Set<number>()
@@ -216,6 +216,9 @@ export function recommend(history: Attempt[], candidates: Exercise[], now = Date
         score -= Math.min(24, 6 * Math.log2(1 + excess / (least + 1)))
       }
       score+=variety+fit(q)
+      // Bounded correction inside a practice group. Long subjects still have
+      // protected turns for coverage, retrieval and targeted training.
+      if(costAware)score-=Math.min(6,(seconds.get(n)??typicalSeconds[n])/30)
       if(!explore&&!spaced)score+=varietyOfKeys(q)+(positionError&&!seen.has(q.id)?3:0)
       if(refresh&&!explore)score+=Math.min(25,Math.max(0,65-score))
       if(turn>1&&varied&&last?.task===n)score-=32

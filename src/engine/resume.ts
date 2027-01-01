@@ -6,6 +6,7 @@ import {validNotes,type Attempt,type Exercise,type Mode} from './model.ts'
 type SavedFrame=Omit<Frame,'result'>&{uid?:string}
 type Snapshot={
   mode:Mode;tag:string;review:boolean;limit?:number
+  choices?:Record<string,Slide['choice']>
   cards:[string,string?][];index:number;frames:Record<string,SavedFrame>
   quizzes?:Session['quizzes'];trial?:Session['trial'];parent?:Snapshot;bonus?:boolean;quiz?:NonNullable<Session['quizzes']>[number]
 }
@@ -35,6 +36,7 @@ export function checkpoint(s:Session,elapsed=0):Snapshot|undefined{
   }
   frames[frameKey(q)]=saveFrame({...s,elapsed})
   return {mode:s.mode,tag:s.tag,review:s.review,limit:s.limit,index:s.index,
+    choices:Object.fromEntries(deck.filter(q=>q.choice).map(q=>[frameKey(q),q.choice])),
     cards:deck.map(q=>q.retryKey?[q.id,q.retryKey]:[q.id]),frames,trial:s.trial,
     parent:s.returnTo&&checkpoint(s.returnTo),bonus:s.bonus,quizzes}
 }
@@ -56,7 +58,8 @@ export function restore(raw:unknown,mode:Mode,pool:Exercise[],history:Attempt[],
       if(!q)return
       const card=retryKey?{...q,retryKey}:q
       const key=frameKey(card)
-      deck.push(card)
+      const choice=s.choices?.[key]
+      deck.push(choice&&typeof choice.reason==='string'&&typeof choice.algorithm==='string'?{...card,choice} as Slide:card)
       const saved=s.frames[key]
       if(!saved)continue
       const result=saved.uid?attempts.get(saved.uid):null

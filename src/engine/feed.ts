@@ -1,7 +1,18 @@
 import type {Second} from './practice.ts'
 import type { Attempt, Exercise } from './model.ts'
 
-export type Slide = Exercise & { retryKey?:string }
+export type Choice = {
+  algorithm:string
+  reason:string
+  target?:string
+  trainingAt?:number
+  kind:string
+  build?:string
+  bank?:string
+  schema?:number
+  keyVersion?:string
+}
+export type Slide = Exercise & { retryKey?:string; choice?:Choice }
 export const frameKey = (q:Slide) => q?.retryKey ?? q?.id
 
 export interface Frame {

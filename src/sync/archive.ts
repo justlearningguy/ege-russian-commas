@@ -5,7 +5,7 @@ type Snapshot = {key:string, raw:string, pending:boolean}
 type Check = {profile:string, uid:string, date:number, detail:unknown}
 const queue = 'zap.pending-check.'
 const isHistory = (key:string)=>key==='zap.progress.v1'||key.startsWith('zap.cloud.v1.')
-const owned = (key:string)=>/^zap\.(cloud\.v1\.|pronouns\.|trainer\.mode\.|chat\.v1\.|legacy\.owner$|progress\.v1$|auto\.skips$|import\.v1$|theme$|vibration$|(?:stats(?:\.extra)?|errors)\.expanded$)/.test(key)
+const owned = (key:string)=>/^zap\.(cloud\.v1\.|pronouns\.|trainer\.mode\.|chat\.v1\.|legacy\.owner$|progress\.v1$|auto\.skips$|import\.v1(?:\.|$)|theme$|vibration$|(?:stats(?:\.extra)?|errors)\.expanded$)/.test(key)
 let database:IDBDatabase|undefined
 const overflow = new Map<string,string>()
 const unsaved = new Map<string,Check>()
@@ -226,6 +226,8 @@ export function mirror(key:string,raw:string,ok:boolean){
 
 export function appendCheck(profile:string,detail:unknown){
   const row={profile,uid:crypto.randomUUID(),date:Date.now(),detail}
+  if(typeof window!=='undefined'&&typeof CustomEvent!=='undefined')
+    window.dispatchEvent(new CustomEvent('learning-contact',{detail:{profile,row}}))
   const key=queue+row.uid
   try{localStorage.setItem(key,JSON.stringify(row))}
   catch{unsaved.set(row.uid,row);warn()}

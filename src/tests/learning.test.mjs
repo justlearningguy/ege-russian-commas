@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {miniTopics} from '../engine/mini.ts'
 import {generate,matches,grade} from '../engine/pronouns.ts'
+import {noteRows} from '../engine/wordMemory.ts'
 import {paperPool} from '../engine/paper.ts'
 import {builtIn,validateProgress} from '../engine/storage.ts'
 import {observations,learning} from '../engine/learning.ts'
@@ -47,7 +48,7 @@ test('Исправление, закрепление на новых карто�
 })
 test('Все подробные темы сохраняются в сжатой истории, выдача идентична',async()=>{
   const history=paperPool.map(q=>({...row(q.id,false),task:q.taskNumber,tags:q.ruleTags,
-    mistakes:q.ruleTags.map(tag=>({tag,kind:'missing'})),...observations(q,'',true)}))
+    mistakes:q.ruleTags.map(tag=>({tag,kind:'missing'})),...observations(q,'',true,q.taskNumber===9?noteRows(q).flat().map(f=>f.expected):[])}))
   validateProgress({history,saved:[]})
   assert.ok(history.find(x=>x.task===9).facets.some(t=>t.includes('«')))
   const restored=[]

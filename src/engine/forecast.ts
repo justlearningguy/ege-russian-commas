@@ -72,3 +72,5 @@ export function windowOutlook(windows:Map<Task,number[]>){
   }).sort((a,b)=>a.steps-b.steps||b.gain-a.gain)
   return {incomplete,gains}
 }
+
+export const secondary2026 = (primary:number) => scale[Math.round(primary)]

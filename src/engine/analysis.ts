@@ -1,4 +1,6 @@
-import {canonicalId} from './storage.ts'
+import {samples} from './estimate.ts'
+import {evidence} from './evidence.ts'
+import {builtIn,canonicalId} from './storage.ts'
 import {validNotes,type Attempt,type Progress} from './model.ts'
 import {classifications,causesOf,reasons,type Cause,type Labels} from './reflection.ts'
 import {topic} from '../rules/index.ts'
@@ -63,7 +65,8 @@ function correctWorksheet(a:Attempt){
 }
 
 function analyze(history:Attempt[],checks:Check[],labels:Labels){
-  const attempts=new Map(history.map(a=>[a.uid,a]))
+  const pending=new Set(builtIn.filter(q=>q.key==='pending').map(q=>q.id))
+  const attempts=new Map(history.map(a=>[a.uid,{...a,id:canonicalId(a.id)}] as const).filter(([,a])=>!pending.has(a.id)))
   const ordered=[...attempts.values()].sort((a,b)=>a.date-b.date)
   const {exams,corrections,shown}=indexChecks(attempts,checks)
   const unknown=new Set<string>()
@@ -117,15 +120,21 @@ function analyze(history:Attempt[],checks:Check[],labels:Labels){
   }
   const rules=Object.fromEntries(Object.keys(totals.rules).map(tag=>
     [tag,tag==='outside'?'Запятая вне позиций задания':topic(tag)]))
-  return {version:1,legend:{rules,causes:reasons},totals,byTask,...recurrence(ordered,unknown),...tempo(ordered,unknown)}
+  // Retain the historical summary for custom imports while excluding known
+  // bank items with a changed key, previous exposure, shared text or help.
+  const known=new Set(builtIn.map(q=>q.id))
+  const fresh=new Set(samples(ordered,checks,Infinity).filter(r=>!r.familiarText).map(r=>r.a.uid))
+  const blocked=new Set(ordered.filter(a=>known.has(a.id)&&!fresh.has(a.uid)).map(a=>a.uid))
+  return {version:1,legend:{rules,causes:reasons},totals,byTask,...recurrence(ordered,unknown,blocked),...tempo(ordered,unknown)}
 }
 
-export function progressExport(progress:Progress,checks:Check[],rawLabels:unknown){
+export function progressExport(progress:Progress,checks:Check[],rawLabels:unknown,syncedAt:number|null=null){
   const {history,saved}=progress
   const causes=classifications(history,rawLabels)
   const raw={history,saved,checks,causes}
   try{
-    return {...raw,analysis:analyze(history,checks,causes)}
+    const asOf=Date.now()
+    return {...raw,analysis:{...analyze(history,checks,causes),asOf,syncedAt,evidence:evidence(history,checks,asOf)}}
   }catch{
     // The archive is also the recovery path for damaged records.
     return {...raw,analysis:{version:1,unavailable:true}}

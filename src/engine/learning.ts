@@ -62,7 +62,7 @@ export function observations(q:Exercise,draft:string,unknown=false,notes:string[
     }
     return {facets:Array.from(results,([tag,failed])=>failed?'!'+tag:tag)}
   }
-  if(n>=13&&n<=15)return {}
+  if(n>=9&&n<=15)return {}
   const rows=topics(q)
   if(!rows.length)return {}
   const {missing,extra,correct}=comparePaper(q,draft)
@@ -71,7 +71,7 @@ export function observations(q:Exercise,draft:string,unknown=false,notes:string[
 }
 // Keep general topics for the old row-level model. Only explicit entries can
 // establish mastery of a particular gap, even in different forms of one task.
-const positionKey=(n:number,word:string,pos:number)=>'№'+n+' · «'+word+'» · '+(pos+1)
+export const positionKey=(n:number,word:string,pos:number)=>'№'+n+' · «'+word+'» · '+(pos+1)
 export function positionTopics(q:Exercise){
   return noteRows(q).flat().map(f=>positionKey(q.taskNumber,f.word,f.pos))
 }

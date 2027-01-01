@@ -1,5 +1,6 @@
 import {dayNumber} from './activity.ts'
-import {forecast,outlook} from './forecast.ts'
+import {estimate,orderedAttempts} from './estimate.ts'
+import type {JournalRow} from './provenance.ts'
 import {byTag} from '../rules/index.ts'
 import type {Attempt} from './model.ts'
 
@@ -12,11 +13,11 @@ export function addDrill(log:DrillCounts,day:number,label:string,correct:boolean
   count[1]++
   return log
 }
-export function weeklyData(history:Attempt[],today:number,log:DrillCounts={}){
+export function weeklyData(history:Attempt[],today:number,log:DrillCounts={},journal:JournalRow[]=[]){
   const last=new Map<string,number>(),days=new Set<number>()
   const rows=new Map<number,number[]>(),errors=new Map<string,number>()
   let checks=0,sure=0,reviews=0,wins=0
-  for(const a of history){
+  for(const a of orderedAttempts(history)){
     const d=dayNumber(new Date(a.date)),age=today-d
     if(age<0)continue
     const previous=last.get(a.id)
@@ -64,14 +65,13 @@ export function weeklyData(history:Attempt[],today:number,log:DrillCounts={}){
       pair[1]+=n
     }
   if(!checks&&!Object.keys(mini).length)return ''
-  const point=forecast(history).at(-1)
-  const gains=outlook(history).gains.slice(0,3).map(g=>[g.task,g.steps,g.gain])
+  const {current:point,missing}=estimate(history,journal,today)
   const tasks=Object.fromEntries([...rows].filter(([,r])=>r[4]||r[3]))
   return JSON.stringify({днейЕГЭ:days.size,проверок:checks,
     '№ [верно впервые,новых,верно ранее,новых ранее,проверок,ошибок,с подсказкой]':tasks,
     'темы ошибочных ответов':Object.fromEntries([...errors].sort((a,b)=>b[1]-a[1]).slice(0,10)),
     уверенныхОшибок:sure,'повторы без помощи через 3+ дня [верно,всего]':[wins,reviews],
-    ...(point?{'прогноз теста [первичные из 28,вторичные]':[point.primary,point.secondary],
-      'возможный рост [№,нужно новых верных подряд,+первичных]':gains}:{}),
+    ...(point?{'прогноз теста [первичные из 28,вторичные по шкале 2026]':[point.primary,point.secondary]}:
+      {'не хватает проверок':missing.map(m=>m.task)}),
     ...(Object.keys(mini).length?{'мини на устройстве [верно,всего]':mini}:{})})
 }

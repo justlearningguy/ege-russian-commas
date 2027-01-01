@@ -1,3 +1,4 @@
+import {useSkillContact} from '../sync/exposure'
 import {recordCheck,useCheckSeconds} from '../sync/checks'
 import {maskedContext} from '../engine/automaticWords'
 import {read,write} from '../engine/storage'
@@ -28,6 +29,7 @@ const failure='Не удалось сохранить слово. Проверь
 export function WordExercise({active,card,storage,change,advance}:{active:boolean;card:WordCard;storage:string;change:(card:WordCard)=>void;advance:()=>void}){
   const [error,setError]=useState('')
   const {word,pos,answer,checked}=card
+  useSkillContact(storage,active&&!checked,undefined,word,pos)
   const seconds=useCheckSeconds(active&&!checked)
   const correct=matchesWord(card)
   function check(){
