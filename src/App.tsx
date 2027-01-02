@@ -161,9 +161,8 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
   const yesterday = today - 1
   const reportHistory = useMemo(() => completedHistory(progress.history,today), [progress.history,today])
   const [archived,setArchived]=useState<JournalRow[]>([])
-  const [legacy,setLegacy]=useState(()=>read<boolean>(pronounKey+'.legacyFeed',false)===true)
   const exposures=useMemo(()=>exposureIndex(archived),[archived])
-  const feedOptions=useMemo(()=>({legacy,exposures,checks:archived}),[legacy,exposures,archived])
+  const feedOptions=useMemo(()=>({exposures,checks:archived}),[exposures,archived])
   useEffect(()=>{
     let active=true
     const mark=(event:Event)=>{
@@ -497,8 +496,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           <button className="link" onClick={()=>changeMini(mini.length===options.length?[]:options)}>
             {mini.length===options.length?'Отключить все мини-тренировки':'Включить все мини-тренировки'}</button></details>
           {drills.failed&&<p role="status">Словарик и прогресс мини-тренировок пока сохранены только на устройстве. Повторите синхронизацию.</p>}
-          <Settings syncedAt={cloud.syncedAt} storage={pronounKey} minEnabled={minEnabled} legacy={legacy}
-            toggleLegacy={()=>{write(pronounKey+'.legacyFeed',!legacy);setLegacy(!legacy)}}
+          <Settings syncedAt={cloud.syncedAt} storage={pronounKey} minEnabled={minEnabled}
             toggleMin={()=>{write(pronounKey+'.minimum',!minEnabled);setMin(!minEnabled)}}
             sync={userId ? async()=>{drills.retry();await cloud.sync()} : undefined} status={cloud.status} night={night} toggle={toggleTheme} progress={raw}
             size={pool.length} sources={() => go('sources')}

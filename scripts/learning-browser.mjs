@@ -77,15 +77,14 @@ async function mobile(browser,width){
 
     await page.locator('nav.dock').getByRole('link',{name:'Настройки'}).tap()
     const legacy=page.getByRole('switch',{name:/^Прежняя лента/})
-    assert.equal(await legacy.getAttribute('aria-checked'),'false')
+    await page.getByRole('switch',{name:/^Тёмная тема/}).waitFor()
+    assert.equal(await legacy.count(),0)
     await layout('Настройки')
-    for(const state of ['true','false']){
-      await legacy.tap()
-      assert.equal(await legacy.getAttribute('aria-checked'),state)
-      await page.reload()
-      assert.equal(await legacy.getAttribute('aria-checked'),state)
-      assert.equal(await checks(),2)
-    }
+    await page.evaluate(()=>localStorage.setItem('zap.pronouns.local.legacyFeed','true'))
+    await page.reload()
+    await page.getByRole('switch',{name:/^Тёмная тема/}).waitFor()
+    assert.equal(await legacy.count(),0)
+    assert.equal(await checks(),2)
     await page.goto(origin+'/#trainer')
     await page.evaluate(()=>{localStorage.setItem('zap.trainer.mode.local',JSON.stringify('auto')); localStorage.removeItem('zap.trainer.mode.local.resume')})
     await page.reload()
