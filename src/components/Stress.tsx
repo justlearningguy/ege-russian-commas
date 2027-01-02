@@ -12,6 +12,10 @@ export function StressEditor({item, selected, change, checked, enabled, submit}:
   const vowels = vowelPositions(word)
   const answer = item.answers[0]
   const choose = (pos:number) => {
+    if(item.round){
+      if(!checked&&enabled)change(selected.includes(pos)?selected.filter(n=>n!==pos):[...selected,pos].sort())
+      return
+    }
     if (!checked && enabled) change(selected[0] === pos ? [] : [pos])
   }
   useEffect(()=>{
@@ -26,6 +30,11 @@ export function StressEditor({item, selected, change, checked, enabled, submit}:
         return
       }
       if (checked) return
+      if(item.round&&/^[1-5]$/.test(e.key)){
+        e.preventDefault()
+        if(!e.repeat)choose(Number(e.key))
+        return
+      }
       const buttons = Array.from(root.current!.querySelectorAll('button'))
       const i = buttons.indexOf(document.activeElement as HTMLButtonElement)
       if (e.key==='ArrowLeft' || e.key==='ArrowRight') {
@@ -43,6 +52,18 @@ export function StressEditor({item, selected, change, checked, enabled, submit}:
     window.addEventListener('keydown',onKey)
     return ()=>window.removeEventListener('keydown',onKey)
   })
+  const r=item.round
+  if(r)return <div className="stress-check" ref={root}>
+    <div role="group" aria-label="Слова с выделенным ударением">{r.forms.map((form,i)=>{
+      const n=i+1,pressed=selected.includes(n),right=item.answers.includes(n)
+      const {marked,context}=stressPool.find(q=>q.id===r.words[i])!.stress!
+      return <button key={n} type="button" disabled={checked} aria-pressed={pressed}
+        data-missed={checked&&pressed!==right} onClick={()=>choose(n)}>
+        {n}. {form}{context?' ('+context+')':''}
+        {checked&&<strong>{right?' ✓':' → '+marked}</strong>}
+      </button>
+    })}</div>
+  </div>
   return <div className="stress-editor" ref={root}>
     <div className="stress-word" style={{fontSize:`min(3.6rem, ${142/word.length}cqi)`}} role="group" aria-label={'Ударение в слове '+word}>
       {Array.from(word).map((c,i)=>{

@@ -10,12 +10,13 @@ export function unchanged(second:Second|undefined,selected:number[],draft=''){
 export function oneError(q:Exercise,selected:number[],draft=''){
   const diff=compare(q,selected,draft)
   if(diff.correct||q.key==='pending')return false
+  if(q.round)return diff.missing.length+diff.extra.length===1
   if(q.stress||q.grammar||q.paronym||q.lexical||q.paper&&!q.paper.left&&!q.paper.opts&&q.taskNumber!==15)return true
   return diff.missing.length+diff.extra.length===1
 }
 export function correction(first:Attempt,q:Exercise,selected:number[],draft=''):Attempt{
   const {correct,mistakes}=compare(q,selected,draft)
-  return {...first,correct,mistakes,facets:undefined,...observations(q,draft)}
+  return {...first,...(q.round?{stressRound:{...q.round,answer:selected,unknown:false}}:{}),correct,mistakes,facets:undefined,...observations(q,draft)}
 }
 
 export const proofLabel='Найди ошибку'

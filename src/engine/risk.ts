@@ -1,3 +1,4 @@
+import {validStressAnswer,roundId,roundExercise} from './stressRound.ts'
 import {dayNumber} from './activity.ts'
 import {ALL_TASKS,type Attempt,type Exercise,type Task} from './model.ts'
 import {sharedTexts} from './paper.ts'
@@ -37,7 +38,9 @@ function observations(history:Attempt[],now:number,exposures:ReadonlyMap<string,
     const id=canonicalId(a.id)
     if(cards.has(id))continue
     cards.add(id)
-    const q=items.get(id)??bank.get(id)
+    const round=a.stressRound
+    const q=round&&validStressAnswer(a)&&id===roundId(round)
+      ?roundExercise(bank.get(round.words[0])!,round):items.get(id)??bank.get(id)
     if(!q||q.taskNumber!==a.task)continue
     const text=sharedTexts.get(id)
     if(text&&(texts.get(text)??Infinity)<=a.date)continue
@@ -50,6 +53,8 @@ function observations(history:Attempt[],now:number,exposures:ReadonlyMap<string,
     xs.push(a)
     grouped.set(a.task,xs)
   }
+  const rounds=grouped.get(4)?.filter(a=>a.stressRound)
+  if(rounds?.length)grouped.set(4,rounds)
   return grouped
 }
 

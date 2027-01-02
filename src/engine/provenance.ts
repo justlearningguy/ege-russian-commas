@@ -16,7 +16,7 @@ export function keyVersion(q:Exercise){
   return (h>>>0).toString(16)
 }
 export function formatFor(q:Exercise){
-  return q.stress?'word':q.paper?.left?'matching':q.key==='text'||(q.taskNumber>=16&&q.taskNumber<=20&&!q.choices)?'free':'standard'
+  return q.round?'kim4':q.stress?'word':q.paper?.left?'matching':q.key==='text'||(q.taskNumber>=16&&q.taskNumber<=20&&!q.choices)?'free':'standard'
 }
 export function stamp(q:Slide,mode:Mode,tag=''):Slide{
   const choice=q.choice??{algorithm:mode==='auto'?'unknown':'manual',kind:String(mode),reason:'',target:tag||undefined}

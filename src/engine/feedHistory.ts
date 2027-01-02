@@ -1,3 +1,4 @@
+import {roundExercise,validRound} from './stressRound.ts'
 import type {Session} from '../components/Trainer'
 import type {Attempt,Exercise} from './model.ts'
 import {frameKey} from './feed.ts'
@@ -29,7 +30,9 @@ export function historyGaps(s:Session,pool:Exercise[],history:Attempt[]){
     const slot=slots.get(attempt.uid)
     if(slot!==undefined){next=slot;continue}
     if(next===undefined)continue
-    const item=items.get(attempt.id)
+    const round=attempt.stressRound
+    const anchor=round&&validRound(round)&&items.get(round.words[0])
+    const item=anchor&&round?roundExercise(anchor,round):items.get(attempt.id)
     if(!item||item.key==='pending')continue
     const gap=gaps.get(next)??[]
     gap.push({item,attempt})

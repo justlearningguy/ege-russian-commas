@@ -19,16 +19,20 @@ import type { Activity } from '../engine/activity'
 import { topic, byTag } from '../rules'
 interface Actions {
   checks?:JournalRow[]
-  live?:Progress['history']
   storage: string
   progress: Progress
   start: (mode: Mode, tag?: string, limit?: number, review?: boolean) => void
 }
 const period = 50
 const pct = (r: number) => Math.round(r * 100) + '%'
-export function Stats({ progress, start, daily, streak: liveStreak, storage, checks=[], live }: Actions & { daily: Activity; streak: Activity }) {
-  const [expanded, setExpanded] = useState(() => read<boolean>(keys.statsExpanded, true))
-  const [errorsOpen,setErrorsOpen] = useState(()=>read<boolean>(keys.errorsExpanded,true))
+function ruleAdvice(rule:ReturnType<typeof mastery>[number]){
+  if(rule.scarce)return 'Мало примеров в базе. '
+  if(rule.insufficient)return rule.examples<2?'Нужны разные примеры. ':'Повторите в другой день. '
+  return rule.refresh?'Пора повторить. ':''
+}
+export function Stats({ progress, start, daily, streak: liveStreak, storage, checks=[] }: Actions & { daily: Activity; streak: Activity }) {
+  const [expanded, setExpanded] = useState(() => read<boolean>(keys.statsExpanded, false))
+  const [errorsOpen,setErrorsOpen] = useState(()=>read<boolean>(keys.errorsExpanded,false))
   const [extraOpen,setExtraOpen] = useState(()=>read<boolean>(keys.extraExpanded,false))
   const { history } = progress
   const recent = history.slice(-period)
@@ -59,18 +63,18 @@ export function Stats({ progress, start, daily, streak: liveStreak, storage, che
   return (
     <div className="stack profile-body">
       <ActivityPanel daily={daily} streak={liveStreak} />
-      <Forecast history={history} checks={checks} storage={storage} through={daily.today} start={start} live={live??history}/>
+      <Forecast history={history} checks={checks} through={daily.today} start={start}/>
       <section className="sheet block accuracy-block">
         <h2 className="accuracy-title">Точность <strong>{first.length ? pct(accuracy(first)) : '—'}</strong></h2>
-        <p>{first.length ? `Верно с первой попытки — ${first.filter(a=>a.correct).length} из ${first.length}. ` : ''}Учитываем первые ответы на последние {period} разных заданий ЕГЭ. Повторы не влияют на точность и прогноз.</p>
+        <small>{first.length ? `С первой попытки верно ${first.filter(a=>a.correct).length} из ${first.length}` : 'Появится после первых ответов'}</small>
         <details className="rule-progress">
           <summary>Освоение правил</summary>
-          <p>За последние 90 дней учитываем разные примеры и дни с подтверждённым самостоятельным ответом. Для устойчивого освоения нужна успешная проверка после недельной паузы.</p>
-          {!rules.length&&<p>Начните с любого номера, чтобы увидеть первые наблюдения.</p>}
+          {rules.length?<p>За 90 дней считаем верные ответы на разные примеры без отмеченной подсказки. В старых записях подсказки могли не сохраниться. Для устойчивого освоения нужен успех после недельной паузы.</p>
+            :<p>Начните с любого номера.</p>}
           {rules.map(r=><button className="row" key={r.tag} onClick={()=>r.action==='mistakes'?start('mistakes',r.tag):start(r.task,r.tag,undefined,r.action==='review')}>
             <span>№{r.task} · {topic(r.tag)}
-              <small>{r.status} · верных примеров {r.examples} · дней {r.days}{r.delayed?' · после паузы ✓':''}</small>
-              <small>{r.scarce?'Мало разных примеров в базе. ':r.insufficient?'Мало данных. ':''}{r.refresh?'Пора повторить. ':''}{r.action==='mistakes'?'Исправить ошибки':r.action==='review'?'Повторить знакомое':'Тренировать правило'} →</small>
+              <small>{r.status} · {plural(r.examples,['верный пример','верных примера','верных примеров'])} · {plural(r.days,['день','дня','дней'])}{r.delayed?' · после паузы ✓':''}</small>
+              <small>{ruleAdvice(r)}{r.action==='mistakes'?'Исправить ошибки':r.action==='review'?'Повторить знакомое':'Тренировать правило'} →</small>
             </span>
           </button>)}
         </details>
@@ -78,7 +82,7 @@ export function Stats({ progress, start, daily, streak: liveStreak, storage, che
           setExtraOpen(e.currentTarget.open)
           write(keys.extraExpanded,e.currentTarget.open)
         }}>
-          <summary>Дополнительные показатели</summary>
+          <summary>Серии и исправления</summary>
           <div className="metrics">
             <div>Верно подряд<strong>{streak(history)}</strong></div>
             <div>Рекорд серии<strong>{plural(daily.best,['день','дня','дней'])}</strong></div>
@@ -92,10 +96,12 @@ export function Stats({ progress, start, daily, streak: liveStreak, storage, che
           write(keys.statsExpanded, next)
         }}>
         <summary>По заданиям</summary>
+        <p>Точность по последним {period} разным заданиям. Повторы не учитываются.</p>
         {ALL_TASKS.map((t) => {
           const a = first.filter((item) => item.task === t)
           const rows=detail===t?all.filter(x=>x.task===t):[]
-          const trend=rows.map((_,i)=>accuracy(rows.slice(Math.max(0,i-9),i+1)))
+          const latest=rows.slice(-10)
+          const previous=rows.slice(-20,-10)
           return (
             <div key={t}><button className="stat-row" aria-expanded={detail===t} onClick={() => setDetail(detail===t?undefined:t)}>
               <b>№{t}</b>
@@ -107,10 +113,8 @@ export function Stats({ progress, start, daily, streak: liveStreak, storage, che
               <b>{a.length ? pct(accuracy(a)) : '—'}</b>
             </button>
             {detail===t&&<div className="trend">
-              {trend.length>1?<><p>Точность за всё время · окно до 10 новых карточек · сейчас {pct(trend.at(-1)!)}</p>
-              <svg role="img" aria-label={'Изменение точности от '+pct(trend[0])+' до '+pct(trend.at(-1)!)} viewBox="0 0 300 60" preserveAspectRatio="none">
-                <polyline points={trend.map((r,i)=>i*300/(trend.length-1)+','+(57-54*r)).join(' ')} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke"/>
-              </svg></>:<p>Для графика нужны две разные карточки.</p>}
+              {latest.length>1&&<p>Последние {latest.length} · {pct(accuracy(latest))}
+                {previous.length>0&&` · ранее за ${previous.length} — ${pct(accuracy(previous))}`}</p>}
               {[...subtopics].filter(([name])=>name.startsWith('№'+t+' · ')).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([name,count])=>
                 <p key={name}>{name.split(' · ')[1]} · ошибок в выборке — {count} · {statusFor(skills.get(name)!)}</p>)}
               <button className="link" onClick={()=>start(t)}>Тренировать №{t} →</button></div>}</div>
@@ -124,7 +128,7 @@ export function Stats({ progress, start, daily, streak: liveStreak, storage, che
         }}>
         <summary>Частые ошибки</summary>
         <h3>Правила и типы ошибок</h3>
-        {!!top.length && <p>До пяти самых частых сочетаний правила и типа ошибки за последние {period} попыток. Исправленные ошибки тоже учитываются.</p>}
+        {!!top.length && <p>За последние {period} попыток, включая исправленные ошибки.</p>}
         {top.length ? (
           top.map(([key, n]) => {
             const [tag, kind] = key.split('/')

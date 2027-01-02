@@ -19,48 +19,48 @@ export function ActivityPanel({daily,streak}: {daily: Activity; streak: Activity
   const label = month ? dayDate(start).toLocaleDateString('ru-RU',{month:'long',year:'numeric'})
     : formatDay(start)+' – '+formatDay(end)+' '+dayDate(end).getFullYear()
   return <section className="sheet block activity">
-    <div className="activity-head">
-      <h2><Flame className={streak.earnedToday ? 'lit' : ''}/> Активность</h2>
-      <div className="buttons">
-        <button className="chip" aria-pressed={!month} onClick={()=>{setMonth(false);setCursor(undefined)}}>Неделя</button>
-        <button className="chip" aria-pressed={month} onClick={()=>{setMonth(true);setCursor(undefined)}}>Месяц</button>
-      </div>
-    </div>
+    <h2><Flame className={streak.earnedToday ? 'lit' : ''}/> Активность</h2>
     <div className="daily-metrics">
       <div>Решено сегодня<strong>{plural(streak.solvedToday)}</strong></div>
       <div>Подряд<strong>{days(streak.current)}</strong></div>
     </div>
-    <p>Счётчик за сегодня и серия обновляются сразу. Остальная статистика обновляется раз в сутки, в полночь по местному времени.</p>
-    <h3>Решено</h3>
-    <div className="calendar-nav">
-      <button className="icon" disabled={start<=first} aria-label={month?'Предыдущий месяц':'Предыдущая неделя'} onClick={()=>setCursor(start-1)}><ChevronLeft/></button>
-      <b aria-live="polite">{label}</b>
-      <button className="icon" disabled={end>=today} aria-label={month?'Следующий месяц':'Следующая неделя'} onClick={()=>setCursor(end+1)}><ChevronRight/></button>
-    </div>
-    <div className="calendar">
-      {['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=><small key={d}>{d}</small>)}
-      {dates.map((d,i) => {
-        const n = count(d)
-        const text = formatDay(d) + ' · ' + (d > today ? 'нет данных' : plural(n) + (practiced(d) && !n ? ' · было занятие' : ''))
-        return <div className="day"  key={d} style={{gridColumnStart:i===0?offset+1:undefined}}
-          role="img" title={text} aria-label={text} aria-current={d===today+1?'date':undefined}>
-          {practiced(d) && <i style={{opacity:.08+.18*n/max}}/>}
-          <small>{dayDate(d).getDate()}</small>
-          <strong>{d>today?'–':n}</strong>
-        </div>
-      })}
-    </div>
-    <div className="activity-head">
-      <div className="activity-total">
-        <b>За {month?'месяц':'неделю'} · {plural(total)}</b>
-        <button className="activity-info" aria-label="Как считается активность" aria-expanded={showInfo}
-          aria-controls={infoId} onClick={()=>setShowInfo(v=>!v)}
-          onKeyDown={e=>{if(e.key==='Escape') setShowInfo(false)}}>
-          <Info aria-hidden size={16}/>
-        </button>
+    <details>
+      <summary>Календарь занятий</summary>
+      <p>Сегодняшние решения и серия видны сразу. Остальная статистика обновляется раз в сутки, в полночь по местному времени.</p>
+      <div className="buttons">
+        <button className="chip" aria-pressed={!month} onClick={()=>{setMonth(false);setCursor(undefined)}}>Неделя</button>
+        <button className="chip" aria-pressed={month} onClick={()=>{setMonth(true);setCursor(undefined)}}>Месяц</button>
       </div>
-      {end<today && <button className="link" onClick={()=>setCursor(undefined)}>Ко вчерашнему дню</button>}
-    </div>
-    <small id={infoId} hidden={!showInfo}>Каждое задание засчитывается один раз за местный день, если вы ответили верно сразу, при повторении или после исправления. В другой день верный повтор засчитается снова. Поздняя ошибка не отменяет уже засчитанное решение. Подсветка отмечает дни занятий. Для серии нужен хотя бы один верный ответ за день. В №8 и №22 пять соответствий считаются одним заданием.</small>
+      <div className="calendar-nav">
+        <button className="icon" disabled={start<=first} aria-label={month?'Предыдущий месяц':'Предыдущая неделя'} onClick={()=>setCursor(start-1)}><ChevronLeft/></button>
+        <b aria-live="polite">{label}</b>
+        <button className="icon" disabled={end>=today} aria-label={month?'Следующий месяц':'Следующая неделя'} onClick={()=>setCursor(end+1)}><ChevronRight/></button>
+      </div>
+      <div className="calendar">
+        {['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=><small key={d}>{d}</small>)}
+        {dates.map((d,i) => {
+          const n = count(d)
+          const text = formatDay(d) + ' · ' + (d > today ? 'нет данных' : plural(n) + (practiced(d) && !n ? ' · было занятие' : ''))
+          return <div className="day"  key={d} style={{gridColumnStart:i===0?offset+1:undefined}}
+            role="img" title={text} aria-label={text} aria-current={d===today+1?'date':undefined}>
+            {practiced(d) && <i style={{opacity:.08+.18*n/max}}/>}
+            <small>{dayDate(d).getDate()}</small>
+            <strong>{d>today?'–':n}</strong>
+          </div>
+        })}
+      </div>
+      <div className="activity-head">
+        <div className="activity-total">
+          <b>За {month?'месяц':'неделю'} · {plural(total)}</b>
+          <button className="activity-info" aria-label="Как считается активность" aria-expanded={showInfo}
+            aria-controls={infoId} onClick={()=>setShowInfo(v=>!v)}
+            onKeyDown={e=>{if(e.key==='Escape') setShowInfo(false)}}>
+            <Info aria-hidden size={16}/>
+          </button>
+        </div>
+        {end<today && <button className="link" onClick={()=>setCursor(undefined)}>Ко вчерашнему дню</button>}
+      </div>
+      <small id={infoId} hidden={!showInfo}>Каждое верно решённое задание засчитывается раз в день, включая повторы и исправления. Для серии достаточно одного решения в день. Подсветка отмечает дни занятий. В №8 и №22 пять соответствий считаются одним заданием.</small>
+    </details>
   </section>
 }

@@ -7,6 +7,7 @@ import type {Attempt,Exercise,Progress} from './model.ts'
 import {paperById,sharedTexts as passages} from './paper.ts'
 import {recommend} from './recommendation.ts'
 import {pendingRetries} from './repetition.ts'
+import {wordHistory} from './stressRound.ts'
 import {makeDeck} from './training.ts'
 import {skillFacts} from './skillFacts.ts'
 
@@ -64,7 +65,7 @@ export function transferPlan(pool:Exercise[],history:Attempt[],now:number,expose
   const allowed=pool.filter(q=>q.key!=='pending')
   const byId=new Map(allowed.map(q=>[q.id,q]))
   const lookup=(id:string)=>byId.get(id)??paperById.get(id)
-  const last=new Map(history.map(a=>[a.id,a]))
+  const last=new Map(wordHistory(history).map(a=>[a.id,a]))
   const {needs,texts}=targets(history,lookup,exposed,exposures)
   if(quiet){
     // The old scheduler remembers the earliest practice. In v4 only an

@@ -1,5 +1,6 @@
 import {requestKey,sendKey,TransferError,type Mailbox} from './keyTransfer.ts'
 import {saveGemini,loadGemini,eraseGemini} from './geminiVault.ts'
+import {stressPool} from './stress.ts'
 import {stressNote,pairMeaning,editExample} from './wordNotes.ts'
 import type {Exercise} from './model.ts'
 import {solution} from './training.ts'
@@ -14,6 +15,8 @@ const taskGuide=guide+' По смыслу последнего вопроса о
 export function contextFor(q:Exercise,instruction:string,draft:string,selected:number[],rule:string,correct?:boolean){
   const p=q.paper
   let answer=draft||selected.join(', ')||'Нет ответа'
+  if(q.round)return JSON.stringify({номер:4,условие:instruction,варианты:q.round.forms,ответ:answer,верно:correct,
+    ключ:solution(q),ударения:q.round.words.map(id=>stressPool.find(w=>w.id===id)?.stress)})
   if(q.stress&&selected.length)answer=Array.from(q.sentence!, (c,i)=>selected.includes(i)?c.toUpperCase():c).join('')
   else if(q.sentence&&!q.stress&&!q.lexical&&!q.choices&&!p)
     answer=q.sentence.split(' ').map((w,i)=>w+(selected.includes(i+1)?',':'')).join(' ')

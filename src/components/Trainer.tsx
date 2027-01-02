@@ -1,3 +1,5 @@
+import {makeRound,roundExercise,roundId} from '../engine/stressRound'
+import {stressPool} from '../engine/stress'
 import {recordCheck,recordReview} from '../sync/checks'
 import {revisionTracker} from '../engine/revision'
 import {historyGaps,type PastAnswer} from '../engine/feedHistory'
@@ -207,6 +209,16 @@ function ExamTrainer({
 }: Props & {book:Lexicon}) {
   const { mode, tag, deck, index, result, selected } = s
   const q = result && deck[index] ? matchingVariant(deck[index], selected) : deck[index]
+  // Bind the five forms to this slide before the first interaction. Never
+  // regenerate an open round after sync, a correction or a reload.
+  useLayoutEffect(()=>{
+    if(!q?.stress||q.round||result||s.second)return
+    const next=deck.slice()
+    const item=roundExercise(q,makeRound(q,progress.history,Date.now())) as Slide
+    if(item.choice)item.choice={...item.choice,keyVersion:keyVersion(item)}
+    next[index]=item
+    update({deck:next,selected:[]})
+  },[q,index,deck,result,s.second,progress.history])
   const gaps=useMemo(()=>historyGaps(s,pool,progress.history),
     [s.mode,s.review,s.trial,s.frames,deck,index,result,s.second,pool,progress.history])
   const [cursor,setCursor]=useState<{uid:string;serial:number}>()
@@ -314,6 +326,10 @@ function ExamTrainer({
   const canReorder = index < deck.length && !s.frames[frameKey(deck[index+1])]
   const upcoming = useMemo(() => {
     if (!canReorder || !result) return deck
+    if(q?.round&&(mode===4||mode==='mistakes')&&!s.trial){
+      const used=new Set(q.round.words)
+      return [...deck.slice(0,index+1),...deck.slice(index+1).filter(item=>!used.has(item.id))]
+    }
     if(typeof mode==='number'&&!s.review&&!s.trial)
       return [...deck.slice(0,index+1),...variedTail(progress.history,deck.slice(index+1))]
     if(mode!=='auto')return deck
@@ -423,7 +439,8 @@ function ExamTrainer({
       uid: crypto.randomUUID(),
       date: Date.now(),
       task: q.taskNumber,
-      id: q.id,
+      id: q.round?roundId(q.round):q.id,
+      ...(q.round?{stressRound:{...q.round,answer:unknown?[]:selected,unknown}}:{}),
       tags: q.ruleTags,
       ...(activeNotes?.some(Boolean)?{notes:activeNotes}:{}),
       ...observations(q,s.draft??'',unknown,activeNotes),
@@ -481,7 +498,9 @@ function ExamTrainer({
     }}/>
   }
   function renderCard(slot: number) {
-    const item = upcoming[slot]
+    const nextItem = upcoming[slot]
+    const item=nextItem?.stress&&!nextItem.round&&slot>index&&!s.frames[frameKey(nextItem)]
+      ?roundExercise(nextItem,makeRound(nextItem,progress.history,Date.now())):nextItem
     if (!item) return <div className="sheet empty">Итоги тренировки</div>
     if(passageLength(item))return <div className="sheet empty" role="status">
       {passageState==='failed'?<><p>Не удалось загрузить текст. Проверьте подключение.</p>
@@ -503,7 +522,7 @@ function ExamTrainer({
     const word = q.grammar ?? q.paronym
     const answerLabel = q.paper ? 'Ответ' : word ? (q.grammar ? 'Строка ' : 'Предложение ') + q.answers[0]+' · '+word.word.toLowerCase()+' →'
       : q.lexical ? (q.lexical.replace ? 'Замена' : 'Убрать')
-      : q.stress ? 'Ударение' : q.choices ? 'Верные номера' : 'Эталон'
+      : q.round?'Ответ':q.stress ? 'Ударение' : q.choices ? 'Верные номера' : 'Эталон'
     const written = !!(q.paper || q.paronym || q.lexical || q.grammar)
     const Editor = q.stress ? StressEditor : SentenceEditor
     const full=active && visible && reading && !result
@@ -558,7 +577,7 @@ function ExamTrainer({
                 {active && hint && !result && (
                   <div className="hint" role="status">
                     <strong>{stage===2?'Вспомните правило':q.taskNumber===22 ? 'Как определить приём' : primary?.title}</strong>
-                    <p>{stage?recallPrompt(q.taskNumber):q.taskNumber===22 ? paperGuide[22] : q.stress ? q.explanation.split(',')[0] + '.' : primary?.summary}</p>
+                    <p>{stage?recallPrompt(q.taskNumber):q.taskNumber===22 ? paperGuide[22] : q.round?'Прочитайте каждое слово вслух, затем сравните ударение с выделенной буквой':q.stress ? q.explanation.split(',')[0] + '.' : primary?.summary}</p>
                     {stage>0&&primary&&<details className="breakdown"><summary>Показать правило</summary><p>{primary.summary}</p></details>}
                     {primary && q.taskNumber!==22 && <button className="link" onClick={() => showTheory(primary.id)}>
                       <BookOpen />
@@ -594,10 +613,10 @@ function ExamTrainer({
                 )}
                 {second?.done&&<p>Вторая попытка · в статистике сохранён первый ответ.</p>}
                 <p className="answer"><b>{answerLabel}</b> {solution(q)}</p>
-                <p className="brief-rule">{result.correct&&second?.done
+                <p className="brief-rule">{q.round?(result.correct?'Все пять слов определены верно.':'Проверьте выделенные строки. Стрелка показывает верное ударение.'):result.correct&&second?.done
                   ? briefExplanation(matchingVariant(item,second.selected),second.selected,second.draft??'',false)
                   : briefExplanation(q,selected,draft,result.correct)}</p>
-                {active&&!result.correct&&q.key!=='pending'&&<Recall active={visible} storage={pronounKey} item={q} result={result}/>}
+                {active&&!q.round&&!result.correct&&q.key!=='pending'&&<Recall active={visible} storage={pronounKey} item={q} result={result}/>}
                 <details className="breakdown full-review" open={!!frame?.result}>
                   <summary>Подробный разбор</summary>
                   {!result.correct && !q.stress && !written && (
@@ -620,7 +639,10 @@ function ExamTrainer({
                   )}
                   {result.facets?.some(t=>t.startsWith('!')&&!t.includes('«'))&&<p>Проверьте в разборе {result.facets.filter(t=>t.startsWith('!')&&!t.includes('«')).map(t=>t.split(' · ')[1]).join(', ')}.</p>}
                   {q.paper && <PaperReview item={q} draft={draft} />}
-                  {q.stress && <p>{stressNote(q,selected)}</p>}
+                  {q.round?<ol>{q.round.words.map(id=>{
+                    const word=stressPool.find(x=>x.id===id)!
+                    return <li key={id}>{word.stress!.marked} · {word.explanation}</li>
+                  })}</ol>:q.stress&&<p>{stressNote(q,selected)}</p>}
                   {q.paronym && <>
                     <p><b>{q.paronym.word.toLowerCase()} → {q.paronym.keys[0]}</b>. {pairMeaning(q)}</p>
                     <div className="illustration">{q.explanation}</div>

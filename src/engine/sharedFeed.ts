@@ -6,6 +6,7 @@ import {dayNumber} from './activity.ts'
 import {ALL_TASKS,type Exercise,type Task,type Progress} from './model.ts'
 import {frameKey,type Slide} from './feed.ts'
 import type {Session} from '../components/Trainer'
+import {makeRound,roundExercise,wordHistory} from './stressRound.ts'
 import {makeDeck} from './training.ts'
 import {recommend} from './recommendation.ts'
 import {transferDeck,transferPlan} from './transferFeed.ts'
@@ -46,7 +47,7 @@ export function rankingTime(history:Progress['history'],now:number){
 export function baselineAutoDeck(pool:Exercise[],progress:Progress,now=Date.now()):Slide[]{
   const history=progress.history
   now=rankingTime(history,now)
-  const last=new Map(history.map(a=>[a.id,a]))
+  const last=new Map(wordHistory(history).map(a=>[a.id,a]))
   const candidates=makeDeck(pool,'auto','',progress,undefined,false,now).map(q=>{
     const prior=last.get(q.id)
     return prior?{...q,retryKey:'retry:'+prior.uid}:q
@@ -64,14 +65,19 @@ export function baselineAutoDeck(pool:Exercise[],progress:Progress,now=Date.now(
 }
 
 export function autoDeck(pool:Exercise[],progress:Progress,now=Date.now(),options:FeedOptions={}):Slide[]{
-  if(options.legacy)return baselineAutoDeck(pool,progress,now)
+  const withRound=(deck:Slide[])=>{
+    const anchor=deck[0]
+    if(anchor?.stress)deck[0]=roundExercise(anchor,makeRound(anchor,progress.history,now))
+    return deck
+  }
+  if(options.legacy)return withRound(baselineAutoDeck(pool,progress,now))
   const at=rankingTime(progress.history,now)
   if(options.v3)return transferDeck(pool,progress,at,options.exposed,options.exposures)
   const checks=options.checks??[]
   const exposures=options.exposures??exposureIndex(checks)
   const quiet=protection(pool,progress.history,now,checks,exposures)
   const risks=taskRisks(progress.history,now,exposures,checks,new Map(pool.map(q=>[q.id,q])))
-  return transferDeck(pool,progress,at,options.exposed,exposures,{quiet,risks})
+  return withRound(transferDeck(pool,progress,at,options.exposed,exposures,{quiet,risks}))
 }
 
 export function reservedIds(pool:Exercise[],progress:Progress,now=Date.now(),options:FeedOptions={}){

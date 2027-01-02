@@ -1648,3 +1648,20 @@ dialog.reader[open] {position:fixed;inset:0;margin:0;padding:env(safe-area-inset
 .forecast>details,.rule-progress { margin-top:12px }
 .rule-progress .row { text-align:left; width:100%; line-height:1.45 }
 .rule-progress .row small { display:block; color:var(--muted) }
+.exercise .stress-check { padding:0; background:transparent }
+.exercise .stress-check button { font-size:1.04rem }
+.exercise .stress-check button[data-missed=true] { border-color:var(--red); color:var(--red) }
+
+.profile-body .daily-metrics { margin-block:14px 10px }
+.profile-body .activity .buttons { gap:8px; margin-block:10px }
+.profile-body .activity details > small:not([hidden]),
+.profile-body .forecast > small,.profile-body .accuracy-block > small,
+.profile-body .score-chart > small,.profile-body .stress-start small {
+  display:block; color:var(--muted); margin-top:6px; font-size:.86rem; line-height:1.45
+}
+.profile-body .score-chart { margin-block:16px }
+.profile-body .stress-start { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 10px }
+.profile-body .activity summary,.profile-body .forecast > details:not(.variant-time) summary,
+.profile-body .accuracy-block summary { padding-block:10px; font-weight:550; font-size:1rem }
+.profile-body .accuracy-block details { margin-top:0; border-top:1px solid var(--line) }
+.profile-body .accuracy-block .rule-progress { margin-top:14px }

@@ -20,10 +20,10 @@ async function mobile(browser,width){
     const errors=[]
     page.on('pageerror',error=>errors.push(error.message))
     const button=name=>page.getByRole('button',{name,exact:true})
-    const words=page.locator('main button[aria-pressed]:visible:not(.activity button)')
+    const words=page.locator('.feed-slide:not(.preview) .stress-check button[aria-pressed]:visible')
     const checks=()=>page.evaluate(async()=>{
       const {readChecks}=await import('/sync/archive.ts')
-      return (await readChecks('zap.pronouns.local')).filter(row=>row.detail.kind==='stressSet').length
+      return (await readChecks('zap.pronouns.local')).filter(row=>row.detail.kind==='exam'&&row.detail.attempt?.stressRound).length
     })
     async function layout(stage){
       const size=await page.evaluate(async()=>{
@@ -57,7 +57,8 @@ async function mobile(browser,width){
     assert.equal(await words.first().getAttribute('aria-pressed'),'true')
     assert.equal(await checks(),0)
     await button('Проверить').tap()
-    const next=button('Следующая пятёрка')
+    await button('К разбору').tap()
+    const next=button('Далее')
     await next.waitFor()
     await layout('Разбор')
     assert.equal(await checks(),1)
@@ -70,7 +71,7 @@ async function mobile(browser,width){
     assert.equal(await checks(),2)
     const durations=await page.evaluate(async()=>{
       const {readChecks}=await import('/sync/archive.ts')
-      return (await readChecks('zap.pronouns.local')).filter(row=>row.detail.kind==='stressSet').map(r=>r.detail.seconds)
+      return (await readChecks('zap.pronouns.local')).filter(row=>row.detail.kind==='exam'&&row.detail.attempt?.stressRound).map(r=>r.detail.seconds)
     })
     assert.ok(durations[0]>durations[1],'Пятёрки используют отдельные таймеры')
 
@@ -86,10 +87,12 @@ async function mobile(browser,width){
       assert.equal(await checks(),2)
     }
     await page.goto(origin+'/#trainer')
+    await page.evaluate(()=>{localStorage.setItem('zap.trainer.mode.local',JSON.stringify('auto')); localStorage.removeItem('zap.trainer.mode.local.resume')})
+    await page.reload()
     await page.locator('.feed-slide:not(.preview)').getByRole('button',{name:'Не знаю',exact:true}).tap()
     const choice=await page.evaluate(async()=>{
       const {readChecks}=await import('/sync/archive.ts')
-      return (await readChecks('zap.pronouns.local')).find(row=>row.detail.kind==='exam')?.detail
+      return (await readChecks('zap.pronouns.local')).findLast(row=>row.detail.kind==='exam')?.detail
     })
     assert.equal(choice.unknown,true)
     assert.equal(choice.choice.algorithm,'balanced-v4')
@@ -102,7 +105,7 @@ async function mobile(browser,width){
       const time=i=>Date.now()-(5-i)*86400000
       const history=ALL_TASKS.filter(n=>n!==4).flatMap(n=>builtIn.filter(q=>q.taskNumber===n&&q.key!=='pending')
         .slice(0,4).map(({id,ruleTags},i)=>({uid:'test-'+id,id,task:n,tags:ruleTags,seconds:30,
-          correct:true,mistakes:[],date:time(i)})))
+          correct:true,mistakes:[],date:time(n===5&&i<3?0:i)})))
       const checks=stressSets.slice(3,7).map(({id,words,key},i)=>({uid:id,date:time(i),
         detail:{kind:'stressSet',id,words,answer:key,unknown:false,seconds:24,correct:true}}))
       return {history,saved:[],checks}
@@ -115,7 +118,11 @@ async function mobile(browser,width){
     const chart=page.getByRole('slider',{name:/Прогноз по дням/})
     assert.equal(await chart.getAttribute('aria-valuemax'),'3')
     assert.equal(await page.getByText('Архив прежней формулы').count(),0)
+    assert.equal(await page.locator('.score-chart').count(),1)
+    assert.equal(await chart.locator('polyline').count(),1)
     await chart.press('Home')
+    assert.equal(await chart.locator('i').count(),1)
+    assert.match(await page.locator('.score-caption b').innerText(),/^\d+ втор/)
     assert.equal(await chart.getAttribute('aria-valuenow'),'0')
     assert.match(await chart.getAttribute('aria-valuetext'),/охват/)
     await chart.press('End')

@@ -4,6 +4,7 @@ import Papa from 'papaparse'
 import { grammarPool } from './grammar.ts'
 import { lexicalPool } from './lexicon.ts'
 import { paronymPool } from './paronyms.ts'
+import {validStressAnswer,roundId} from './stressRound.ts'
 import { stressPool } from './stress.ts'
 import { TASKS, ALL_TASKS, validNotes, type Progress, type Exercise, type Attempt } from './model.ts'
 import { byTag } from '../rules/index.ts'
@@ -207,6 +208,7 @@ export function validateProgress(data: unknown): Progress {
         strings(a.tags) &&
         a.tags.length &&
         a.tags.every((t) => byTag.get(t)?.task === a.task) &&
+        (a.stressRound===undefined||validStressAnswer(a)&&roundId(a.stressRound)===a.id) &&
         (a.notes===undefined||validNotes(a.notes)) &&
         (a.paced===undefined||a.paced===true) &&
         (a.goalsWon===undefined||a.goalsWon===true) &&

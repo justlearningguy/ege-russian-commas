@@ -1,3 +1,4 @@
+import {roundExercise,roundId,validRound} from './stressRound.ts'
 import {correction} from './practice.ts'
 import type {Session} from '../components/Trainer'
 import {frameKey,type Frame,type Slide} from './feed.ts'
@@ -6,6 +7,7 @@ import {validNotes,type Attempt,type Exercise,type Mode} from './model.ts'
 type SavedFrame=Omit<Frame,'result'>&{uid?:string}
 type Snapshot={
   mode:Mode;tag:string;review:boolean;limit?:number
+  rounds?:Record<string,NonNullable<Exercise['round']>>
   choices?:Record<string,Slide['choice']>
   cards:[string,string?][];index:number;frames:Record<string,SavedFrame>
   quizzes?:Session['quizzes'];trial?:Session['trial'];parent?:Snapshot;bonus?:boolean;quiz?:NonNullable<Session['quizzes']>[number]
@@ -36,6 +38,7 @@ export function checkpoint(s:Session,elapsed=0):Snapshot|undefined{
   }
   frames[frameKey(q)]=saveFrame({...s,elapsed})
   return {mode:s.mode,tag:s.tag,review:s.review,limit:s.limit,index:s.index,
+    rounds:Object.fromEntries(deck.filter(q=>q.round).map(q=>[frameKey(q),q.round!])),
     choices:Object.fromEntries(deck.filter(q=>q.choice).map(q=>[frameKey(q),q.choice])),
     cards:deck.map(q=>q.retryKey?[q.id,q.retryKey]:[q.id]),frames,trial:s.trial,
     parent:s.returnTo&&checkpoint(s.returnTo),bonus:s.bonus,quizzes}
@@ -56,22 +59,28 @@ export function restore(raw:unknown,mode:Mode,pool:Exercise[],history:Attempt[],
     for(const [id,retryKey] of s.cards){
       const q=items.get(id)
       if(!q)return
-      const card=retryKey?{...q,retryKey}:q
+      let card=retryKey?{...q,retryKey}:q
       const key=frameKey(card)
+      const round=s.rounds?.[key]
+      if(round){
+        if(!q.stress||!validRound(round)||!round.words.includes(id))return
+        card=roundExercise(card,round)
+      }
+      const resultId=round?roundId(round):id
       const choice=s.choices?.[key]
       deck.push(choice&&typeof choice.reason==='string'&&typeof choice.algorithm==='string'?{...card,choice} as Slide:card)
       const saved=s.frames[key]
       if(!saved)continue
       const result=saved.uid?attempts.get(saved.uid):null
-      if(result&&result.id!==id||saved.uid&&!result||!Array.isArray(saved.selected)||
+      if(result&&result.id!==resultId||saved.uid&&!result||!Array.isArray(saved.selected)||
         !saved.selected.every(Number.isInteger)||typeof (saved.draft??'')!=='string')return
       const second=saved.second
       const original=second&&attempts.get(second.uid)
-      if(second&&(!original||original.id!==id||original.correct||!!second.done!==!!result||
+      if(second&&(!original||original.id!==resultId||original.correct||!!second.done!==!!result||
         (result&&result.uid!==second.uid)||!Array.isArray(second.selected)||
         !second.selected.every(Number.isInteger)||typeof (second.draft??'')!=='string'))return
       frames[key]={notes:validNotes(saved.notes)?saved.notes:undefined,second,draft:saved.draft,selected:saved.selected,confidence:saved.confidence,
-        hintUsed:saved.hintUsed,elapsed:Math.max(0,Number(saved.elapsed)||0),result:second?.done&&original?correction(original,q,saved.selected,saved.draft):result??null}
+        hintUsed:saved.hintUsed,elapsed:Math.max(0,Number(saved.elapsed)||0),result:second?.done&&original?correction(original,card,saved.selected,saved.draft):result??null}
     }
     const current=frames[frameKey(deck[s.index])]
     if(!current)return

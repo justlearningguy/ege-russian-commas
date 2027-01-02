@@ -458,7 +458,7 @@ function Workspace({ email,cloud,userId }: { email:string; cloud:ReturnType<type
           /></Suspense>
         )}
         {page === 'stats' && <>
-          <Stats checks={archived} live={progress.history} daily={daily} streak={activity(progress.history,today,tracked,correctionDays,corrected)} progress={{...progress,history:reportHistory}} start={start} storage={pronounKey} />
+          <Stats checks={archived} daily={daily} streak={activity(progress.history,today,tracked,correctionDays,corrected)} progress={{...progress,history:reportHistory}} start={start} storage={pronounKey} />
           <details className="sheet block all-progress" open={totalOpen} onToggle={e=>{
             setTotalOpen(e.currentTarget.open)
             write(totalKey,e.currentTarget.open)

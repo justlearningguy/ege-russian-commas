@@ -10,7 +10,8 @@ export function variantTime(history: Attempt[], stressSeconds: number[] = []): {
     row.count++
     times.set(task,row)
   }
-  const sets=stressSeconds.filter(t=>Number.isFinite(t)&&t>=0).slice(-10)
+  const rounds=firstAttempts(history,Infinity).filter(a=>a.stressRound).map(a=>a.seconds)
+  const sets=(rounds.length?rounds:stressSeconds).filter(t=>Number.isFinite(t)&&t>=0).slice(-10)
   if(sets.length)times.set(4,{total:sets.reduce((sum,t)=>sum+t,0),count:sets.length})
   const covered=times.size
   if (covered<ALL_TASKS.length) return {covered}
@@ -72,7 +73,7 @@ export function activity(history: Attempt[], today = dayNumber(new Date()), pool
     practicedDays.add(day)
   }
   for (const a of [...history].sort((a,b)=>a.date-b.date)) {
-    if (allowed && !allowed.has(a.id)) continue
+    if (allowed && !allowed.has(a.id)&&!a.stressRound?.words.some(id=>allowed.has(id))) continue
     const day = dayNumber(new Date(a.date))
     if (day > today) continue
     attempts.set(day,(attempts.get(day)??0)+1)
@@ -82,7 +83,7 @@ export function activity(history: Attempt[], today = dayNumber(new Date()), pool
     if(a.correct)solve(day,a.id)
   }
   for(const {day,id} of corrections){
-    if(day<=today&&(!allowed||allowed.has(id)))solve(day,id)
+    if(day<=today&&(!allowed||allowed.has(id)||history.some(a=>a.id===id&&a.stressRound?.words.some(word=>allowed.has(word)))))solve(day,id)
   }
   const count = (day:number) => solved.get(day)?.size ?? 0
   const practiced = (day:number) => practicedDays.has(day)

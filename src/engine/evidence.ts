@@ -79,7 +79,7 @@ function delayedChecks(history:Attempt[],checks:JournalRow[],rows:Row[],asOf:num
   }
   // From the first v4 selection onward, include all graded practice, not
   // just successful or automatic answers. Exam checks duplicate Attempt time.
-  const attempts=history.filter(a=>a.date>=from&&bank.has(a.id)&&bank.get(a.id)?.key!=='pending')
+  const attempts=history.filter(a=>a.date>=from&&(a.stressRound||bank.has(a.id))&&bank.get(a.id)?.key!=='pending')
   const duration=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>0?n:0
   let activeSeconds=attempts.reduce((sum,a)=>sum+duration(a.seconds),0)
   const extra=new Set(['correction','quiz','vocabulary','recall','proof','quick','stressSet'])
@@ -131,7 +131,7 @@ export function evidence(history:Attempt[],checks:JournalRow[],asOf:number){
   return {schema:3,first:first.length,usable:rows.length,days:dates.length,
     span:dates.length?dates.at(-1)!-dates[0]+1:0,breaks:dates.slice(1).map((d,i)=>d-dates[i]-1).filter(Boolean),
     help:rows.filter(r=>r.help).length,legacy:rows.filter(r=>r.quality==='legacy').length,
-    familiarText:rows.filter(r=>r.familiarText).length,stressSets:stressRows(records,through).length,
+    familiarText:rows.filter(r=>r.familiarText).length,stressSets:stressRows(records,through,ordered).length,
     matched:matchedPractice(rows),delayed:delayedChecks(ordered,records,rows,asOf),
     forecast:{formula:'v3',scale:2026,missing:forecast.missing,current:forecast.current??null}}
 }

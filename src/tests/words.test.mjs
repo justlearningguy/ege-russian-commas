@@ -32,7 +32,8 @@ test('Авто повторяет только созревшие слова, д
   const pool=[...stressPool,paronymPool[0],base[0]]
   const history=pool.map(q=>attempt(q,now-2*86400000))
   const p={history,saved:[]}
-  assert.equal(makeDeck(pool,4,'',p).length,0)
+  // Ручная практика доступна и после исчерпания словаря.
+  assert.equal(makeDeck(pool,4,'',p).length,stressPool.length)
   const deck=makeDeck([...pool,base[1]],'auto','',p)
   assert.equal(deck.length,230)
   const word=recommend(history,deck,now).deck[0]

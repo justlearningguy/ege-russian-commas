@@ -29,7 +29,9 @@ export const titles: Record<Task, string> = {
   20: 'Предложения с разными видами связи',
   21: 'Пунктуационный анализ',
 }
+export type StressRound={words:string[];forms:string[]}
 export interface Exercise {
+  round?:StressRound
   id: string
   source: 'fipi' | 'shkolkovo' | 'reshu' | 'wordlist'
   paper?: {ask:string; keys:string[]; body?:string; opts?:string[]; left?:string[]; fill?:string[]}
@@ -70,6 +72,7 @@ export function validNotes(notes:unknown):notes is string[]{
   return Array.isArray(notes)&&notes.length<=32&&notes.every(x=>typeof x==='string'&&x.length<=12)
 }
 export interface Attempt {
+  stressRound?:StressRound & {answer:number[];unknown:boolean}
   notes?:string[]
   paced?:true
   goalsWon?:true
